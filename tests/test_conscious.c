@@ -252,7 +252,8 @@ static void test_cons_senses_order(void)
     health_arrest(h, RHYTHM_VF);
     double t_grey = -1.0, t_blur = -1.0, t_muffle = -1.0, t_dim = -1.0, t_ragged = -1.0;
     float dream_out = -1.0f;
-    for (double t = 0.0; t < 30.0; t += PHYS_DT) {
+    for (int i = 0; i < 30 * 60; i++) {
+        const double t = (i + 1) * PHYS_DT;
         health_step(h, &e, PHYS_DT);
         const health_senses s = health_get_senses(h);
         if (t_grey < 0.0 && s.grey > 0.5f) t_grey = t;
@@ -318,7 +319,8 @@ static void test_cons_surfacing(void)
     health_senses s = health_get_senses(h);
     CHECK(s.surface > 0.9f);
     int blurred = 1, slow = 1;
-    for (double t = 0.0; t < 8.0; t += PHYS_DT) {
+    for (int i = 0; i < 8 * 60; i++) {
+        const double t = (i + 1) * PHYS_DT;
         health_step(h, &e, PHYS_DT);
         s = health_get_senses(h);
         if (t < 2.0) blurred &= s.blur > 0.3f && s.doubled > 0.3f;

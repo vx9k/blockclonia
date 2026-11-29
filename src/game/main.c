@@ -1585,7 +1585,8 @@ static void frame_menus(game *g, double dt)
         }
     }
     g_in.vest_key = -1;
-    if (g->vest_queued >= 0 && (g->vest_wait -= (float)dt) <= 0.0f) {
+    if (g->vest_queued >= 0) g->vest_wait -= (float)dt;
+    if (g->vest_queued >= 0 && g->vest_wait <= 0.0f) {
         g_in.treat = g->vest_queued;
         g->vest_queued = -1;
     }

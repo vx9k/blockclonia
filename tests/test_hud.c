@@ -326,7 +326,7 @@ static int out_cold_quads(int vest, ui_vertex *mem)
     if (vest) health_vest_wear(h);
     health_arrest(h, RHYTHM_ASYSTOLE);
     health_env e = calm_env();
-    for (double t = 0.0; health_awake(h) && t < 30.0; t += PHYS_DT) health_step(h, &e, PHYS_DT);
+    for (int i = 0; health_awake(h) && i < 30 * 60; i++) health_step(h, &e, PHYS_DT);
     live(h, &e, 20.0);
     hud_state s;
     memset(&s, 0, sizeof s);

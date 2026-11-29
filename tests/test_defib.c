@@ -358,7 +358,7 @@ static void test_arrest_alarm(void)
 /* Steps an arrested body until it passes out (or `limit` seconds). */
 static void until_out(health *h, const health_env *e, double limit)
 {
-    for (double t = 0.0; health_awake(h) && t < limit; t += PHYS_DT) health_step(h, e, PHYS_DT);
+    for (int i = 0; health_awake(h) && i < (int)(limit / PHYS_DT); i++) health_step(h, e, PHYS_DT);
 }
 
 /* Out cold, the vest's own controls still work, and only those: nothing
