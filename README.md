@@ -422,7 +422,7 @@ Each world is made in one mode, chosen on the Create World screen:
 | Mode | What it is |
 |---|---|
 | Survival | The whole game: the body is simulated, blocks are dug and placed from the inventory, and flying is off. |
-| Creative | Fly (F), place blocks without using them up, break any block in one click with nothing dropped, and no body to feed, warm or heal. |
+| Creative | Fly (F), place blocks without using them up, break any block in one click with nothing dropped, and no body to feed, warm or heal: the body waits, frozen, until you switch back. |
 | Hardcore | Survival with one life. Death ends it for good: the world stays open, but only to watch, as a spectator from where you fell. |
 | Spectator | Fly through blocks to look around, with no hands and no body. Reached by switching, or after a hardcore death. |
 

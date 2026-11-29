@@ -787,10 +787,33 @@ static void test_circ_unstressed_scales(void)
     mem_free(b);
 }
 
+/* A settled spawn's monitor already holds real waves: every quarter of
+ * the history pulses, rather than the flat fill a new body starts with
+ * (the step in the ART and pleth traces in #125). */
+static void test_settle_traces(void)
+{
+    health *h = mem_alloc(sizeof *h);
+    health_init_varied(h, 1337);
+    health_settle(h);
+    int pulsing = 1;
+    for (int q = 0; q < 4; q++) {
+        float lo = 1e9f, hi = -1e9f, plo = 1e9f, phi = -1e9f;
+        for (int i = q * HEALTH_WAVE_LEN / 4; i < (q + 1) * HEALTH_WAVE_LEN / 4; i++) {
+            lo = fminf(lo, h->art[i]);
+            hi = fmaxf(hi, h->art[i]);
+            plo = fminf(plo, h->pleth[i]);
+            phi = fmaxf(phi, h->pleth[i]);
+        }
+        pulsing &= hi - lo > 20.0f && phi - plo > 0.3f;
+    }
+    CHECK(pulsing);
+    mem_free(h);
+}
+
 /* A fright on a jog: the playtest saw 239/183 and 164 bpm. Jogging raises
- * the systolic over the run while the working muscles' opened vessels keep
- * the diastolic down, and a fright's adrenaline adds ~10 bpm, not 60
- * (Clutter et al. 1980). */
+ * the systolic over the run (160-200 is a healthy response to effort)
+ * while the working muscles' opened vessels keep the diastolic down, and
+ * a fright's adrenaline adds ~10 bpm, not 60 (Clutter et al. 1980). */
 static void test_body_fright_jog(void)
 {
     health *h = mem_alloc(sizeof *h);
@@ -808,7 +831,7 @@ static void test_body_fright_jog(void)
         hr_max = fmaxf(hr_max, h->hr);
     }
     CHECK(map3 < map0 + 18.0f);
-    CHECK(sbp_max < 175.0f && dbp_max < 105.0f);
+    CHECK(sbp_max < 185.0f && dbp_max < 105.0f);
     CHECK(hr_max < 165.0f);
     /* A fright standing still. */
     health_init_varied(h, 1337);
@@ -852,5 +875,6 @@ void test_circulation_all(void)
     TEST_PART(test_body_heat_pooling);
     TEST_PART(test_circ_dead_reset);
     TEST_PART(test_body_replay);
+    TEST_PART(test_settle_traces);
     TEST_PART(test_body_vrng_seeded);
 }

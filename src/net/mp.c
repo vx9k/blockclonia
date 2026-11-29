@@ -740,8 +740,9 @@ void mp_host_step(mp *m, const player_input *local_in)
     m->tn = n;
     for (int k = 0; k < n; k++) {
         health *h = k ? m->r[who[k]].hl : m->ctx.hl;
-        m->tpl[k] = h->dead ? NULL : ps[k];
-        m->thl[k] = h->dead ? NULL : h;
+        int prey = mode_body(ps[k]->mode) && !h->dead; /* creatures leave creative and spectators alone */
+        m->tpl[k] = prey ? ps[k] : NULL;
+        m->thl[k] = prey ? h : NULL;
         inventory *inv = k ? &m->r[who[k]].inv : m->ctx.inv;
         const item_stack *held = inv ? inv_held(inv) : NULL;
         mob_sense *se = &m->tsense[k];
@@ -760,8 +761,11 @@ void mp_host_step(mp *m, const player_input *local_in)
         if (m->ctx.mobs) env.fear = mobs_fear(m->ctx.mobs, &r->pl, thermo_daylight(m->ctx.th));
         env.dark = lightfx_dark(m->tsense[k].level);
         r->actions = 0;
-        survival_impacts(r->hl, m->ctx.w, &m->ctx.ph->contact[k], &r->pl, &sb[k]);
-        health_step(r->hl, &env, PHYS_DT);
+        /* A mode without a body freezes it where it is (see main.c). */
+        if (mode_body(r->pl.mode)) {
+            survival_impacts(r->hl, m->ctx.w, &m->ctx.ph->contact[k], &r->pl, &sb[k]);
+            health_step(r->hl, &env, PHYS_DT);
+        }
         physics_pickup(m->ctx.ph, k, inv_accept, &r->inv);
         if (!r->hl->dead) host_hands(m, r, k);
     }

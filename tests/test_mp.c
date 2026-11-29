@@ -182,12 +182,24 @@ static void check_modes(host_side *h, client_side *c)
     for (int i = 0; i < 30; i++) frame(h, c, NULL); /* and then it stays */
     CHECK(c->pl.mode == MODE_SPECTATOR && c->pl.flying);
     CHECK(!avatar(c->m, 0, &host) && !avatar(h->m, 1, &me));
+    /* Without a body the client's health is frozen on the host: its clock
+     * stands still and nothing about it changes. */
+    double frozen_t = c->hl->t;
+    float frozen_fat = c->hl->fat;
+    for (int i = 0; i < 60; i++) frame(h, c, NULL);
+    CHECK(c->hl->t == frozen_t && c->hl->fat == frozen_fat);
+    gamemode_apply(&h->pl, MODE_CREATIVE);
+    mp_set_mode(h->m, MODE_CREATIVE);
+    for (int i = 0; i < 2000 && c->pl.mode != MODE_CREATIVE; i++) frame(h, c, NULL);
+    for (int i = 0; i < 60; i++) frame(h, c, NULL);
+    CHECK(c->pl.mode == MODE_CREATIVE && c->hl->t == frozen_t);
     gamemode_apply(&h->pl, MODE_SURVIVAL);
     mp_set_mode(h->m, MODE_SURVIVAL);
     for (int i = 0; i < 2000 && !(c->pl.mode == MODE_SURVIVAL && avatar(c->m, 0, &host) && avatar(h->m, 1, &me)); i++)
         frame(h, c, NULL);
     for (int i = 0; i < 30; i++) frame(h, c, NULL);
     CHECK(c->pl.mode == MODE_SURVIVAL && !c->pl.flying); /* the client's fly intent is refused */
+    CHECK(c->hl->t > frozen_t);                           /* and the body lives on from where it stood */
     CHECK(avatar(c->m, 0, &host) && avatar(h->m, 1, &me));
 }
 

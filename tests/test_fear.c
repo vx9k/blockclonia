@@ -110,6 +110,27 @@ static void test_fear_pressure(void)
     CHECK(rise > 15.0f); /* still a fright: the pulse climbs */
 }
 
+/* Hunted on a jog, adrenaline only fills the headroom the run has left
+ * below the top rate: the same jog with fear runs some 15-25 bpm faster,
+ * not pinned at the maximum (the old rule added 45, to 200). */
+static void test_fear_jog_headroom(void)
+{
+    float hr[2] = {0.0f, 0.0f};
+    for (int scared = 0; scared <= 1; scared++) {
+        health *h = new_body(4);
+        health_env e = calm_env();
+        e.air_temp = e.contact_temp = 8.0;
+        live(h, &e, 30.0);
+        e.fear = scared ? 1.0f : 0.0f;
+        e.speed = 3.0;
+        live(h, &e, 180.0);
+        hr[scared] = h->hr;
+        mem_free(h);
+    }
+    CHECK(hr[1] > hr[0] + 5.0f && hr[1] < hr[0] + 25.0f);
+    CHECK(hr[1] < 190.0f);
+}
+
 /* One startle per fright: a hunt that goes on does not keep restarting
  * the surge, it only keeps the steady release going. */
 static void test_fear_once(void)
@@ -200,6 +221,7 @@ void test_fear_all(void)
 {
     TEST_PART(test_fear_mobs);
     TEST_PART(test_fear_rush);
+    TEST_PART(test_fear_jog_headroom);
     TEST_PART(test_fear_once);
     TEST_PART(test_fear_pressure);
     TEST_PART(test_fear_fades);

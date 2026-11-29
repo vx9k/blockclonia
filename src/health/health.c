@@ -396,6 +396,13 @@ void health_settle(health *h)
     h->map = t->map;
     h->sbp = t->sbp;
     h->dbp = t->dbp;
+    /* And the monitor's history, or the first sweep after a spawn shows
+     * the buffers' flat fill and then steps up into the real waves. */
+    memcpy(h->ecg, t->ecg, sizeof h->ecg);
+    memcpy(h->art, t->art, sizeof h->art);
+    memcpy(h->pleth, t->pleth, sizeof h->pleth);
+    memcpy(h->capno, t->capno, sizeof h->capno);
+    h->wave_pos = t->wave_pos;
     mem_free(t);
 }
 
@@ -2558,9 +2565,12 @@ void health_step(health *h, const health_env *e, double dt)
      * and Viitasalo 1986, CREDITS.md). Sepsis's cytokines speed the node
      * beyond what the fever explains (the SIRS heart rate). Adrenaline at
      * a fright's 0.5 ng/mL adds ~10 bpm, ~20 at exercise's 1.5 (Clutter et
-     * al. 1980, CREDITS.md). */
-    float sa = ao.sa_rate * (1.0f + 0.12f * maxf(0.0f, h->temp - 37.0f)) * (1.0f + 0.15f * h->sepsis) *
-               (1.0f + 0.6f * h->catechol / (h->catechol + 1.5f));
+     * al. 1980, CREDITS.md), but only into the headroom left below the
+     * body's top rate: a node the nerves already drive hard for a run has
+     * little more to give, so fright on a jog adds ~20 bpm, not 45. */
+    float sa = ao.sa_rate * (1.0f + 0.12f * maxf(0.0f, h->temp - 37.0f)) * (1.0f + 0.15f * h->sepsis);
+    float headroom = fclamp((h->base.hr_max - sa) / (h->base.hr_max - 70.0f), 0.0f, 1.0f);
+    sa *= 1.0f + 0.6f * headroom * h->catechol / (h->catechol + 1.5f);
     if (h->temp < 35.0f) sa *= fclamp(1.0f - (35.0f - h->temp) * 0.08f, 0.3f, 1.0f);
     if (cushing) sa = minf(sa, 50.0f);
     if (h->sao2 < 0.5f) sa *= 0.35f + 0.65f * h->sao2 / 0.5f;
