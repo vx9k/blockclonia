@@ -72,13 +72,16 @@ int mobs_add(mobs *s, int kind, dvec3 pos)
     return s->count++;
 }
 
+static const char *const MOB_NAMES[MOB_KINDS] = {[MOB_BOAR] = "boar", [MOB_WOLF] = "wolf"};
+
+const char *mobs_kind_name(int kind) { return kind >= 0 && kind < MOB_KINDS ? MOB_NAMES[kind] : ""; }
+
 int mobs_kind_named(const char *name)
 {
-    static const char *const NAMES[MOB_KINDS] = {[MOB_BOAR] = "boar", [MOB_WOLF] = "wolf"};
     for (int k = 0; k < MOB_KINDS; k++) {
         size_t i = 0;
-        while (name[i] && NAMES[k][i] && tolower((unsigned char)name[i]) == NAMES[k][i]) i++;
-        if (!name[i] && !NAMES[k][i]) return k;
+        while (name[i] && MOB_NAMES[k][i] && tolower((unsigned char)name[i]) == MOB_NAMES[k][i]) i++;
+        if (!name[i] && !MOB_NAMES[k][i]) return k;
     }
     return -1;
 }

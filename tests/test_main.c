@@ -2522,6 +2522,8 @@ static const test_suite SUITES[] = {
     SUITE(test_png_all),
     SUITE(test_health_debug_all),
     SUITE(test_paths_all),
+    SUITE(test_options_all),
+    SUITE(test_cli_all),
     SUITE(test_save_db_all),
     SUITE(test_worlds_all),
     SUITE(test_backups_all),

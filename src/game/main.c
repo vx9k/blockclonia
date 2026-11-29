@@ -29,6 +29,7 @@
 #include "mp.h"
 #include "net.h"
 #include "netkeys.h"
+#include "options.h"
 #include "os.h"
 #include "paths.h"
 #include "physics.h"
@@ -69,41 +70,6 @@
  * the disk work), so the autosave runs often: a crash loses at most this
  * much. A change to the body saves at once. */
 #define AUTOSAVE_SECONDS 5.0
-
-typedef struct {
-    uint32_t seed;
-    int have_seed;
-    int radius, width, height, vsync, validate, gpu, threads;
-    uint32_t pool_mb;
-    const char *world_dir;
-    int frames;
-    const char *screenshot;
-    int bench, demo, mem_stats;
-    int open_panel;      /* start with the health panel open (screenshots) */
-    const char *hurt;    /* injuries to start with (screenshots, testing) */
-    int have_look, have_spawn;
-    float look_yaw, look_pitch;
-    int spawn_x, spawn_z;
-    int have_radius, no_vsync;
-    const char *config;  /* settings file */
-    int play;            /* skip the title screen */
-    int world_given;     /* --world or --no-save: play that, never the backdrop */
-    const char *screen;  /* open this screen at start (screenshots) */
-    int debug;           /* start with F3 on */
-    int camera;          /* --camera: CAM_* + 1, 0 for first person */
-    const char *give;    /* items to start with: "stone:32,apple:3" */
-    const char *mobs;    /* creatures to stand in front of the player: "wolf,boar" */
-    const char *figures; /* players' figures to stand in front: "walk,run" */
-    int no_sound;
-    int have_time;       /* --time */
-    int mode;            /* --mode: MODE_* + 1, 0 for the world's own */
-    double time_of_day;  /* 0..1 */
-    int host;            /* --host: open the world to other players */
-    int client_server;   /* --client-server: players connect to the host only */
-    const char *join;    /* --join ADDR[:PORT]: play in someone else's world */
-    int port;            /* --port: where to host (0: NET_PORT) */
-    const char *name;    /* --name: shown to other players */
-} options;
 
 typedef struct {
     int keys[GLFW_KEY_LAST + 1];
@@ -161,292 +127,6 @@ static int parse_int(const char *s, long long lo, long long hi, long long *out)
     long long v = strtoll(s, &end, 10);
     if (errno || end == s || *end || v < lo || v > hi) return 0;
     *out = v;
-    return 1;
-}
-
-/* "<a><sep><b>" with both integers in [lo, hi], e.g. 1280x720 or -40,12. */
-static int parse_int_pair(const char *s, char sep, long long lo, long long hi, long long *a, long long *b)
-{
-    char *end = NULL;
-    errno = 0;
-    long long x = strtoll(s, &end, 10);
-    if (errno || end == s || *end != sep || x < lo || x > hi) return 0;
-    const char *t = end + 1;
-    long long y = strtoll(t, &end, 10);
-    if (errno || end == t || *end || y < lo || y > hi) return 0;
-    *a = x;
-    *b = y;
-    return 1;
-}
-
-/* "<a>,<b>" with both finite floats of magnitude at most `lim`. */
-static int parse_float_pair(const char *s, float lim, float *a, float *b)
-{
-    char *end = NULL;
-    errno = 0;
-    float x = strtof(s, &end);
-    if (errno || end == s || *end != ',' || !(fabsf(x) <= lim)) return 0;
-    const char *t = end + 1;
-    float y = strtof(t, &end);
-    if (errno || end == t || *end || !(fabsf(y) <= lim)) return 0;
-    *a = x;
-    *b = y;
-    return 1;
-}
-
-/* The --hurt names, comma-joined from HEALTH_DEBUG_KINDS so usage() can't
- * fall out of sync with what --hurt (and the debug menu) actually take. */
-static const char *hurt_names(void)
-{
-    static char buf[512];
-    size_t len = 0;
-    for (int i = 0; i < HEALTH_DEBUG_COUNT && len < sizeof buf; i++) {
-        int n = snprintf(buf + len, sizeof buf - len, "%s%s", i ? ", " : "", HEALTH_DEBUG_KINDS[i].name);
-        if (n > 0) len += (size_t)n < sizeof buf - len ? (size_t)n : sizeof buf - len - 1;
-    }
-    return buf;
-}
-
-/* Default locations, as paths.c resolves them. */
-#define USAGE_WORLD                                                                          \
-    "  --world DIR       save directory (default $XDG_DATA_HOME/blockclonia/worlds/world,\n" \
-    "                    or ~/.local/share/blockclonia/worlds/world)\n"
-#define USAGE_CONFIG                                                                             \
-    "  --config FILE     settings file (default $XDG_CONFIG_HOME/blockclonia/blockclonia.cfg,\n" \
-    "                    or ~/.config/blockclonia/blockclonia.cfg)\n"
-
-static void usage(void)
-{
-    /* clang-format off */
-    printf("usage: blockclonia [options]\n"
-           "  --seed N          world seed (default: random, or the saved world's)\n"
-           "  --radius N        render distance in chunks, 2-32 (default 8)\n"
-           "  --size WxH        window size (default 1280x720)\n"
-           "  --no-vsync        uncapped frame rate\n"
-           "  --threads N       worker threads (default: cores - 1, fewer on low memory)\n"
-           "  --pool-mb N       GPU vertex pool size (default: from radius)\n"
-           "  --gpu N           Vulkan device index\n"
-           USAGE_WORLD
-           "  --no-save         do not load or save the world\n"
-           "  --validate        enable Vulkan validation layers\n"
-           "  --frames N        quit after N frames\n"
-           "  --screenshot F    write a PNG of the last frame to F\n"
-           "  --look YAW,PITCH  initial view angles in degrees\n"
-           "  --spawn X,Z       spawn position (default: nearest dry land)\n"
-           USAGE_CONFIG
-           "  --play            skip the menus and play the default world (or --world)\n"
-           "  --screen NAME     open title, worlds, backups (of the first world listed),\n"
-           "                    create, multiplayer, pause, settings, controls or\n"
-           "                    debug-health at start\n"
-           "  --debug           start with the F3 overlay on\n"
-           "  --camera NAME     start in the first, back or front view, or the free\n"
-           "                    camera (debug)\n"
-           "  --give LIST       start with items, e.g. log:8,sand:4 (names as shown in game)\n"
-           "  --mobs LIST       stand creatures 4 m in front of you, e.g. wolf,boar\n"
-           "  --figures LIST    stand players' figures 4 m in front of you, moving on the\n"
-           "                    spot: stand, walk, jog, run, sneak, crouch or dead\n"
-           "  --time HH         start at this hour of the day (0-23)\n"
-           "  --mode NAME       play this session in survival, creative, hardcore or\n"
-           "                    spectator (the world keeps its own mode)\n"
-           "  --demo            scripted structural-collapse demo\n"
-           "  --health-panel    start with the health panel (H) open\n"
-           "  --hurt LIST       start injured: comma list of %s,\n"
-           "                    pads (defibrillator pads on the chest)\n"
-           "  --bench           run CPU benchmarks and exit (no window)\n"
-           "  --mem-stats       print mimalloc statistics at exit\n"
-           "  --no-sound        do not open an audio device\n"
-           "  --host            let others join this world (UDP port 27450, or --port)\n"
-           "  --join ADDR[:P]   play in the world another player hosts\n"
-           "  --port N          UDP port to host on\n"
-           "  --client-server   with --host: players connect to this game only, not to each\n"
-           "                    other (their addresses stay private; chat goes through it)\n"
-           "  --name NAME       name other players see (1-16 letters, digits, ' ', -, _, .)\n",
-           hurt_names());
-    /* clang-format on */
-}
-
-/* Options that take no value. */
-static int parse_flag(options *o, const char *a)
-{
-    const struct {
-        const char *name;
-        int *field;
-    } flags[] = {
-        {"--play", &o->play},
-        {"--debug", &o->debug},
-        {"--validate", &o->validate},
-        {"--demo", &o->demo},
-        {"--health-panel", &o->open_panel},
-        {"--bench", &o->bench},
-        {"--mem-stats", &o->mem_stats},
-        {"--no-sound", &o->no_sound},
-        {"--host", &o->host},
-        {"--client-server", &o->client_server},
-    };
-    for (size_t i = 0; i < sizeof flags / sizeof flags[0]; i++)
-        if (strcmp(a, flags[i].name) == 0) {
-            *flags[i].field = 1;
-            return 1;
-        }
-    if (strcmp(a, "--no-vsync") == 0) {
-        o->vsync = 0;
-        o->no_vsync = 1;
-        return 1;
-    }
-    if (strcmp(a, "--no-save") == 0) {
-        o->world_dir = NULL;
-        o->world_given = 1;
-        return 1;
-    }
-    return 0;
-}
-
-/* Options with an integer value in a range. */
-static int parse_int_option(options *o, const char *a, const char *v, int *ok)
-{
-    const struct {
-        const char *name;
-        int *field;
-        int lo, hi;
-        int *have;
-    } ints[] = {
-        {"--radius", &o->radius, 2, 32, &o->have_radius},
-        {"--threads", &o->threads, 0, 64, NULL},
-        {"--gpu", &o->gpu, 0, 64, NULL},
-        {"--frames", &o->frames, 1, INT_MAX, NULL},
-        {"--port", &o->port, 1, 65535, NULL},
-    };
-    for (size_t i = 0; i < sizeof ints / sizeof ints[0]; i++) {
-        if (strcmp(a, ints[i].name) != 0) continue;
-        long long n = 0;
-        *ok = parse_int(v, ints[i].lo, ints[i].hi, &n);
-        if (*ok) {
-            *ints[i].field = (int)n;
-            if (ints[i].have) *ints[i].have = 1;
-        }
-        return 1;
-    }
-    return 0;
-}
-
-static int valid_screen(const char *v)
-{
-    static const char *const NAMES[] = {"title",     "pause",  "settings", "controls",    "debug-health", "game",
-                                        "inventory", "worlds", "create",   "multiplayer", "backups"};
-    for (size_t i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++)
-        if (strcmp(v, NAMES[i]) == 0) return 1;
-    return 0;
-}
-
-/* Options with any other value. Returns 1 if a is one of them; *ok says
- * whether the value was acceptable. */
-static int parse_value_option(options *o, const char *a, const char *v, int *ok)
-{
-    long long n = 0, x = 0, z = 0;
-    *ok = 1;
-    if (strcmp(a, "--seed") == 0) {
-        *ok = parse_int(v, 0, (long long)UINT32_MAX, &n);
-        o->seed = (uint32_t)n;
-        o->have_seed = *ok;
-    } else if (strcmp(a, "--size") == 0) {
-        *ok = parse_int_pair(v, 'x', 64, 16384, &x, &z);
-        o->width = (int)x;
-        o->height = (int)z;
-    } else if (strcmp(a, "--pool-mb") == 0) {
-        *ok = parse_int(v, 1, 512, &n);
-        o->pool_mb = (uint32_t)n;
-    } else if (strcmp(a, "--mode") == 0) {
-        static const char *const MODE_ARGS[MODE_COUNT] = {"survival", "creative", "hardcore", "spectator"};
-        o->mode = 0;
-        for (int k = 0; k < MODE_COUNT; k++)
-            if (strcmp(v, MODE_ARGS[k]) == 0) o->mode = k + 1;
-        *ok = o->mode != 0;
-    } else if (strcmp(a, "--time") == 0) {
-        *ok = parse_int(v, 0, 23, &n);
-        o->time_of_day = (double)n / 24.0;
-        o->have_time = *ok;
-    } else if (strcmp(a, "--look") == 0) {
-        *ok = parse_float_pair(v, 3600.0f, &o->look_yaw, &o->look_pitch);
-        o->have_look = *ok;
-    } else if (strcmp(a, "--spawn") == 0) {
-        *ok = parse_int_pair(v, ',', -(WORLD_LIMIT - 64), WORLD_LIMIT - 64, &x, &z);
-        o->spawn_x = (int)x;
-        o->spawn_z = (int)z;
-        o->have_spawn = *ok;
-    } else if (strcmp(a, "--config") == 0) {
-        *ok = strlen(v) < 400;
-        o->config = v;
-    } else if (strcmp(a, "--world") == 0) {
-        *ok = strlen(v) < 200;
-        o->world_dir = v;
-        o->world_given = 1;
-    } else if (strcmp(a, "--screen") == 0) {
-        *ok = valid_screen(v);
-        o->screen = v;
-    } else if (strcmp(a, "--camera") == 0) {
-        int m = camera_mode_parse(v);
-        *ok = m >= 0;
-        o->camera = m + 1;
-    } else if (strcmp(a, "--screenshot") == 0) {
-        o->screenshot = v;
-    } else if (strcmp(a, "--give") == 0) {
-        o->give = v;
-    } else if (strcmp(a, "--mobs") == 0) {
-        o->mobs = v;
-    } else if (strcmp(a, "--figures") == 0) {
-        o->figures = v;
-    } else if (strcmp(a, "--hurt") == 0) {
-        o->hurt = v;
-    } else if (strcmp(a, "--join") == 0) {
-        *ok = strlen(v) > 0 && strlen(v) < 200;
-        o->join = v;
-    } else if (strcmp(a, "--name") == 0) {
-        *ok = net_name_valid(v);
-        o->name = v;
-    } else {
-        return parse_int_option(o, a, v, ok);
-    }
-    return 1;
-}
-
-static int parse_args(int argc, char **argv, options *o)
-{
-    memset(o, 0, sizeof *o);
-    o->radius = 8;
-    o->width = 1280;
-    o->height = 720;
-    o->vsync = 1;
-    o->gpu = -1;
-    o->threads = -1;
-    paths_resolve(&g_paths);
-    o->world_dir = g_paths.world;
-    o->config = g_paths.config;
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-        if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0) {
-            usage();
-            exit(0);
-        }
-        if (parse_flag(o, a)) continue;
-        const char *v = i + 1 < argc ? argv[i + 1] : NULL;
-        int ok = 1;
-        options probe = *o; /* is it a valued option at all? */
-        if (!parse_value_option(&probe, a, v ? v : "", &ok)) {
-            fprintf(stderr, "unknown option %s\n", a);
-            usage();
-            return 0;
-        }
-        if (!v) {
-            fprintf(stderr, "%s needs a value\n", a);
-            return 0;
-        }
-        parse_value_option(o, a, v, &ok);
-        if (!ok) {
-            fprintf(stderr, "invalid value for %s: %s\n", a, v);
-            return 0;
-        }
-        i++;
-    }
     return 1;
 }
 
@@ -739,8 +419,7 @@ static void save_on_fatal(void *user)
     if (sc->db) save_db_flush(sc->db);
 }
 
-/* --give: "name:count" pairs; names match case-insensitively, spaces as
- * underscores ("plant_fibre:4"). */
+/* --give: "name:count" pairs, already checked by options_parse. */
 static void give_items(inventory *inv, const char *list)
 {
     char buf[256] = {0};
@@ -753,22 +432,8 @@ static void give_items(inventory *inv, const char *list)
             *colon = '\0';
             if (!parse_int(colon + 1, 1, 64 * INV_SLOTS, &n)) n = 1;
         }
-        int found = 0;
-        for (item_id id = 1; id < ITEM_END && !found; id++) {
-            if (!item_valid(id)) continue;
-            const char *name = item_get(id)->name;
-            size_t k = 0;
-            for (; name[k] && t[k]; k++) {
-                char a = (char)tolower((unsigned char)name[k]),
-                     b = (char)(t[k] == '_' ? ' ' : tolower((unsigned char)t[k]));
-                if (a != b) break;
-            }
-            if (!name[k] && !t[k]) {
-                inv_add(inv, id, (int)n);
-                found = 1;
-            }
-        }
-        if (!found) log_warn("--give: no item called '%s'", t);
+        item_id id = options_item_find(t);
+        if (id) inv_add(inv, id, (int)n);
     }
 }
 
@@ -801,26 +466,23 @@ typedef struct {
 static int place_figures(figure *f, const player *p, const char *list)
 {
     static const struct {
-        const char *name;
         float speed;
         int sneak, dead;
-    } GAITS[] = {
-        {"stand", 0.0f, 0, 0},
-        {"walk", 1.4f, 0, 0},
-        {"jog", (float)WALK_SPEED, 0, 0},
-        {"run", (float)SPRINT_SPEED, 0, 0},
-        {"sneak", (float)SNEAK_SPEED, 1, 0},
-        {"crouch", 0.0f, 1, 0},
-        {"dead", 0.0f, 0, 1},
+    } GAITS[GAIT_COUNT] = {
+        [GAIT_STAND] = {0.0f, 0, 0},
+        [GAIT_WALK] = {1.4f, 0, 0},
+        [GAIT_JOG] = {(float)WALK_SPEED, 0, 0},
+        [GAIT_RUN] = {(float)SPRINT_SPEED, 0, 0},
+        [GAIT_SNEAK] = {(float)SNEAK_SPEED, 1, 0},
+        [GAIT_CROUCH] = {0.0f, 1, 0},
+        [GAIT_DEAD] = {0.0f, 0, 1},
     };
     char buf[256] = {0};
     snprintf(buf, sizeof buf, "%s", list);
     char *save = NULL;
     int n = 0;
     for (const char *t = strtok_r(buf, ",", &save); t && n < MAX_FIGURES; t = strtok_r(NULL, ",", &save)) {
-        int k = -1;
-        for (int i = 0; i < (int)(sizeof GAITS / sizeof GAITS[0]); i++)
-            if (strcmp(t, GAITS[i].name) == 0) k = i;
+        int k = options_gait_find(t);
         if (k < 0) {
             log_warn("--figures: no gait called '%s'", t);
             continue;
@@ -3193,7 +2855,12 @@ static void game_shutdown(game *g)
 int main(int argc, char **argv)
 {
     game *g = &g_game;
-    if (!parse_args(argc, argv, &g->o)) return 2;
+    paths_resolve(&g_paths);
+    options_io io = {0};
+    options_io_default(&io, g_paths.world, g_paths.config);
+    options_result parsed = options_parse(&g->o, argc, argv, &io);
+    if (parsed != OPTIONS_RUN) return parsed == OPTIONS_DONE ? 0 : 2;
+    log_set_color(g->o.log_color);
     sys_detect(&g->sys); /* before the allocator, which it sizes */
     sys_plan(&g->sys, &g->plan);
     mem_init(g->plan.arena_mb);
