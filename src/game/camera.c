@@ -184,3 +184,12 @@ camera_view camera_shoulder(const world *w, float *arm, dvec3 head, float yaw, f
     v.pitch = (float)asin(dy / len);
     return v;
 }
+
+float camera_sag(float *state, int down, float dt)
+{
+    /* Legs that give way fold at once and the body slumps; getting up is
+     * slower. Exponential, so the frame rate does not change the fall. */
+    const float tau = down ? 0.25f : 0.45f;
+    *state += ((down ? 1.0f : 0.0f) - *state) * (1.0f - expf(-dt / tau));
+    return *state;
+}

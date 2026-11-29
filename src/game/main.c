@@ -695,6 +695,7 @@ typedef struct {
     camera_anim cam;
     camera_mode cam_mode;                 /* F5: first person, behind, in front, or the free camera */
     float cam_arm;                        /* m, the third-person arm's eased length */
+    float sag;                            /* camera_sag: how far the body has slumped, seen from its head */
     float cam_focus;                      /* m along the look to what it hits, eased (camera_shoulder) */
     dvec3 free_at;                        /* the free camera, once placed (free_set) */
     float free_yaw, free_pitch;
@@ -853,9 +854,9 @@ static void sound_body(game *g, double dt)
 /* Once a frame: the ears, the ambience and the body's own sounds. */
 static void frame_sound(game *g, double dt, const render_view *v)
 {
-    /* Out cold, the world reaches the ears as through water. */
+    /* Passing out, the world reaches the ears as through water. */
     sound_listener(g->snd, v->eye, v->yaw, v->pitch,
-                   v->underwater || (mode_body(g->pl.mode) && !g->hl.dead && !health_awake(&g->hl)));
+                   v->underwater || (mode_body(g->pl.mode) && !g->hl.dead && health_get_senses(&g->hl).muffle > 0.5f));
     int on_title = g->backdrop;
     float wind = wind_level(&g->w, &g->pl, v->eye), water = water_level(&g->w, &g->pl, v->eye);
     sound_ambience(g->snd, wind * (on_title ? 0.6f : 1.0f), water);
@@ -2166,6 +2167,15 @@ static render_view build_view(game *g, double now, double dt, double alpha)
     } else {
         g->cam_arm = 0.0f; /* eases out again from the head next time */
     }
+    /* Legs giving way, seen from the head: the view slumps to the ground,
+     * tips over and ends facing the sky (falling back) or the dirt. */
+    const float sag = camera_sag(&g->sag, !on_title && cm == CAM_FIRST && body_down(g), (float)dt);
+    if (sag > 0.001f) {
+        const float face = pl->pitch > 0.2f ? 1.2f : -1.1f, side = sinf(pl->yaw * 3.0f) >= 0.0f ? 1.0f : -1.0f;
+        v.eye.y -= (double)sag * (PLAYER_EYE - 0.3);
+        v.roll += side * 0.5f * sag;
+        v.pitch += (face - v.pitch) * sag;
+    }
     if (!on_title) {
         /* A hurt brain or a concussion: the view drifts and rolls. Only the
          * view: aiming follows the player's own look. */
@@ -2174,7 +2184,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
             /* The camera has left the head: what the eyes don't see (the
              * dark, the tunnel, the doubling) isn't its view. A dimmer, greyer
              * world still says the body is down. */
-            hs.sway = hs.blur = hs.doubled = hs.tunnel = 0.0f;
+            hs.sway = hs.blur = hs.doubled = hs.tunnel = hs.ragged = hs.beat = hs.dream = 0.0f;
             hs.dim = fminf(hs.dim, 0.45f);
             hs.grey = fmaxf(hs.grey, 0.5f);
         }
@@ -2187,6 +2197,9 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         v.grey = hs.grey;
         v.tunnel = hs.tunnel;
         v.dim = hs.dim;
+        v.ragged = hs.ragged;
+        v.beat = hs.beat;
+        v.dream = hs.dream;
     }
     uint8_t eye_block = world_get(&g->w, (int)floor(v.eye.x), (int)floor(v.eye.y), (int)floor(v.eye.z));
     v.underwater = block_fluid(eye_block);

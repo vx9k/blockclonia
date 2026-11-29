@@ -78,6 +78,9 @@ typedef struct {
     /* What a failing brain or a drowsy one takes from the eyes, 0..1
      * (health_senses): colour, the edges of the view and light. */
     float grey, tunnel, dim;
+    /* Passing out, 0..1 (health_senses): the uneven dark closing in, the
+     * beat it pulses with, and the dreams of a starved brain. */
+    float ragged, beat, dream;
     int ui_quads;        /* overlay quads written to renderer_ui_buffer() this frame */
 } render_view;
 

@@ -109,9 +109,9 @@ static void effects(ui *u, const health *h, const hud_state *s)
     if (h->dead) return;
     if (!health_awake(h)) {
         /* The post pass draws the dark and the glimpses through it; only a
-         * faint line says why. */
-        const char *t = "You are unconscious";
-        ui_text(u, (u->w - ui_text_width(t, 1)) * 0.5f, u->h * 0.8f, 1, ui_rgba(90, 90, 100, 160), t);
+         * faint word says how deep it is, never a number. */
+        const char *t = health_depth_word(health_depth(h));
+        if (t) ui_text(u, (u->w - ui_text_width(t, 1)) * 0.5f, u->h * 0.8f, 1, ui_rgba(90, 90, 100, 120), t);
         if (s->dying) {
             char b[48] = {0};
             int left = (int)ceilf(HEALTH_GIVE_UP_S - s->give_up);
