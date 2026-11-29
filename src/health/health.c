@@ -396,6 +396,13 @@ void health_settle(health *h)
     h->map = t->map;
     h->sbp = t->sbp;
     h->dbp = t->dbp;
+    /* And the monitor's history, or the first sweep after a spawn shows
+     * the buffers' flat fill and then steps up into the real waves. */
+    memcpy(h->ecg, t->ecg, sizeof h->ecg);
+    memcpy(h->art, t->art, sizeof h->art);
+    memcpy(h->pleth, t->pleth, sizeof h->pleth);
+    memcpy(h->capno, t->capno, sizeof h->capno);
+    h->wave_pos = t->wave_pos;
     mem_free(t);
 }
 
