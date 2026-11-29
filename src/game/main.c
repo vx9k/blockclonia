@@ -87,6 +87,7 @@ typedef struct {
     int panel;          /* health panel open */
     int sel_part;       /* body part selected in the panel */
     int treat;          /* treatment requested, -1 none */
+    int vest_key;       /* the vest's G or J outside the panel, -1 none */
     int respawn;
     int give_up;        /* Space held long enough while dying */
     int screen;         /* menu screen, SCREEN_NONE while playing */
@@ -249,6 +250,10 @@ static void key_cb(GLFWwindow *win, int key, int sc, int action, int mods)
         else if (key == GLFW_KEY_M) g_in.treat = TREAT_MORPHINE;
         else if (key == GLFW_KEY_O) g_in.treat = TREAT_NALOXONE;
         else if (key == GLFW_KEY_L) g_in.treat = TREAT_SPIRITS;
+    } else if (key == GLFW_KEY_G) {
+        g_in.vest_key = TREAT_VEST;
+    } else if (key == GLFW_KEY_J) {
+        g_in.vest_key = TREAT_SHOCK;
     } else if (key == GLFW_KEY_T && g_in.mp_active) {
         g_in.chat_open = 2; /* 2: the T itself must not be typed */
         g_in.chat_len = 0;
@@ -697,6 +702,8 @@ typedef struct {
     camera_mode cam_mode;                 /* F5: first person, behind, in front, or the free camera */
     float cam_arm;                        /* m, the third-person arm's eased length */
     float sag;                            /* camera_sag: how far the body has slumped, seen from its head */
+    int vest_queued;                      /* a vest action waiting out health_action_delay, -1 none */
+    float vest_wait;                      /* s until it happens */
     float cam_focus;                      /* m along the look to what it hits, eased (camera_shoulder) */
     dvec3 free_at;                        /* the free camera, once placed (free_set) */
     float free_yaw, free_pitch;
@@ -1462,6 +1469,8 @@ static void game_init(game *g)
     log_info("sound: %s", g->audio ? audio_device_name(g->audio) : "off");
 
     g_in.treat = -1;
+    g_in.vest_key = -1;
+    g->vest_queued = -1;
     g_in.slot = -1;
     g_in.panel = g->o.open_panel;
     g_in.debug = g->o.debug;
@@ -1566,6 +1575,21 @@ static void frame_menus(game *g, double dt)
     }
     g->hs.dying = dying;
     g->hs.give_up = g->give_up_t;
+    /* The vest's keys work at once awake. Out cold with the vest on they
+     * still work, one at a time, as slowly as the starving brain allows. */
+    if (g_in.vest_key >= 0 && health_can_operate(&g->hl) && !g->in_menu && !g_in.chat_open) {
+        if (health_awake(&g->hl)) g_in.treat = g_in.vest_key;
+        else if (g->vest_queued < 0) {
+            g->vest_queued = g_in.vest_key;
+            g->vest_wait = health_action_delay(&g->hl);
+        }
+    }
+    g_in.vest_key = -1;
+    if (g->vest_queued >= 0 && (g->vest_wait -= (float)dt) <= 0.0f) {
+        g_in.treat = g->vest_queued;
+        g->vest_queued = -1;
+    }
+    g->hs.vest_wait = g->vest_queued >= 0 ? g->vest_wait : 0.0f;
     /* Looking around a collapsed body: the mouse turns the camera, not the
      * body, which can't move. */
     if (body_down(g) && g->st.collapse_camera == COLLAPSE_LOOK && !g->in_menu && !g_in.panel) {

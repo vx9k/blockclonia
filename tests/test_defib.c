@@ -355,6 +355,81 @@ static void test_arrest_alarm(void)
     mem_free(h);
 }
 
+/* Steps an arrested body until it passes out (or `limit` seconds). */
+static void until_out(health *h, const health_env *e, double limit)
+{
+    for (double t = 0.0; health_awake(h) && t < limit; t += PHYS_DT) health_step(h, e, PHYS_DT);
+}
+
+/* Out cold, the vest's own controls still work, and only those: nothing
+ * without a vest, and nothing once dead. */
+static void test_operate_gate(void)
+{
+    health_env e = calm_env();
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(71);
+    CHECK(health_can_operate(h));
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    CHECK(!health_awake(h) && !health_can_operate(h));
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 0);
+    mem_free(h);
+
+    h = new_body(71);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    CHECK(!health_awake(h) && health_can_operate(h));
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->defib.shocks == 1);
+    CHECK(health_treat(h, &inv, BP_LARM, TREAT_BANDAGE, 0, msg, sizeof msg) == 0);
+    live(h, &e, 1200.0);
+    CHECK(h->dead && !health_can_operate(h));
+    mem_free(h);
+}
+
+/* An action out cold waits longer the more starved the brain: never less
+ * as asystole goes on, about 0.4 s as the lights go out, never past 2.5. */
+static void test_action_delay(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(72);
+    health_vest_wear(h);
+    CHECK(health_action_delay(h) == 0.0f);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    const float first = health_action_delay(h);
+    CHECK(first > 0.3f && first < 0.5f);
+    float last = first;
+    int rising = 1, capped = 1;
+    for (int s = 0; s < 90; s++) {
+        live(h, &e, 1.0);
+        const float d = health_action_delay(h);
+        rising &= d >= last - 1e-6f;
+        capped &= d <= 2.5f;
+        last = d;
+    }
+    CHECK(rising && capped && last > 2.0f);
+    mem_free(h);
+}
+
+/* The controls drift further from the hand as the minutes pass. */
+static void test_drift_scales(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(73);
+    health_vest_wear(h);
+    CHECK(health_panel_drift(h) == 0.0f);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    live(h, &e, 15.0);
+    const float early = health_panel_drift(h);
+    live(h, &e, 45.0);
+    const float late = health_panel_drift(h);
+    CHECK(late > early && late <= 1.0f && early >= 0.0f);
+    mem_free(h);
+}
+
 /* Steps a body until its vest is on or `limit` seconds pass, and
  * returns the seconds it took (limit if it never went on). */
 static double fit_time(health *h, const health_env *e, double limit)
@@ -499,6 +574,9 @@ void test_defib_all(void)
     TEST_PART(test_device_normal_rhythm);
     TEST_PART(test_device_vf);
     TEST_PART(test_arrest_alarm);
+    TEST_PART(test_operate_gate);
+    TEST_PART(test_action_delay);
+    TEST_PART(test_drift_scales);
     TEST_PART(test_vest_fit);
     TEST_PART(test_vest_aed);
     TEST_PART(test_vest_water);

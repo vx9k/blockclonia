@@ -42,6 +42,7 @@ typedef struct {
     int chat;               /* in a multiplayer game: T opens the chat */
     int dying;              /* health_dying: the player may give up */
     float give_up;          /* s Space has been held towards giving up */
+    float vest_wait;        /* s until a queued vest action happens, 0 none */
     /* The panel takes the mouse: where it is and a click this frame in,
      * what was clicked out (-1 for nothing). */
     float mx, my;

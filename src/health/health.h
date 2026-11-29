@@ -625,6 +625,16 @@ int health_heart_stopped(const health *h);
  * the body is out; while it doesn't and the body is still awake it beats
  * at 1 Hz, about the rate the heart last had, between 0.2 and 1. */
 float health_arrest_alarm(const health *h);
+/* The vest's controls answer: awake, or out cold with the vest on (its
+ * shock and the vest itself, nothing else). Giving up is separate. */
+int health_can_operate(const health *h);
+/* Seconds an action taken out cold waits before it happens: 0 awake,
+ * about 0.4 s as consciousness goes, up to 2.5 s as the brain starves or
+ * dies. */
+float health_action_delay(const health *h);
+/* 0..1: how far the controls blur and drift out cold, on the same drivers
+ * as health_action_delay. */
+float health_panel_drift(const health *h);
 
 /* One unsynchronised 150 J biphasic shock through the pads. VF or
  * pulseless VT may stop and a beat return, less likely the longer the

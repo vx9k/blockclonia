@@ -863,7 +863,8 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
         snprintf(msg, msg_size, "You are dead");
         return 0;
     }
-    if (!health_awake(h)) {
+    /* Out cold, a worn vest's own controls are all that still answer. */
+    if (!health_awake(h) && !(h->vest.worn && (what == TREAT_SHOCK || what == TREAT_VEST))) {
         snprintf(msg, msg_size, "You are unconscious");
         return 0;
     }
@@ -1956,6 +1957,21 @@ int health_vest(health *h, int on)
 }
 
 int health_heart_stopped(const health *h) { return !h->dead && !health_rhythm_perfusing(h->rhythm); }
+
+int health_can_operate(const health *h) { return !h->dead && (health_awake(h) || h->vest.worn); }
+
+/* How far gone the brain is, out cold: 0 as consciousness goes (the
+ * oxygen store near 0.35 at rest), 1 with it all but spent at 0.05 or with
+ * half the brain dead. */
+static float brain_fog(const health *h)
+{
+    if (h->dead || health_awake(h)) return 0.0f;
+    return maxf(ramp(0.35f - h->brain_o2, 0.0f, 0.3f), ramp(1.0f - h->organ[ORG_BRAIN], 0.0f, 0.5f));
+}
+
+float health_action_delay(const health *h) { return health_awake(h) ? 0.0f : 0.4f + 2.1f * brain_fog(h); }
+
+float health_panel_drift(const health *h) { return brain_fog(h); }
 
 float health_arrest_alarm(const health *h)
 {

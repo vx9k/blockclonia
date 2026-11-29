@@ -318,8 +318,41 @@ static void test_give_up_line(void)
     mem_free(h);
 }
 
+/* Quads hud_draw makes for a body out cold in asystole, with or without
+ * the vest, with the panel left open: -1 if any lands off the screen. */
+static int out_cold_quads(int vest, ui_vertex *mem)
+{
+    health *h = new_body(81);
+    if (vest) health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    health_env e = calm_env();
+    for (double t = 0.0; health_awake(h) && t < 30.0; t += PHYS_DT) health_step(h, &e, PHYS_DT);
+    live(h, &e, 20.0);
+    hud_state s;
+    memset(&s, 0, sizeof s);
+    s.panel = 1;
+    ui u;
+    ui_begin(&u, mem, 4096, 1280, 720);
+    ui_set_scale(&u, 2, 1280, 720);
+    hud_draw(&u, h, &s);
+    const int n = health_awake(h) || any_off_screen(&u, u.quads, 1280, 720) ? -1 : u.quads;
+    mem_free(h);
+    return n;
+}
+
+/* Out cold with the vest on, its screen replaces the panel; without the
+ * vest only the depth word is left. */
+static void test_arrest_view(void)
+{
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 4096);
+    const int with = out_cold_quads(1, mem), without = out_cold_quads(0, mem);
+    CHECK(with > 0 && without > 0 && with > without + 30);
+    mem_free(mem);
+}
+
 void test_hud_all(void)
 {
+    test_arrest_view();
     test_give_up_line();
     test_thought_style_drawn();
     test_ui_fit();
