@@ -127,6 +127,15 @@ static void effects(ui *u, const health *h, const hud_state *s)
     health_senses sn = health_get_senses(h);
     if (sn.jaundice > 0.0f) ui_rect(u, 0, 0, u->w, u->h, ui_rgba(200, 170, 20, (int)(45.0f * sn.jaundice)));
     if (h->hurt_flash > 0.0f) vignette(u, 0.6f * h->hurt_flash, ui_rgba(200, 0, 0, 0));
+    /* The heart has stopped: a red edge that beats, and plain words. How
+     * long is left is never shown; the dark closing in says it. */
+    const float alarm = health_arrest_alarm(h);
+    if (alarm > 0.0f) {
+        vignette(u, 0.7f * alarm, ui_rgba(170, 0, 0, 0));
+        const char *t = "Your heart has stopped";
+        ui_text(u, (u->w - ui_text_width(t, 2)) * 0.5f, u->h * 0.3f, 2,
+                ui_rgba(230, 70, 60, (int)(140.0f + 115.0f * alarm)), t);
+    }
 }
 
 /* ------------------------------------------------------------- HUD */

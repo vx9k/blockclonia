@@ -330,6 +330,31 @@ static void test_shock_other_rhythms(void)
     CHECK(block_kept == n && pea_kept == n);
 }
 
+/* The warning: nothing while the heart pumps; the moment it stops, an
+ * alarm that beats, gone again once a shock brings the rhythm back. */
+static void test_arrest_alarm(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(41);
+    health_vest_wear(h);
+    live(h, &e, 7.0);
+    CHECK(health_arrest_alarm(h) == 0.0f && !health_heart_stopped(h));
+    health_arrest(h, RHYTHM_VF);
+    health_step(h, &e, PHYS_DT);
+    CHECK(health_heart_stopped(h) && health_arrest_alarm(h) > 0.0f);
+    float hi = 0.0f, lo = 1.0f;
+    for (int i = 0; i < 2 * 60; i++) {
+        health_step(h, &e, PHYS_DT);
+        const float a = health_arrest_alarm(h);
+        hi = a > hi ? a : hi;
+        lo = a < lo ? a : lo;
+    }
+    CHECK(hi >= 0.9f && lo <= 0.3f);
+    live(h, &e, 30.0); /* the vest shocks at about 15 s */
+    CHECK(h->defib.shocks >= 1 && !health_heart_stopped(h) && health_arrest_alarm(h) == 0.0f);
+    mem_free(h);
+}
+
 /* Steps a body until its vest is on or `limit` seconds pass, and
  * returns the seconds it took (limit if it never went on). */
 static double fit_time(health *h, const health_env *e, double limit)
@@ -473,6 +498,7 @@ void test_defib_all(void)
     TEST_PART(test_shock_beating_heart);
     TEST_PART(test_device_normal_rhythm);
     TEST_PART(test_device_vf);
+    TEST_PART(test_arrest_alarm);
     TEST_PART(test_vest_fit);
     TEST_PART(test_vest_aed);
     TEST_PART(test_vest_water);

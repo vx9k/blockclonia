@@ -619,6 +619,13 @@ int health_vest(health *h, int on);
 /* Already on, with no fitting: for tests and --hurt vest. */
 void health_vest_wear(health *h);
 
+/* The heart's rhythm moves no blood (VF, pulseless VT, PEA, asystole). */
+int health_heart_stopped(const health *h);
+/* The warning that the heart has stopped, 0..1: 0 while it pumps or once
+ * the body is out; while it doesn't and the body is still awake it beats
+ * at 1 Hz, about the rate the heart last had, between 0.2 and 1. */
+float health_arrest_alarm(const health *h);
+
 /* One unsynchronised 150 J biphasic shock through the pads. VF or
  * pulseless VT may stop and a beat return, less likely the longer the
  * arrest has lasted; asystole and PEA stay. A beating heart fibrillates

@@ -1955,6 +1955,16 @@ int health_vest(health *h, int on)
     return 1;
 }
 
+int health_heart_stopped(const health *h) { return !h->dead && !health_rhythm_perfusing(h->rhythm); }
+
+float health_arrest_alarm(const health *h)
+{
+    if (!health_heart_stopped(h) || !health_awake(h)) return 0.0f;
+    /* Starts at its peak, so the first frame of the arrest already warns. */
+    const float beat = 0.5f + 0.5f * cosf(6.2831853f * h->arrest_time);
+    return 0.2f + 0.8f * beat * beat;
+}
+
 void health_vest_wear(health *h)
 {
     if (h->dead) return;
