@@ -701,7 +701,7 @@ static const option_def *find_option(const char *name, size_t len)
 
 static void unknown_option(const printer *p, const char *a, size_t len)
 {
-    const char *names[OPT_COUNT];
+    const char *names[OPT_COUNT] = {0};
     char word[64] = {0};
     snprintf(word, sizeof word, "%.*s", (int)(len < 60 ? len : 60), a);
     for (int i = 0; i < OPT_COUNT; i++) names[i] = OPTS[i].name;
@@ -716,7 +716,7 @@ static void unknown_name(const printer *p, const option_def *d, const char *name
 {
     int n = d->values->count();
     const char *near = NULL;
-    const char *names[ITEM_NAMES_MAX];
+    const char *names[ITEM_NAMES_MAX] = {0};
     if (n <= ITEM_NAMES_MAX) {
         for (int i = 0; i < n; i++) names[i] = d->values->get(i);
         near = cli_nearest(name, names, (size_t)n);
@@ -833,7 +833,7 @@ static options_result run_action(const printer *p, const option_def *d, const ch
                 return OPTIONS_DONE;
             }
         {
-            const char *names[LIST_COUNT];
+            const char *names[LIST_COUNT] = {0};
             for (int i = 0; i < LIST_COUNT; i++) names[i] = LISTS[i]->name;
             const char *near = cli_nearest(v, names, (size_t)LIST_COUNT);
             if (near) error_line(p, "--list: no list called '%s'; did you mean %s?", v, near);
