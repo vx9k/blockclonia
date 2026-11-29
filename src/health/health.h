@@ -427,6 +427,10 @@ typedef struct {
 } health_senses;
 health_senses health_get_senses(const health *h);
 
+/* The share of the brain's oxygen store left before consciousness goes
+ * (0..1): 1 with a full supply, 0 at the point of blacking out. */
+float health_brain_reserve(const health *h);
+
 /* ----------------------------------------------------------- injuries */
 
 /* Feet-first landing: dv is the speed lost in the impact, cushion scales

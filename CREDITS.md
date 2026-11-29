@@ -64,6 +64,13 @@ implements the method, not for work that was only read.
   <https://doi.org/10.1016/S0003-4975(99)00441-5>. The brain's metabolic
   Q10 of about 2.3, which sets how much longer a cold brain survives
   without oxygen. `src/health/health.c`, `tests/test_death.c`.
+- Ralph Rossen, Herman Kabat and John P. Anderson, "Acute arrest of
+  cerebral circulation in man", *Archives of Neurology and Psychiatry*
+  50(5):510–528, 1943.
+  <https://jamanetwork.com/journals/archneurpsyc/fullarticle/651569>.
+  Consciousness lost 5–10 s after the brain's blood flow is stopped
+  outright, the floor of the collapse window after a cardiac arrest.
+  `src/health/health.c`, `tests/test_circulation.c`.
 - Jouko Karjalainen and Matti Viitasalo, "Fever and cardiac rhythm",
   *Archives of Internal Medicine* 146(6):1169–1171, 1986.
   <https://doi.org/10.1001/archinte.1986.00360180179026>. About 8.5 bpm

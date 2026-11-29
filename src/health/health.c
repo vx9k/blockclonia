@@ -2304,12 +2304,26 @@ const char *health_cons_name(int cons)
 static float brain_q10(float temp) { return powf(2.3f, (temp - 37.0f) / 10.0f); }
 
 /* The brain's oxygen, its injuries, and how awake that leaves the body. */
-static void step_brain(health *h, float cao2_rel, float dehyd, int arrest, double dt)
+/* Seconds the brain's oxygen store lasts once flow stops. Witnessed
+ * cardiac arrest takes consciousness in about 10-15 s at rest (Rossen et
+ * al. 1943, CREDITS.md, measured 5-10 s with no flow at all; a fibrillating
+ * heart's flow takes a few seconds to die away). A body that was working
+ * hard arrives with the blood in its brain already drawn down, so the same
+ * arrest after a run takes it in 6-9 s, fitted with the window tests. */
+static double brain_store_tau(const health *h)
+{
+    const float work = fclamp((h->power - BMR_W) / (VO2MAX_W * h->base.metab_gain - BMR_W), 0.0f, 1.0f);
+    return 10.0 / (1.0 + 0.9 * (double)work);
+}
+
+float health_brain_reserve(const health *h) { return fclamp((h->brain_o2 - 0.4f) / 0.6f, 0.0f, 1.0f); }
+
+static void step_brain(health *h, float cao2_rel, float dehyd, double dt)
 {
     const float fdt = (float)dt;
     /* The brain bed's flow already carries its CO2 and oxygen reactivity
      * (brain_want above) and the pressure behind it. */
-    h->brain_o2 = lag(h->brain_o2, h->brain_flow * cao2_rel, dt, 8.0);
+    h->brain_o2 = lag(h->brain_o2, h->brain_flow * cao2_rel, dt, brain_store_tau(h));
     /* Starved neurons die at the pace of their metabolism, which falls with
      * temperature by a Q10 of about 2.3 (McCullough 1999, CREDITS.md):
      * five minutes without oxygen at 37 °C, about a quarter of an hour
@@ -2344,7 +2358,7 @@ static void step_brain(health *h, float cao2_rel, float dehyd, int arrest, doubl
      * failing, and comes back more slowly once it returns; a blow to the
      * head or a stopped heart switches it off at once. */
     h->level = fclamp(lag(h->level, want, dt, want < h->level ? 1.0 : 4.0), 0.0f, 1.0f);
-    if (h->concussion > 0.0f || arrest) h->level = 0.0f;
+    if (h->concussion > 0.0f) h->level = 0.0f;
     int cons = health_cons_of(h->level);
     /* A drowsy mind drifts off for a second or three now and then (micro-
      * sleeps, absence-like lapses), more often the deeper it is, and
@@ -2792,7 +2806,7 @@ void health_step(health *h, const health_env *e, double dt)
 
     step_breathing(h, e, arrest, awake, vo2_frac, hb, dt);
 
-    step_brain(h, cao2_rel, dehyd, arrest, dt);
+    step_brain(h, cao2_rel, dehyd, dt);
 
     organ_stress(h, dehyd, fdt);
 

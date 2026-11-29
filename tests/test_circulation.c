@@ -8,6 +8,7 @@
 #include "test_util.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -847,8 +848,72 @@ static void test_body_fright_jog(void)
     mem_free(h);
 }
 
+/* Seconds from a VF arrest to losing consciousness, after `run_s` of
+ * jogging at 3 m/s; `keep` keeps jogging through the window. */
+static double collapse_time(uint32_t seed, double run_s, int keep)
+{
+    health *h = new_body(seed);
+    health_env e = calm_env();
+    live(h, &e, 30.0);
+    e.speed = 3.0;
+    live(h, &e, run_s);
+    if (!keep) e.speed = 0.0;
+    health_arrest(h, RHYTHM_VF);
+    double t = 0.0;
+    while (health_awake(h) && t < 60.0) {
+        health_step(h, &e, TICK);
+        t += TICK;
+    }
+    mem_free(h);
+    return t;
+}
+
+/* Witnessed VF takes consciousness in about 10-15 s at rest: the window
+ * self-rescue is played in (resuscitation.md). */
+static void test_window_rest(void)
+{
+    for (uint32_t seed = 1; seed <= 6; seed++) {
+        double t = collapse_time(seed, 0.0, 0);
+        if (t < 10.0 || t > 15.0) printf("  window_rest seed %u: %.2f s\n", seed, t);
+        CHECK(t >= 10.0 && t <= 15.0);
+    }
+}
+
+/* A body that was working arrives with less oxygen stored, so the window
+ * after three minutes of jogging is 6-9 s, and running on through it
+ * spends it no slower. */
+static void test_window_run(void)
+{
+    for (uint32_t seed = 1; seed <= 6; seed++) {
+        double t = collapse_time(seed, 180.0, 0), tk = collapse_time(seed, 180.0, 1);
+        if (t < 6.0 || t > 9.0) printf("  window_run seed %u: %.2f s (kept running %.2f s)\n", seed, t, tk);
+        CHECK(t >= 6.0 && t <= 9.0);
+        CHECK(tk <= t + 1e-9);
+    }
+}
+
+/* The reserve the arrest view reads: full on a beating heart, falling
+ * through the window, gone as consciousness goes. */
+static void test_brain_reserve(void)
+{
+    health *h = new_body(1);
+    health_env e = calm_env();
+    live(h, &e, 30.0);
+    CHECK(health_brain_reserve(h) > 0.9f);
+    health_arrest(h, RHYTHM_VF);
+    live(h, &e, 5.0);
+    const float mid = health_brain_reserve(h);
+    CHECK(mid > 0.1f && mid < 0.8f);
+    while (health_awake(h)) health_step(h, &e, TICK);
+    CHECK(health_brain_reserve(h) < 0.1f);
+    mem_free(h);
+}
+
 void test_circulation_all(void)
 {
+    TEST_PART(test_brain_reserve);
+    TEST_PART(test_window_rest);
+    TEST_PART(test_window_run);
     TEST_PART(test_circ_unstressed_scales);
     TEST_PART(test_body_fright_jog);
     TEST_PART(test_circ_rest);
