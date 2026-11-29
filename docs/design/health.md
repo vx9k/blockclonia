@@ -27,11 +27,15 @@ no transfusion. A dying player (unresponsive, with the heart stopped or
 the brain failing) can hold Space for five seconds to give up; nothing
 forces it.
 
-Known rough edges from the first playtest, left for play feedback
-rather than more tests: creative mode still runs the health model, and
-the monitor traces can show a step. A drained vessel's pressure is
-linear below its unstressed volume; the readings floor at zero, but
-the circuit itself still lets a vessel suck.
+Creative and spectator freeze the body as it was: no step, no falls,
+no creatures hunting it, until a mode with a body resumes it where it
+stood. Adrenaline speeds the heart only into the headroom left below
+its top rate, so a fright on a run adds about 20 bpm rather than
+pinning the maximum. A drained vessel's pressure is still linear below
+its unstressed volume; the readings floor at zero, but the circuit
+itself still lets a vessel suck. A collapse law alone softens the
+haemorrhage classes (a vein that flattens limits the return rather
+than easing it), so it waits for the calibration pass.
 
 ## Clocks
 

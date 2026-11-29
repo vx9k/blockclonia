@@ -788,9 +788,9 @@ static void test_circ_unstressed_scales(void)
 }
 
 /* A fright on a jog: the playtest saw 239/183 and 164 bpm. Jogging raises
- * the systolic over the run while the working muscles' opened vessels keep
- * the diastolic down, and a fright's adrenaline adds ~10 bpm, not 60
- * (Clutter et al. 1980). */
+ * the systolic over the run (160-200 is a healthy response to effort)
+ * while the working muscles' opened vessels keep the diastolic down, and
+ * a fright's adrenaline adds ~10 bpm, not 60 (Clutter et al. 1980). */
 static void test_body_fright_jog(void)
 {
     health *h = mem_alloc(sizeof *h);
@@ -808,7 +808,7 @@ static void test_body_fright_jog(void)
         hr_max = fmaxf(hr_max, h->hr);
     }
     CHECK(map3 < map0 + 18.0f);
-    CHECK(sbp_max < 175.0f && dbp_max < 105.0f);
+    CHECK(sbp_max < 185.0f && dbp_max < 105.0f);
     CHECK(hr_max < 165.0f);
     /* A fright standing still. */
     health_init_varied(h, 1337);
