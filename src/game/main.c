@@ -1720,8 +1720,10 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
         } else {
             physics_step(&g->ph, &g->pl, in);
             if (!g->backdrop) {
-                player *tp[1] = {g->hl.dead ? NULL : &g->pl};
-                health *th[1] = {g->hl.dead ? NULL : &g->hl};
+                /* Creatures leave a body-less player (creative, spectator) alone. */
+                int prey = mode_body(g->pl.mode) && !g->hl.dead;
+                player *tp[1] = {prey ? &g->pl : NULL};
+                health *th[1] = {prey ? &g->hl : NULL};
                 combat_targets t = {tp, th, 1, &me};
                 combat_creatures(&g->cb, &g->mobs, &g->ph, &t, thermo_daylight(g->th));
             }
@@ -1733,7 +1735,9 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
         env.fear = mobs_fear(&g->mobs, &g->pl, thermo_daylight(g->th));
         env.dark = lightfx_dark(me.level);
         g->actions = 0;
-        survival_impacts(&g->hl, &g->w, &g->ph.contact[0], &g->pl, &sb);
+        /* Creative and spectator freeze the body as it is: no falls,
+         * fear, hunger or bleeding, until a mode with a body resumes it. */
+        if (mode_body(g->pl.mode)) survival_impacts(&g->hl, &g->w, &g->ph.contact[0], &g->pl, &sb);
         /* Per-step physics events, cleared by the next step. */
         for (int k = 0; k < g->ph.shatter_count; k++)
             fx_break(g->fx, g->ph.shatter_block[k], g->ph.shatter_pos[k].x, g->ph.shatter_pos[k].y,
@@ -1741,7 +1745,7 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
         for (int k = 0; k < g->ph.splash_count; k++)
             fx_splash(g->fx, g->ph.splash_pos[k], (double)g->ph.splash_speed[k]);
         sound_step_events(g);
-        health_step(&g->hl, &env, PHYS_DT);
+        if (mode_body(g->pl.mode)) health_step(&g->hl, &env, PHYS_DT);
         g->acc -= PHYS_DT;
         steps++;
     }
