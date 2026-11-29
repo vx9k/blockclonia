@@ -1291,7 +1291,7 @@ static void test_health_drowning(void)
     CHECK(h->lung_water > 0.05f);
     char buf[64] = {0};
     CHECK(health_organ_status(h, ORG_LUNGS, buf, sizeof buf) >= 2);
-    live(h, &e, 420.0);
+    for (int i = 0; i < 1800 && !h->dead; i++) live(h, &e, 1.0); /* the cold water slows the brain's end */
     CHECK(h->dead && h->cause == DEATH_DROWNING);
     mem_free(h);
     mem_free(s);
@@ -2460,6 +2460,7 @@ static const test_suite SUITES[] = {
     SPLIT(test_health2_all, 15),
     SPLIT(test_circulation_all, 27),
     SPLIT(test_defib_all, 8),
+    SPLIT(test_death_all, 8),
     SPLIT(test_save_body_all, 13),
     SPLIT(test_save_writer_all, 11),
     SUITE(test_health_infection),

@@ -104,7 +104,7 @@ static void vignette(ui *u, float strength, uint32_t rgb)
     ui_rect4(u, u->w - e, 0, e, u->h, z, c, c, z);
 }
 
-static void effects(ui *u, const health *h)
+static void effects(ui *u, const health *h, const hud_state *s)
 {
     if (h->dead) return;
     if (!health_awake(h)) {
@@ -112,6 +112,14 @@ static void effects(ui *u, const health *h)
          * faint line says why. */
         const char *t = "You are unconscious";
         ui_text(u, (u->w - ui_text_width(t, 1)) * 0.5f, u->h * 0.8f, 1, ui_rgba(90, 90, 100, 160), t);
+        if (s->dying) {
+            char b[48] = {0};
+            int left = (int)ceilf(HEALTH_GIVE_UP_S - s->give_up);
+            if (s->give_up > 0.0f) snprintf(b, sizeof b, "Giving up... %d", left);
+            else snprintf(b, sizeof b, "Hold Space to give up");
+            ui_text(u, (u->w - ui_text_width(b, 1)) * 0.5f, u->h * 0.8f + 14, 1,
+                    s->give_up > 0.0f ? ui_rgba(200, 120, 120, 220) : ui_rgba(120, 120, 135, 150), b);
+        }
         return;
     }
     /* Grey-out, tunnel vision and dimming are drawn over the world by the
@@ -966,7 +974,7 @@ void hud_draw(ui *u, const health *h, hud_state *s)
         death_screen(u, h);
         return;
     }
-    effects(u, h);
+    effects(u, h, s);
     if (s->panel) panel(u, h, s);
     else hud(u, h, s);
 }

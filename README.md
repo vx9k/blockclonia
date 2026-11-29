@@ -154,6 +154,7 @@ texture and sound is generated at start-up, and all memory comes from
 | K (with F3 on) | Debug health menu: trigger any injury, or heal |
 | T | Chat, in a multiplayer game: type a line, Enter sends it, Esc cancels |
 | Esc | Close the inventory or panel; otherwise pause |
+| Space (hold 5 s) | Give up while dying, instead of waiting for help |
 | Enter | Respawn after death |
 
 **Inventory screen**: left click takes, places, merges or swaps a stack;

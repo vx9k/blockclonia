@@ -276,8 +276,51 @@ static void test_thought_style_drawn(void)
     mem_free(h);
 }
 
+/* A dying, unresponsive player is told how to give up, and the counter
+ * shows once Space is held; nothing shows for a body that isn't dying. */
+static void test_give_up_line(void)
+{
+    health *h = new_body(9);
+    health_env e = calm_env();
+    health_arrest(h, RHYTHM_VF);
+    live(h, &e, 25.0);
+    CHECK(health_dying(h));
+    hud_state s;
+    memset(&s, 0, sizeof s);
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 4096);
+    ui u;
+    float lo = 0.0f, hi = 0.0f;
+    const uint32_t hint = ui_rgba(120, 120, 135, 150), count = ui_rgba(200, 120, 120, 220);
+
+    ui_begin(&u, mem, 4096, 1280, 720);
+    hud_draw(&u, h, &s); /* not marked dying by the game: no line */
+    CHECK(glyphs_in(&u, hint, &lo, &hi) == 0 && glyphs_in(&u, count, &lo, &hi) == 0);
+
+    s.dying = 1;
+    ui_begin(&u, mem, 4096, 1280, 720);
+    hud_draw(&u, h, &s);
+    CHECK(glyphs_in(&u, hint, &lo, &hi) > 0); /* "Hold Space to give up" */
+    CHECK(glyphs_in(&u, count, &lo, &hi) == 0);
+
+    s.give_up = 2.5f;
+    ui_begin(&u, mem, 4096, 1280, 720);
+    hud_draw(&u, h, &s);
+    CHECK(glyphs_in(&u, hint, &lo, &hi) == 0);
+    CHECK(glyphs_in(&u, count, &lo, &hi) > 0); /* "Giving up... 3" */
+
+    /* Dead: the death screen, no counter. */
+    health_give_up(h);
+    CHECK(h->dead);
+    ui_begin(&u, mem, 4096, 1280, 720);
+    hud_draw(&u, h, &s);
+    CHECK(glyphs_in(&u, count, &lo, &hi) == 0);
+    mem_free(mem);
+    mem_free(h);
+}
+
 void test_hud_all(void)
 {
+    test_give_up_line();
     test_thought_style_drawn();
     test_ui_fit();
     test_debug_left_bottom();

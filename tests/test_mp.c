@@ -150,6 +150,15 @@ static void check_burning(host_side *h, client_side *c, mob *on_host)
 }
 
 /* What the host holds reaches the client, for its light. */
+/* Giving up goes to the host, which decides: a body that isn't dying
+ * stays alive. */
+static void check_give_up(host_side *h, client_side *c)
+{
+    mp_client_op(c->m, (mp_op){MP_OP_GIVE_UP, 0, 0, 0});
+    for (int i = 0; i < 60; i++) frame(h, c, NULL);
+    CHECK(!c->hl->dead && !h->hl->dead);
+}
+
 static void check_held(host_side *h, client_side *c)
 {
     mp_avatar host = {0}, me = {0};
@@ -420,6 +429,8 @@ void test_mp_all(void)
     mp_client_op(c.m, (mp_op){MP_OP_CLICK, 200, 0, 0});
     for (int i = 0; i < 60; i++) frame(&h, &c, NULL);
     CHECK(inv_count(&c.inv, I_STICK) == sticks);
+
+    check_give_up(&h, &c);
 
     /* Chat, end-to-end. */
     mp_say(c.m, "hello host");

@@ -40,6 +40,8 @@ typedef struct {
     int hide_thoughts;      /* the inner voice setting is off */
     thoughts voice;         /* the inner voice, stepped by hud_update */
     int chat;               /* in a multiplayer game: T opens the chat */
+    int dying;              /* health_dying: the player may give up */
+    float give_up;          /* s Space has been held towards giving up */
     /* The panel takes the mouse: where it is and a click this frame in,
      * what was clicked out (-1 for nothing). */
     float mx, my;
