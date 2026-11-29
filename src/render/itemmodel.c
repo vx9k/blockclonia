@@ -381,19 +381,6 @@ static void apple(item_model *m)
     turn(box(m, 0.016f, 0.084f, 0.0f, 0.024f, 0.003f, 0.012f, T_MAT_PLAIN, 0x4A8A2Au), 0.0f, 0.0f, 1.0f, 0.4f);
 }
 
-/* An automatic external defibrillator: a case with a carrying handle, a
- * dark face with its shock button and power switch. */
-static void defibrillator(item_model *m)
-{
-    box(m, 0.0f, 0.09f, 0.0f, 0.25f, 0.18f, 0.08f, T_MAT_PLAIN, 0xE8B020u);
-    box(m, 0.0f, 0.08f, 0.0405f, 0.19f, 0.11f, 0.002f, T_MAT_PLAIN, 0x2A2C30u);
-    box(m, 0.05f, 0.08f, 0.042f, 0.032f, 0.032f, 0.004f, T_MAT_PLAIN, 0xD8282Au);
-    box(m, -0.05f, 0.08f, 0.042f, 0.02f, 0.02f, 0.004f, T_MAT_PLAIN, 0x30B050u);
-    box(m, 0.0f, 0.205f, 0.0f, 0.12f, 0.018f, 0.025f, T_MAT_PLAIN, 0x3A3C40u);
-    for (int s = -1; s <= 1; s += 2)
-        box(m, (float)s * 0.055f, 0.19f, 0.0f, 0.018f, 0.03f, 0.022f, T_MAT_PLAIN, 0x3A3C40u);
-}
-
 /* A steak with its rim of fat and a round of bone; cooked, it is browned
  * with the grill's marks across it. */
 static void meat(item_model *m, int cooked)
@@ -559,7 +546,6 @@ int itemmodel_build(item_id id, item_model *m)
         case I_WATER_BUCKET: bucket(m, T_WATER); break;
         case I_OIL_BUCKET: bucket(m, T_CRUDE_OIL); break;
         case I_BRINE_BUCKET: bucket(m, T_BRINE); break;
-        case I_DEFIBRILLATOR: defibrillator(m); break;
         case I_COPPER_INGOT: ingot(m, 0xC8784Au, T_MAT_METAL); break;
         case I_IRON_INGOT: ingot(m, 0x8A8D90u, T_MAT_CAST); break;
         case I_RAW_MEAT: meat(m, 0); break;

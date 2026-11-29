@@ -14,7 +14,6 @@ void inv_starting_kit(inventory *inv)
     inv_add(inv, I_PAINKILLER, 4);
     inv_add(inv, I_ANTIBIOTIC, 1);
     inv_add(inv, I_APPLE, 3);
-    inv_add(inv, I_DEFIBRILLATOR, 1);
     inv_add(inv, I_ADRENALINE, 1);
     inv_add(inv, I_MORPHINE, 2);
     inv_add(inv, I_NALOXONE, 1);

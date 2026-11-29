@@ -777,7 +777,7 @@ static const struct {
     {"Eat", "E", "The food in hand, else the best there is.", TREAT_EAT},
     {"Drink", "R", "Standing in or facing water, or a full bucket.", TREAT_DRINK},
     {"Adrenaline", "N", "For a stopped heart. On a beating one it races and can derail.", TREAT_ADRENALINE},
-    {"Pads", "", "Defibrillator pads on or off. It shocks fibrillation by itself.", TREAT_DEFIB},
+    {"Vest", "G", "Defibrillator vest on or off. Its AED shocks fibrillation by itself.", TREAT_VEST},
     {"Shock", "J", "Override: shock now. A shock on a beating heart can stop it.", TREAT_SHOCK},
 };
 

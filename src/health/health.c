@@ -29,6 +29,7 @@
 #define DEFIB_CHARGE_S 6.0f  /* and under 10 s to charge */
 #define DEFIB_CLEAR_S 3.0f   /* the "stand clear" countdown of a fully automatic AED */
 #define DEFIB_J 150.0f       /* biphasic: the fixed dose of many public-access AEDs */
+#define VEST_FIT_S 3.0f      /* s to throw the vest on and close it */
 
 /* Rhythms and the circulating catecholamines. */
 #define ADR_HALF_S 150.0f    /* s, plasma half-life of adrenaline (2-3 min) */
@@ -840,7 +841,7 @@ static int treat_drug(health *h, inventory *inv, int what, char *msg, size_t msg
 static int treat_shock(health *h, char *msg, size_t msg_size)
 {
     if (h->defib.phase == DEFIB_OFF) {
-        snprintf(msg, msg_size, "Put the defibrillator pads on first");
+        snprintf(msg, msg_size, "Put the defibrillator vest on first");
         return 0;
     }
     /* The override skips the analysis that keeps an AED from shocking a
@@ -1088,18 +1089,17 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
         }
         return 1;
     }
-    case TREAT_DEFIB:
-        if (h->defib.phase != DEFIB_OFF) {
-            health_pads(h, 0);
-            snprintf(msg, msg_size, "Took the defibrillator pads off");
+    case TREAT_VEST:
+        if (h->vest.worn || h->vest.fitting > 0.0f) {
+            health_vest(h, 0);
+            snprintf(msg, msg_size, "Took the vest off");
             return 1;
         }
-        if (inv_count(inv, I_DEFIBRILLATOR) <= 0) {
-            snprintf(msg, msg_size, "No defibrillator");
+        if (!health_vest(h, 1)) {
+            snprintf(msg, msg_size, "The vest won't go on in water");
             return 0;
         }
-        health_pads(h, 1);
-        snprintf(msg, msg_size, "Defibrillator pads on: it shocks by itself if the heart fibrillates");
+        snprintf(msg, msg_size, "Putting the defibrillator vest on...");
         return 1;
     case TREAT_ADRENALINE: return treat_adrenaline(h, inv, msg, msg_size);
     case TREAT_SHOCK: return treat_shock(h, msg, msg_size);
@@ -1920,19 +1920,68 @@ static void step_parts(health *h, const health_env *e, double dt, float gh, int 
 
 /* ------------------------------------------------------ defibrillation */
 
-void health_pads(health *h, int on)
+/* The vest's pads on the chest: the AED analyses at once, or is reset. */
+static void defib_attach(health *h, int on)
 {
     defib_state *d = &h->defib;
-    if (!on || h->dead) {
-        memset(d, 0, sizeof *d);
-        return;
-    }
-    if (d->phase != DEFIB_OFF) return;
     memset(d, 0, sizeof *d);
+    if (!on) return;
     d->seen = -1;
     d->since_shock = 1e9f;
     d->phase = DEFIB_ANALYSE; /* an AED analyses as soon as its pads are on */
     d->timer = DEFIB_ANALYSE_S;
+}
+
+/* Seconds to put the vest on: about 3, half as long again for a body
+ * that has been working hard, whose hands are clumsy and chest heaving. */
+static float vest_fit_s(const health *h)
+{
+    const float work = fclamp((h->power - BMR_W) / (VO2MAX_W * h->base.metab_gain - BMR_W), 0.0f, 1.0f);
+    return VEST_FIT_S * (1.0f + 0.5f * work);
+}
+
+int health_vest(health *h, int on)
+{
+    if (!on) {
+        h->vest.worn = 0;
+        h->vest.fitting = 0.0f;
+        defib_attach(h, 0);
+        return 1;
+    }
+    if (h->dead || h->vest.wet) return 0;
+    if (h->vest.worn || h->vest.fitting > 0.0f) return 1;
+    medbag_take(&h->bag, MB_VEST);
+    h->vest.fitting = vest_fit_s(h);
+    return 1;
+}
+
+void health_vest_wear(health *h)
+{
+    if (h->dead) return;
+    h->vest.worn = 1;
+    h->vest.fitting = 0.0f;
+    defib_attach(h, 1);
+}
+
+/* Fitting, and the water rule: a vest can't go on or stay on in water. */
+static void step_vest(health *h, const health_env *e, float fdt)
+{
+    h->vest.wet = part_submerged(BP_CHEST, (float)e->submerged) > 0.5f;
+    if ((h->vest.worn || h->vest.fitting > 0.0f) && h->vest.wet) {
+        if (h->vest.worn) health_log(h, "The vest came off in the water");
+        health_vest(h, 0);
+        return;
+    }
+    if (h->vest.fitting <= 0.0f) return;
+    if (h->dead || !health_awake(h)) {
+        h->vest.fitting = 0.0f; /* hands that go slack drop it */
+        return;
+    }
+    h->vest.fitting -= fdt;
+    if (h->vest.fitting <= 0.0f) {
+        health_vest_wear(h);
+        health_log(h, "Vest on: it shocks by itself if the heart fibrillates");
+    }
 }
 
 void health_arrest(health *h, int rhythm)
@@ -2007,15 +2056,10 @@ void health_shock(health *h)
  * after a countdown, then analyses again. It disarms if the rhythm stops
  * being shockable. Hydrogel pads let go of wet skin, and no AED may shock
  * in water. */
-static void step_defib(health *h, const health_env *e, float fdt)
+static void step_defib(health *h, float fdt)
 {
     defib_state *d = &h->defib;
     if (d->phase == DEFIB_OFF) return;
-    if (part_submerged(BP_CHEST, (float)e->submerged) > 0.5f) {
-        health_pads(h, 0);
-        health_log(h, "The defibrillator pads came off in the water");
-        return;
-    }
     int shockable = health_rhythm_shockable(h->rhythm);
     d->since_shock += fdt;
     d->timer -= fdt;
@@ -2445,7 +2489,8 @@ void health_step(health *h, const health_env *e, double dt)
         write_samples(h, e, dt, NULL, NULL, 0);
         return;
     }
-    step_defib(h, e, (float)dt);
+    step_vest(h, e, (float)dt);
+    step_defib(h, (float)dt);
     const float gh = (float)(dt * HEALTH_CLOCK / 3600.0); /* survival-clock hours this step */
     const float fdt = (float)dt;
     const int awake = health_awake(h);
@@ -2959,6 +3004,7 @@ health_limits health_get_limits(const health *h)
     sys *= 1.0f + 0.12f * beta * fclamp(2.0f * h->wbal / WPRIME - 1.0f, 0.0f, 1.0f) -
            0.2f * h->crash * (1.0f - fclamp(beta / 0.4f, 0.0f, 1.0f));
     l.move_scale = mob * sys;
+    if (h->vest.worn) l.move_scale *= 0.97f; /* about 2 kg on the chest */
     l.can_jump = leg[0] >= 0.6f && leg[1] >= 0.6f && h->wbal > 1500.0f && l.move_scale > 0.5f;
     l.can_sprint = mob > 0.85f && sys > 0.8f && h->wbal > 0.1f * WPRIME && h->pain < 7.0f && heart > 0.5f;
     int arms_ok = 0;
@@ -3470,6 +3516,8 @@ static const wire_field HEALTH_FIELDS[] = {
     H(defib.timer),
     H(defib.joules),
     H(defib.since_shock),
+    WIRE_I32R(health, vest.worn, 0, 1),
+    H(vest.fitting),
     H(brain_flow),
     H(plasma_deficit),
     H(rr),

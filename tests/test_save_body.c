@@ -67,6 +67,24 @@ static void test_body_round_trip(void)
     mem_free(back);
 }
 
+/* The vest half on, one taken from the bag before: both come back. */
+static void test_body_vest_round_trip(void)
+{
+    health *back = mem_alloc(sizeof *back);
+    health *h = battered(5u, 0, 0, 2.0);
+    CHECK(health_vest(h, 1) == 1);
+    health_vest(h, 0);
+    CHECK(health_vest(h, 1) == 1);
+    health_env e = calm_env();
+    live(h, &e, 1.0);
+    CHECK(h->vest.fitting > 0.0f && h->bag.used[MB_VEST] == 2);
+    CHECK(trip(h, back) == 0 && same(h, back, sizeof *h));
+    live(h, &e, 3.0);
+    CHECK(h->vest.worn && trip(h, back) == 0 && same(h, back, sizeof *h));
+    mem_free(h);
+    mem_free(back);
+}
+
 /* The real promise: after a reload the body goes on exactly as the one
  * that stayed would have, bleeding, healing and beating alike. */
 static void test_body_steps_on(void)
@@ -449,6 +467,7 @@ static void test_world_state_db(void)
 void test_save_body_all(void)
 {
     TEST_PART(test_body_round_trip);
+    TEST_PART(test_body_vest_round_trip);
     TEST_PART(test_body_steps_on);
     TEST_PART(test_body_dead_stays_dead);
     TEST_PART(test_body_refuses_damage);

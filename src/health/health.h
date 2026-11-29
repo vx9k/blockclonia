@@ -50,6 +50,7 @@
 #include "circulation.h"
 #include "conduction.h"
 #include "inventory.h"
+#include "medbag.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -118,7 +119,7 @@ typedef enum {
     TREAT_DRINK,
     TREAT_COOL,           /* cool a burn under water (needs water nearby) */
     TREAT_REDUCE,         /* pop a dislocated joint back in */
-    TREAT_DEFIB,          /* defibrillator pads on the chest, or off again */
+    TREAT_VEST,           /* the defibrillator vest on (a few seconds), or off again */
     TREAT_ADRENALINE,     /* adrenaline auto-injector into the thigh */
     TREAT_SHOCK,          /* manual override: shock now, whatever the rhythm */
     TREAT_MORPHINE,       /* 10 mg of oral morphine */
@@ -184,6 +185,14 @@ typedef struct {
     float joules;         /* charge stored for the next shock */
     float since_shock;    /* s since the last shock */
 } defib_state;
+
+/* The defibrillator vest: pads, monitor and AED in one, put on in a few
+ * seconds. The AED (defib) runs only while it is worn. */
+typedef struct {
+    int worn;
+    int wet;       /* the chest was in water last step: it won't go on */
+    float fitting; /* s left of putting it on, 0 when not */
+} vest_state;
 
 /* What the rest of the game tells the body each step. */
 /* Individual constitution, drawn once per body (health_init_varied) from
@@ -255,6 +264,8 @@ typedef struct health {
     int last_beat_pvc; /* the last beat was an ectopic one */
     double last_r, prev_r, next_r; /* s, ventricular activations: last, before it, expected next */
     defib_state defib;
+    vest_state vest;
+    medbag bag; /* what was taken from the medical bag (medbag.h) */
     /* The simulated heart and vessels, its timing and its nerves. */
     float brain_flow; /* the brain's blood flow over its resting flow */
     float plasma_deficit; /* mL the circulating volume is short of this body's normal */
@@ -597,13 +608,16 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
 
 /* ---------------------------------------------------- defibrillation */
 
-/* Puts a defibrillator's pads on the chest (on = 1) or takes them off.
- * With the pads on it runs by itself, like a fully automatic AED: it
- * analyses any rhythm other than sinus, charges for VF or pulseless VT
- * and shocks after a countdown, and never shocks a rhythm it did not
- * find shockable. While it can still shock, the arrest is not called
- * after a minute. */
-void health_pads(health *h, int on);
+/* The defibrillator vest, from the medical bag. on = 1 starts putting it
+ * on (about 3 s, longer out of breath; it fails if the body passes out
+ * first) and returns 1, or 0 in water or once dead; on = 0 takes it off at
+ * once. Worn, its AED runs by itself: it analyses any rhythm other than
+ * sinus, charges for VF or pulseless VT and shocks after a countdown, and
+ * never shocks a rhythm it did not find shockable. While it can still
+ * shock, the arrest is not called after a minute. It comes off in water. */
+int health_vest(health *h, int on);
+/* Already on, with no fitting: for tests and --hurt vest. */
+void health_vest_wear(health *h);
 
 /* One unsynchronised 150 J biphasic shock through the pads. VF or
  * pulseless VT may stop and a beat return, less likely the longer the

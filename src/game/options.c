@@ -82,10 +82,10 @@ item_id options_item_find(const char *name)
     return 0;
 }
 
-/* "pads" puts a defibrillator's pads on rather than causing an injury, so
+/* "vest" puts the defibrillator vest on rather than causing an injury, so
  * it follows HEALTH_DEBUG_KINDS instead of being one of them. */
 static int injuries_count(void) { return HEALTH_DEBUG_COUNT + 1; }
-static const char *injuries_get(int i) { return i < HEALTH_DEBUG_COUNT ? HEALTH_DEBUG_KINDS[i].name : "pads"; }
+static const char *injuries_get(int i) { return i < HEALTH_DEBUG_COUNT ? HEALTH_DEBUG_KINDS[i].name : "vest"; }
 
 static int creatures_count(void) { return MOB_KINDS; }
 static const char *creatures_get(int i) { return mobs_kind_name(i); }
@@ -335,7 +335,7 @@ static const option_def OPTS[] = {
     {"figures", "LIST", G_PLAY, OPT_LIST, F(figures), 0, 255, &L_GAITS, NULL, NULL,
      "stand players' figures 4 m in front of you, moving on the spot", NULL, "walk,run", NULL, C_NONE, A_NONE, 0},
     {"hurt", "LIST", G_PLAY, OPT_LIST, F(hurt), 0, 255, &L_INJURIES, NULL, NULL,
-     "start injured (pads: defibrillator pads on the chest)", NULL, "fracture,bleed", NULL, C_NONE, A_NONE, 0},
+     "start injured (vest: put the defibrillator vest on)", NULL, "fracture,bleed", NULL, C_NONE, A_NONE, 0},
     {"health-panel", NULL, G_PLAY, OPT_FLAG, F(open_panel), 0, 0, NULL, NULL, NULL,
      "start with the health panel (H) open", NULL, NULL, NULL, C_NONE, A_NONE, 0},
     {"demo", NULL, G_PLAY, OPT_FLAG, F(demo), 0, 0, NULL, NULL, NULL,

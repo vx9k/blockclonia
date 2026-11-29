@@ -32,7 +32,7 @@ void test_body_risks_all(void)
      * heart (burns and pain, whatever the rhythm does next). */
     h = new_body(22);
     CHECK(!health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg));
-    health_pads(h, 1);
+    health_vest_wear(h);
     CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) && h->defib.shocks == 1);
     CHECK(h->part[BP_CHEST].burn_area > 0.0f);
     mem_free(h);

@@ -661,13 +661,10 @@ static void host_hands(mp *m, remote *r, int who)
     r->actions += io.actions;
     if (io.broke) survival_on_break(r->hl, io.broken_id);
     if (io.eat) host_treat(m, r, BP_ABDOMEN, TREAT_EAT);
-    if (io.defib) host_treat(m, r, BP_CHEST, TREAT_DEFIB);
     if (io.msg) snprintf(r->msg, sizeof r->msg, "%s", io.msg);
     r->cracking = r->ia.has_target && !mode_creative(pl->mode);
     r->crack = r->ia.target;
     r->crack_p = r->ia.progress;
-    if (r->hl->defib.phase != DEFIB_OFF && !inv_count(&r->inv, I_DEFIBRILLATOR) && r->inv.cursor.id != I_DEFIBRILLATOR)
-        health_pads(r->hl, 0);
 }
 
 const mobs *mp_client_mobs(const mp *m) { return &m->c.mobs; }
