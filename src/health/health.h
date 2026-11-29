@@ -424,12 +424,22 @@ typedef struct {
     /* What the eyes lose (0..1): colour (grey), the edges of the view
      * (tunnel, above) and light (dim). */
     float grey, dim;
+    /* Passing out (0..1 each): the uneven dark closing in from the edges,
+     * the weakening beat it pulses with, sound lost, the dreams of a
+     * starved brain, and the surfacing after coming round (1 on waking). */
+    float ragged, beat, muffle, dream, surface;
 } health_senses;
 health_senses health_get_senses(const health *h);
 
 /* The share of the brain's oxygen store left before consciousness goes
  * (0..1): 1 with a full supply, 0 at the point of blacking out. */
 float health_brain_reserve(const health *h);
+
+/* How deep an unconscious body is: 0 awake, then 1 (answers to a voice),
+ * 2 (to pain) and 3 (to nothing). The screen shows the word for it,
+ * never a number; NULL for 0. */
+int health_depth(const health *h);
+const char *health_depth_word(int depth);
 
 /* ----------------------------------------------------------- injuries */
 

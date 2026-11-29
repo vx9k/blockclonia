@@ -7,6 +7,7 @@
 #include "test_util.h"
 
 #include <math.h>
+#include <string.h>
 
 /* The steps lie in order along the level, and only the bottom three
  * close the eyes. */
@@ -149,22 +150,23 @@ static void test_cons_lapses(void)
     mem_free(a);
 }
 
-/* A brain short of oxygen loses colour first, then the edges of the view,
- * the order pilots report under g; a clear one sees normally. */
+/* A brain short of oxygen loses colour first, then the edges of the view
+ * (an uneven dark closing in), the order pilots report under g; a clear
+ * one sees normally. */
 static void test_cons_greyout(void)
 {
     health *h = new_body(1);
     health_senses s = health_get_senses(h);
-    CHECK(s.grey == 0.0f && s.tunnel == 0.0f && s.dim == 0.0f);
+    CHECK(s.grey == 0.0f && s.ragged == 0.0f && s.dim == 0.0f);
     h->brain_o2 = 0.75f;
     s = health_get_senses(h);
-    CHECK(s.grey > 0.3f && s.tunnel < 0.05f);
+    CHECK(s.grey > 0.3f && s.ragged < 0.05f);
     h->brain_o2 = 0.6f;
     s = health_get_senses(h);
-    CHECK(s.grey > 0.9f && s.tunnel > 0.3f && s.tunnel < 0.9f);
+    CHECK(s.grey > 0.9f && s.ragged > 0.3f && s.ragged < 0.9f);
     h->brain_o2 = 0.45f;
     s = health_get_senses(h);
-    CHECK(s.tunnel > 0.95f);
+    CHECK(s.ragged > 0.95f);
     mem_free(h);
 }
 
@@ -216,7 +218,7 @@ static int count_glimpses(uint32_t seed, float brain, int knocked, int *cons, in
         }
         if (h->glimpse > 0.0f) {
             len += (float)PHYS_DT;
-            *seen_fogged &= s.dim < 1.0f && s.dim >= 0.3f && s.grey >= 0.6f && s.blur >= 0.7f && s.tunnel >= 0.4f;
+            *seen_fogged &= s.dim < 1.0f && s.dim >= 0.3f && s.grey >= 0.6f && s.blur >= 0.7f && s.ragged >= 0.4f;
         } else {
             if (was > 0.0f) *len_ok &= len >= 0.3f && len <= 1.3f;
             *dark_between &= s.dim == 1.0f;
@@ -241,6 +243,127 @@ static void test_cons_glimpses(void)
     CHECK(cons == CONS_UNCONSCIOUS && none == 0 && dark);
 }
 
+/* Seconds into an untreated VF arrest at which each sense first fails. */
+static void test_cons_senses_order(void)
+{
+    health *h = new_body(1);
+    health_env e = calm_env();
+    live(h, &e, 30.0);
+    health_arrest(h, RHYTHM_VF);
+    double t_grey = -1.0, t_blur = -1.0, t_muffle = -1.0, t_dim = -1.0, t_ragged = -1.0;
+    float dream_out = -1.0f;
+    for (double t = 0.0; t < 30.0; t += PHYS_DT) {
+        health_step(h, &e, PHYS_DT);
+        const health_senses s = health_get_senses(h);
+        if (t_grey < 0.0 && s.grey > 0.5f) t_grey = t;
+        if (t_blur < 0.0 && s.blur > 0.5f) t_blur = t;
+        if (t_muffle < 0.0 && s.muffle > 0.5f) t_muffle = t;
+        if (t_dim < 0.0 && s.dim >= 0.9f) t_dim = t;
+        if (t_ragged < 0.0 && s.ragged > 0.3f && health_awake(h)) t_ragged = t;
+        if (dream_out < 0.0f && !health_awake(h)) dream_out = s.dream;
+    }
+    CHECK(t_grey >= 0.0 && t_grey < t_blur && t_blur < t_muffle && t_muffle < t_dim);
+    CHECK(t_ragged >= 0.0); /* the dark closes in while still awake */
+    CHECK(dream_out == 0.0f); /* passing out is not yet dreaming */
+    CHECK(health_get_senses(h).dream > 0.5f); /* a minute without flow: deep enough to dream */
+    mem_free(h);
+}
+
+/* How deep it is, from the consciousness scale, in the words the screen
+ * shows instead of a number. */
+static void test_cons_depth(void)
+{
+    health *h = new_body(1);
+    CHECK(health_depth(h) == 0 && health_depth_word(0) == NULL);
+    const float lv[3] = {0.25f, 0.15f, 0.05f};
+    for (int k = 0; k < 3; k++) {
+        h->level = lv[k];
+        h->conscious = health_cons_of(h->level);
+        CHECK(health_depth(h) == k + 1);
+    }
+    CHECK(!strcmp(health_depth_word(1), "drifting") && !strcmp(health_depth_word(2), "deep") &&
+          !strcmp(health_depth_word(3), "barely there"));
+    mem_free(h);
+    h = new_body(1);
+    health_env e = calm_env();
+    health_arrest(h, RHYTHM_VF);
+    live(h, &e, 60.0);
+    CHECK(health_depth(h) == 3);
+    mem_free(h);
+}
+
+/* Knocks a body out by starving its brain for 5 s, lets it come round and
+ * returns the step it woke on (-1 if it never did). */
+static int knock_out(health *h, const health_env *e)
+{
+    for (int i = 0; i < 5 * 60; i++) {
+        h->brain_o2 = 0.05f;
+        health_step(h, e, PHYS_DT);
+    }
+    for (int i = 0; i < 60 * 60; i++) {
+        health_step(h, e, PHYS_DT);
+        if (health_awake(h)) return i;
+    }
+    return -1;
+}
+
+/* Coming round is slow: light first, smeared and doubled, the hands
+ * sluggish, clearing over several seconds. */
+static void test_cons_surfacing(void)
+{
+    health *h = new_body(1);
+    health_env e = calm_env();
+    live(h, &e, 10.0);
+    CHECK(knock_out(h, &e) >= 0);
+    health_senses s = health_get_senses(h);
+    CHECK(s.surface > 0.9f);
+    int blurred = 1, slow = 1;
+    for (double t = 0.0; t < 8.0; t += PHYS_DT) {
+        health_step(h, &e, PHYS_DT);
+        s = health_get_senses(h);
+        if (t < 2.0) blurred &= s.blur > 0.3f && s.doubled > 0.3f;
+        if (t < 3.0) slow &= s.lag > 0.0f;
+    }
+    CHECK(blurred && slow && s.surface < 0.1f);
+    mem_free(h);
+}
+
+/* Coming round soon after a shock comes with a white flash of pain. */
+static void test_cons_wake_flash(void)
+{
+    health *h = new_body(1);
+    health_env e = calm_env();
+    live(h, &e, 10.0);
+    for (int i = 0; i < 5 * 60; i++) {
+        h->brain_o2 = 0.05f;
+        health_step(h, &e, PHYS_DT);
+    }
+    h->defib.shocks = 1;
+    h->defib.since_shock = 5.0f;
+    float flash = 0.0f;
+    for (int i = 0; i < 60 * 60 && !health_awake(h); i++) {
+        health_step(h, &e, PHYS_DT);
+        flash = h->hurt_flash;
+    }
+    CHECK(health_awake(h) && flash > 0.5f);
+    mem_free(h);
+}
+
+/* The dark pulls back for a moment when the body fights: a shock. */
+static void test_cons_shock_pulls_back(void)
+{
+    health *h = new_body(1);
+    health_env e = calm_env();
+    live(h, &e, 30.0);
+    health_arrest(h, RHYTHM_VF);
+    while (health_awake(h) && health_get_senses(h).ragged < 0.5f) health_step(h, &e, PHYS_DT);
+    const float before = health_get_senses(h).ragged;
+    h->defib.shocks = 1;
+    h->defib.since_shock = 0.0f;
+    CHECK(health_get_senses(h).ragged < before - 0.15f);
+    mem_free(h);
+}
+
 void test_conscious_all(void)
 {
     TEST_PART(test_cons_glimpses);
@@ -252,4 +375,9 @@ void test_conscious_all(void)
     TEST_PART(test_cons_hurt_brain);
     TEST_PART(test_cons_cold);
     TEST_PART(test_cons_choke);
+    TEST_PART(test_cons_senses_order);
+    TEST_PART(test_cons_depth);
+    TEST_PART(test_cons_surfacing);
+    TEST_PART(test_cons_wake_flash);
+    TEST_PART(test_cons_shock_pulls_back);
 }

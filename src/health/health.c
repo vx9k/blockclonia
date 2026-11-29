@@ -2291,6 +2291,19 @@ int health_cons_of(float level)
 
 int health_awake(const health *h) { return h->conscious >= CONS_DROWSY; }
 
+int health_depth(const health *h)
+{
+    if (health_awake(h)) return 0;
+    if (h->conscious == CONS_VOICE) return 1;
+    return h->conscious == CONS_PAIN ? 2 : 3;
+}
+
+const char *health_depth_word(int depth)
+{
+    static const char *const WORDS[4] = {NULL, "drifting", "deep", "barely there"};
+    return depth >= 0 && depth <= 3 ? WORDS[depth] : NULL;
+}
+
 int health_impaired(const health *h) { return h->conscious == CONS_DROWSY || h->conscious == CONS_CONFUSED; }
 
 const char *health_cons_name(int cons)
@@ -2375,6 +2388,9 @@ static void step_brain(health *h, float cao2_rel, float dehyd, double dt)
         h->glimpse = 0.4f + 0.8f * frand(h);
     else h->glimpse = maxf(0.0f, h->glimpse - fdt); /* closed for a step at least before the next */
     if (cons < CONS_DROWSY && health_awake(h)) health_log(h, "Lost consciousness");
+    /* Coming round soon after a shock: a sharp flash of the pain of it. */
+    if (cons >= CONS_DROWSY && !health_awake(h) && h->defib.shocks > 0 && h->defib.since_shock < 30.0f)
+        h->hurt_flash = 1.0f;
     /* Someone who fainted comes round lying where they fell and stays
      * down a while: lying is what brought the blood back to the brain,
      * and getting up at once would only drop them again. */
@@ -2866,9 +2882,20 @@ health_senses health_get_senses(const health *h)
      * the view, before the brain itself goes: the grey-out, tunnel vision
      * and black-out pilots describe under g. Drowsy lids let in less
      * light. */
-    v.grey = ramp(0.85f - h->brain_o2, 0.0f, 0.2f);
-    v.tunnel = maxf(v.tunnel, ramp(0.75f - h->brain_o2, 0.0f, 0.25f));
-    v.dim = maxf(0.4f * fog, v.blackout);
+    /* As it starves the senses go in order: colour, then sharpness, then
+     * hearing, then light. The edge of the view goes as an uneven dark,
+     * pulsing with what beat is left, and it pulls back for a moment when
+     * a shock jolts the body. */
+    const float b = h->brain_o2;
+    v.grey = ramp(0.85f - b, 0.0f, 0.2f);
+    v.blur = maxf(v.blur, ramp(0.7f - b, 0.0f, 0.15f));
+    v.muffle = ramp(0.6f - b, 0.0f, 0.15f);
+    v.ragged = ramp(0.75f - b, 0.0f, 0.3f);
+    if (health_rhythm_perfusing(h->rhythm) && h->sbp > h->dbp + 1.0f) {
+        const float p = h->art[(h->wave_pos + HEALTH_WAVE_LEN - 1) % HEALTH_WAVE_LEN];
+        v.beat = fclamp((p - h->dbp) / (h->sbp - h->dbp), 0.0f, 1.0f);
+    }
+    v.dim = maxf(maxf(0.4f * fog, v.blackout), ramp(0.5f - b, 0.0f, 0.1f));
     if (!health_awake(h)) {
         /* Black, but for the glimpses: a dim, grey, blurred slit of the
          * world that closes again over its last fifth of a second. */
@@ -2876,7 +2903,18 @@ health_senses health_get_senses(const health *h)
         v.dim = 1.0f - 0.6f * open;
         v.grey = maxf(v.grey, 0.7f);
         v.blur = maxf(v.blur, 0.8f);
-        v.tunnel = maxf(v.tunnel, 0.5f);
+        v.ragged = maxf(v.ragged, 1.0f - 0.5f * open);
+        v.muffle = maxf(v.muffle, 0.8f);
+        v.dream = ramp(0.2f - b, 0.0f, 0.15f);
+    }
+    if (h->defib.shocks > 0) v.ragged *= 1.0f - 0.4f * expf(-h->defib.since_shock / 1.5f);
+    /* Coming round: light first, smeared and doubled, hands slow, clearing
+     * over several seconds. The down time starts on the waking step. */
+    if (health_awake(h) && h->down > 0.0f) {
+        v.surface = expf(-(DOWN_S - h->down) / 3.0f);
+        v.blur = maxf(v.blur, 0.8f * v.surface);
+        v.doubled = maxf(v.doubled, 0.7f * v.surface);
+        v.lag += 0.3f * v.surface;
     }
     return v;
 }
