@@ -139,12 +139,13 @@ texture and sound is generated at start-up, and all memory comes from
 | Space | Jump / swim up (in fly mode: up) |
 | F | Toggle flying (creative; a spectator always flies) |
 | Left click (hold) | Break the block; takes the material's hardness in seconds, less with the right tool. Strikes a creature or player in reach instead. Fires a held rifle |
-| Right click | Place the held block, use the held item (fill or empty a bucket, eat food, feed a campfire, put a defibrillator's pads on or take them off). Hold with a rifle to bring it up to the cheek and aim down its iron sights: the view zooms 1.25×, and aimed shots spread far less than shots from the hip |
+| Right click | Place the held block, use the held item (fill or empty a bucket, eat food, feed a campfire). Hold with a rifle to bring it up to the cheek and aim down its iron sights: the view zooms 1.25×, and aimed shots spread far less than shots from the hip |
 | Middle click | Pick the targeted block into the hand |
 | 1–9 or scroll | Select a hotbar slot |
 | Q / Ctrl+Q | Drop one item / the whole stack |
 | Tab or I | Inventory and crafting |
 | H | Health panel |
+| G / J | Put the defibrillator vest on or take it off / shock now, whatever the rhythm (also out cold, with the vest on) |
 | E / R | Eat an apple / drink (standing in or facing water, or holding a water bucket) |
 | F2 | Screenshot (`screenshot.png`) |
 | F11 | Fullscreen on or off |
@@ -165,9 +166,10 @@ drop what you are holding.
 **Health panel**: click a body part (or 1–7, ↑/↓), then a treatment
 button or its key: B bandage, S splint, D disinfect, P painkiller, A
 antibiotics, C cool a burn, X reduce a dislocation, N adrenaline
-injector, J shock now (defibrillator override), M morphine, O naloxone
-spray, L a drink of spirits, and Pads to put the defibrillator on or
-off. Hovering a button says what it does and what it
+injector, J shock now (the vest's override), M morphine, O naloxone
+spray, L a drink of spirits, and G to put the defibrillator vest on or
+take it off. G and J also work with the panel closed, and out cold while
+the vest is on, only slower the longer the brain goes without oxygen. Hovering a button says what it does and what it
 risks: some treatments harm when they are the wrong thing. More than 4
 painkillers a day damage the liver a day later; antibiotics with no
 infection upset the gut; adrenaline on a beating heart races it and can
@@ -326,10 +328,18 @@ thirst, hunger) run on the survival clock.
 - **Treatment uses supplies** from a starting kit and from the world:
   leaves give plant fibre and apples, planks give sticks, two fibres make
   an improvised bandage, and two sticks and a fibre make a splint. A
-  defibrillator in the kit is put on with a right click; once its pads are
-  on the chest it runs like a fully automatic AED, analysing the rhythm
-  and shocking ventricular fibrillation by itself, less likely to bring a
-  heartbeat back the longer the heart has been fibrillating.
+  defibrillator vest comes from the medical bag (G): it takes about 3
+  seconds to put on, longer out of breath, and won't go on in water. Worn,
+  it runs like a fully automatic AED, analysing the rhythm and shocking
+  ventricular fibrillation by itself, less likely to bring a heartbeat
+  back the longer the heart has been fibrillating.
+- **When the heart stops** the screen's edge beats red and says so. The
+  brain's own oxygen keeps you awake for about 10 to 15 seconds at rest,
+  less after hard work: time to get the vest on. Passing out is no black
+  circle: the edges go dark unevenly and pulse with the heartbeat, colour
+  and sound go first, and out cold the screen is near black with
+  glimpses, faint dreams and a word for how deep you are. Coming round
+  is slow and blurred, on the ground where you fell.
 - **Vitals respond to what you do**: sprinting raises heart rate, pressure
   and breathing and spends stamina; bleeding drops pressure while the
   heart races; holding your breath under water slows the heart (the diving
@@ -617,8 +627,8 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
 - `--hurt` starts you injured, to try treatments or take screenshots: a
   comma list of names (`--help` lists them all: bleeds, fractures, burns
   of each degree, frostbite, dislocation, crush, infection, hypothermia,
-  hyperthermia, pain, shock, sepsis and cardiac arrest, plus `pads` to
-  start with a defibrillator's pads on). The injury names, as buttons, are
+  hyperthermia, pain, shock, sepsis and cardiac arrest, plus `vest` to
+  start with the defibrillator vest on). The injury names, as buttons, are
   what the debug health menu (F3, then K) picks from, to trigger any of
   them on a live body and to heal.
 - For very weak devices start with `--radius 4`. `--demo` builds a tower
