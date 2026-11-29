@@ -150,6 +150,49 @@ station, the right items in, a cartridge out.
 6. **Optics:** fixed-power scopes, as a second sight picture with its
    own reticle and zero.
 
+## Names, makers and the roster
+
+Decided 2026-11-29. Weapons are faithful to real ones in how they work,
+what they fire and roughly how they look, but every name, maker and
+marking is the game's own. No real model name, brand or logo appears in
+the game, its code or its docs, so no rename can ever be forced on the
+project, and the rule against naming real products holds here too.
+Mechanisms, standard cartridge sizes and published performance figures
+are facts and are used freely (credited in CREDITS.md). A design whose
+exact shape a maker still protects gets a visibly different style.
+
+- **Names.** Each weapon has an invented maker and a model code
+  ("Varn Type 7"), a plain description as its short name ("Service
+  carbine"), and military patterns an era designation from the game's
+  own history ("Pattern 1312 rifle"). Invented names are checked against
+  real ones before use. A weapon built from parts can be named by its
+  player; the receiver keeps its generic name underneath.
+- **Makers.** A few invented houses, each with its own design language:
+  a rugged, loose-tolerance arsenal; a precise and fussy target maker; a
+  cheap mass producer; an old black-powder workshop. Parts fit within a
+  house. Each house belongs to a region of the generated world, so
+  finding, or later trading for, its weapons is part of exploring.
+  Weapons carry procedural proof marks, maker stamps and serial numbers,
+  unique to each item and saved with it, but no logos.
+- **Roster**, each archetype by mechanism:
+  - rifles: muzzle-loader, lever action, bolt action, a self-loading
+    battle rifle, and two long-stroke-piston, rotating-bolt assault
+    rifles in 7.62×39 and 5.45×39;
+  - pistols: single- and double-action revolvers, a steel open-slide
+    service pistol with a tilting locking block, and a polymer
+    striker-fired 9×19 pistol;
+  - shotguns: break-action double, pump action and self-loading, with
+    buckshot, birdshot and slugs;
+  - automatic weapons (late, from the machine shop): an open-bolt 9×19
+    submachine gun and a light machine gun with a belt or drum,
+    overheating barrels and barrel changes.
+- **Cartridges.** Real metric designations (9×19, 7.62×39, 5.45×39,
+  7.62×54R and others), each in loads named plainly: full metal jacket,
+  soft point, hollow point, tracer, subsonic. A few invented calibres
+  give the black-powder era and odd weapons their own ammunition. Each
+  cartridge shows an invented headstamp (maker code and year), drawn
+  procedurally and purely cosmetic.
+
 ## Order of work
 
 Each step is one pull request:
