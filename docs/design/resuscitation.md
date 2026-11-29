@@ -169,6 +169,65 @@ These would make it a failure even if it worked:
   - set the defibrillator's mode and energy;
   - shock.
 
+### How unconsciousness looks
+
+This replaces today's look: the post pass (`shaders/post.frag`) closes
+a perfect circle, then "You are unconscious" appears. This applies to
+every loss of consciousness (a faint, a head blow, an arrest), not only
+to arrests. Its depth comes from the brain model: `brain_o2`, the
+consciousness level and brain damage. The screen itself tells the
+player how bad it is, with no number.
+
+- **Going out:**
+  - *Senses fail in order,* as the starving brain loses them: colour
+    drains (the grey-out), the picture blurs and doubles, sound muffles
+    to a low hum with your own heartbeat over it, then light goes.
+  - *Uneven, breathing darkness:* the dark creeps in from the edges as
+    a ragged, slowly moving, noise-driven shape, not a circle. It
+    pulses with each weakening beat, briefly pulls back when the body
+    fights (a gasp, a shock), then wins. No two faints look alike.
+  - *The body sags:* the camera tips and drops as the legs give way,
+    the view tilts and the hands drop out of frame, before the dark
+    takes it.
+  - *Ringing silence:* sound narrows to a high ringing that fades to
+    silence at the moment of blackout.
+- **While out:**
+  - *Body feedback* plays throughout: your own heartbeat (slow,
+    racing, or none), ragged breaths, the jolt of a shock. How close
+    you are can be heard.
+  - *Glimpses:* near-black, with brief, blurred, dim glimpses of the
+    world when the brain surfaces for a moment, and muffled fragments
+    of nearby sound (a voice, water, a footstep). They grow rarer and
+    fainter as brain oxygen falls.
+  - *Dream fragments* come when the brain is starved deep: smeared
+    colours, a remembered place, a sky.
+  - *Status at the edge:* very faint words at the bottom say how deep
+    it is ("drifting", "deep", "barely there") in place of "You are
+    unconscious", with the give-up prompt below when dying.
+- **Coming round:**
+  - *Slow, blurry surfacing:* light first, smeared and doubled, then
+    shapes, with colour last. Sound comes back muffled, then clear,
+    and the controls answer sluggishly for a few seconds.
+  - *Lying where you fell:* the camera starts low, looking at the sky
+    or the dirt, and the existing "down" time gets you up with the
+    view swaying.
+  - *A gasp and a pain spike,* stronger after a shock or CPR.
+  - *Confusion* after a long blackout, as part of the brain
+    after-effects below.
+- **Depth sets the look.** A brief faint is shallow and short. A head
+  blow or an arrest is deep, with fewer glimpses and more dreams.
+- **The arrest view** uses this same look, with the defibrillator
+  panel drawn over it.
+- **What makes it:**
+  - the shapes, blur, doubling and greying are the post pass (renderer
+    rules apply: no `discard`, Vulkan 1.2, `--validate` clean);
+  - the muffling is a filter on the mix;
+  - the camera sag is the camera module;
+  - **new sounds** (the ringing, the gasp, dream textures) are made as
+    [sound.md](sound.md) describes and are done only once the
+    maintainer has listened to them. Until then those cues stay silent
+    rather than reuse the placeholder recipes.
+
 ### After you pass out
 
 - **The defibrillator panel stays usable** (the deliberate break from
@@ -340,6 +399,8 @@ Damage stacks with no hard cap, so the body sets the limit:
 Each step is one playable pull request:
 
 1. **The window and the vest.**
+   - The new look of unconsciousness (going out, while out, coming
+     round).
    - The calibrated collapse window and its warning.
    - The medical bag shell in the health panel.
    - The vest, worn or thrown on, with today's AED moved into it.
