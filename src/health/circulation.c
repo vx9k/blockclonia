@@ -289,11 +289,24 @@ void circ_step(circ *c, const circ_input *in, double t0, double dt)
         /* A step that drains a near-empty compartment past zero must not
          * conjure the overdraft back: what a wound counted as lost from
          * it never left, so the count gives it back. */
-        double step_lost = 0.5 * CIRC_H * (f1.lost + f2.lost), over = 0.0;
+        double step_lost = 0.5 * CIRC_H * (f1.lost + f2.lost), over = 0.0, before = 0.0, after = 0.0;
         for (int i = 0; i < CC_COUNT; i++) {
+            before += c->v[i];
             double nv = c->v[i] + 0.5 * CIRC_H * (k1[i] + k2[i]);
             if (nv < 0.0) over -= nv;
             c->v[i] = fmax(0.0, nv);
+            after += c->v[i];
+        }
+        /* An empty compartment's outflow is cut off above, but its
+         * neighbours were already credited with it, and the clamp at zero
+         * fills the rest: in a body nearly bled dry that made hundreds of
+         * mL a tick out of nothing. Blood is conserved: take any excess back
+         * from every compartment alike, a shift too small to see in the
+         * pressures. */
+        double keep = before - fmax(0.0, step_lost - over);
+        if (after > keep && after > 0.0) {
+            double k = keep / after;
+            for (int i = 0; i < CC_COUNT; i++) c->v[i] *= k;
         }
 
         for (int b = 0; b < CB_COUNT; b++) sum_bed[b] += f1.q_bed[b];
