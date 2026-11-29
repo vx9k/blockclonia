@@ -101,6 +101,8 @@ float mobs_fear(const mobs *s, const player *p, float daylight);
 
 /* MOB_BOAR or MOB_WOLF for "boar" or "wolf" (any case); -1 otherwise. */
 int mobs_kind_named(const char *name);
+/* A kind's --mobs name, "" for none. */
+const char *mobs_kind_name(int kind);
 
 /* Stands a mob on the ground `ahead` m in front of player p and `aside` m
  * to its right, facing the player (--mobs). Returns its index, -1 if full. */

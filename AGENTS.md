@@ -213,7 +213,8 @@ from a job.
 
 - **Controls**: the README table, the controls screen in `menu.c`
   (`controls_screen`), and the HUD hints.
-- **Command-line options**: `usage()` in `main.c` and the README.
+- **Command-line options**: one row in `OPTS` in `options.c` (parsing, `--help`
+  and the completions follow from it) and the README.
 - **Settings**: `settings.c` (field table, defaults), the settings screen
   in `menu.c`, and the README.
 - **Renderer features**: `gpucaps.h` and the README's renderer table.

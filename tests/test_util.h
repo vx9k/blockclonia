@@ -88,6 +88,8 @@ void test_defib_all(void);
 void test_cardio_all(void);
 void test_hud_all(void);
 void test_paths_all(void);
+void test_options_all(void);
+void test_cli_all(void);
 void test_save_db_all(void);
 void test_worlds_all(void);
 void test_backups_all(void);

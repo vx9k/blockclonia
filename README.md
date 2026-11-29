@@ -601,12 +601,14 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
             [--frames N] [--screenshot F] [--look YAW,PITCH] [--spawn X,Z]
             [--demo] [--health-panel] [--bench] [--mem-stats]
             [--host [--port N] [--client-server] | --join ADDR[:PORT]] [--name NAME]
+            [--help] [--version] [--list NAME] [--completions SHELL] [--color WHEN]
 ```
 
 - `--play` skips the menus and plays the default world; `--screen` opens a menu at start and
   `--debug` turns F3 on. `--camera back` (or `front`, or `free`) starts in
   that view, as if F5 had been pressed.
-- `--give log:8,sand:4` starts you with items (names as shown in game).
+- `--give log:8,sand:4` starts you with items (names as shown in game,
+  lower case, spaces as underscores: `plant_fibre`).
   `--mobs wolf,boar` stands creatures side by side 4 m in front of you, and
   `--figures walk,run,sneak` does the same with players' figures, moving on the spot.
   `--time 21` starts at 21:00, and `--mode creative` plays this session in
@@ -625,7 +627,19 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
   files live" below, instead of a fixed name in the working directory.
 - `--host` opens the world you play to other players, and `--join` plays
   in someone else's; see "Multiplayer" below.
-- `blockclonia --help` lists everything.
+- `blockclonia --help` lists everything, grouped, with each option's range
+  and default. `blockclonia --list` shows which names an option takes
+  (`--list items` for `--give`, `--list injuries` for `--hurt`, and
+  `screens`, `cameras`, `creatures`, `gaits`, `modes`). A misspelt option or
+  name stops the game before a window opens and suggests the nearest one:
+  `--give stonee` answers `did you mean stone?`. `--version` prints the
+  version and how it was built.
+- Tab completion for options and every name:
+  `eval "$(blockclonia --completions bash)"` in `~/.bashrc`, the same with
+  `zsh` in `~/.zshrc`, or `blockclonia --completions fish | source`.
+- Help, errors and the log's `[warn]`/`[error]` tags are coloured on a
+  terminal only. `NO_COLOR` turns colour off and `--color always|never`
+  overrides both.
 
 Headless (no GPU), with Mesa's software rasterizer:
 

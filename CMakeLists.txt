@@ -122,6 +122,7 @@ target_compile_options(mc_warnings INTERFACE ${MC_WARNINGS})
 # fuzzer link this alone.
 set(MC_CORE_SOURCES
   src/core/bench.c
+  src/core/cli.c
   src/world/block.c
   src/render/bloom.c
   src/game/camera.c
@@ -143,6 +144,7 @@ set(MC_CORE_SOURCES
   src/ui/invui.c
   src/game/item.c
   src/game/mob.c
+  src/game/options.c
   src/render/mobskin.c
   src/game/combat.c
   src/sim/atmos.c
@@ -220,6 +222,10 @@ function(mc_add_core name)
   target_link_libraries(${name} PUBLIC m)
 endfunction()
 
+# --version reports these; only options.c rebuilds when they change.
+set_source_files_properties(src/game/options.c PROPERTIES COMPILE_DEFINITIONS
+  "MC_VERSION=\"${PROJECT_VERSION}\";MC_BUILD_TYPE=\"$<IF:$<CONFIG:>,unknown build,$<CONFIG>>\"")
+
 mc_add_core(mccore)
 
 if(MC_SANITIZE)
@@ -279,7 +285,7 @@ if(MC_BUILD_TESTS)
                           tests/test_strata.c tests/test_fluid.c tests/test_liquids.c
                           tests/test_combat.c tests/test_ballistics.c tests/test_muzzle.c tests/test_recoil.c tests/test_gamemode.c tests/test_invui.c
                           tests/test_plants.c
-                          tests/test_body_risks.c tests/test_png.c)
+                          tests/test_body_risks.c tests/test_png.c tests/test_options.c tests/test_cli.c)
   target_link_libraries(mc_tests PRIVATE mccore mc_warnings)
   add_test(NAME unit COMMAND mc_tests)
   # Under qemu user emulation (cross builds) and the sanitizers the suite
