@@ -85,6 +85,26 @@ static void test_body_vest_round_trip(void)
     mem_free(back);
 }
 
+/* Item ids moved when the defibrillator item went: an inventory saved
+ * under the old section is left out, not read with every item shifted. */
+static void test_old_inventory_skipped(void)
+{
+    inventory old = {0}, inv = {0}, fresh = {0};
+    inv_init(&old);
+    inv_add(&old, B_LOG, 7);
+    inv_init(&inv);
+    inv_init(&fresh);
+    uint8_t buf[4096] = {0};
+    wire_w w = wire_writer(buf, sizeof buf);
+    wire_bytes(&w, (const uint8_t *)"MCPR", 4);
+    const tag_section sec = {"inventory", &old, NULL, &g_inv_tags};
+    tag_put_sections(&w, &sec, 1);
+    player p = {0};
+    CHECK(!w.bad && survival_decode_player(&p, &inv, NULL, buf, w.len) == 0);
+    CHECK(inv_count(&inv, B_LOG) == inv_count(&fresh, B_LOG) && inv.slot[0].id == fresh.slot[0].id &&
+          inv.slot[0].count == fresh.slot[0].count);
+}
+
 /* The real promise: after a reload the body goes on exactly as the one
  * that stayed would have, bleeding, healing and beating alike. */
 static void test_body_steps_on(void)
@@ -468,6 +488,7 @@ void test_save_body_all(void)
 {
     TEST_PART(test_body_round_trip);
     TEST_PART(test_body_vest_round_trip);
+    TEST_PART(test_old_inventory_skipped);
     TEST_PART(test_body_steps_on);
     TEST_PART(test_body_dead_stays_dead);
     TEST_PART(test_body_refuses_damage);

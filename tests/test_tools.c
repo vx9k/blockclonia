@@ -90,7 +90,7 @@ static void test_formats(void)
     inv_add(&inv, B_LOG, 5);
     inv_add_stack(&inv, (item_stack){pick, 1, 40});
     uint8_t buf[INV_ENCODED_SIZE] = {0};
-    CHECK(inv_encode(&inv, buf, sizeof buf) == INV_ENCODED_SIZE && !memcmp(buf, "INV3", 4));
+    CHECK(inv_encode(&inv, buf, sizeof buf) == INV_ENCODED_SIZE && !memcmp(buf, "INV4", 4));
     /* Slot 0 is (u32 id little-endian, count, wear); every item id is past
      * the 255 one byte held, so slot 1 shows all four bytes in use. */
     CHECK(buf[8] == B_LOG && !buf[9] && !buf[10] && !buf[11] && buf[12] == 5 && !buf[13]);
@@ -98,6 +98,10 @@ static void test_formats(void)
     inventory back = {0};
     CHECK(inv_decode(&back, buf, sizeof buf) == 0 && back.slot[1].id == pick && back.slot[1].wear == 40);
     CHECK(inv_count(&back, B_LOG) == 5 && inv_count(&back, pick) == 1);
+    /* INV3 numbered the items before the defibrillator went: refused. */
+    memcpy(buf, "INV3", 4);
+    CHECK(inv_decode(&back, buf, sizeof buf) == -1);
+    memcpy(buf, "INV4", 4);
     /* Wear on something that does not wear, or past worn out, is refused. */
     buf[8 + 5] = 1;
     CHECK(inv_decode(&back, buf, sizeof buf) == -1);
@@ -385,7 +389,7 @@ static void test_inv3_ids(void)
     inv_init(&inv);
     inv_set_held(&inv, I_SPIRITS, 2);
     uint8_t buf[INV_ENCODED_SIZE] = {0};
-    CHECK(inv_encode(&inv, buf, sizeof buf) == INV_ENCODED_SIZE && !memcmp(buf, "INV3", 4));
+    CHECK(inv_encode(&inv, buf, sizeof buf) == INV_ENCODED_SIZE && !memcmp(buf, "INV4", 4));
     const uint8_t *slot = buf + 8 + 6 * inv.selected;
     CHECK(slot[0] == (uint8_t)I_SPIRITS && slot[1] == (uint8_t)(I_SPIRITS >> 8) && !slot[2] && !slot[3]);
     CHECK(slot[4] == 2 && slot[5] == 0);
