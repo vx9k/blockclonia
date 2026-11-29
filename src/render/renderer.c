@@ -3847,8 +3847,7 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
      * glow: the sky starts with none. Auto measures it with timestamps. */
     int bloom = r->scene_ok && bloom_active(r->bloom_mode, &r->bloom_auto, f->queries != VK_NULL_HANDLE);
     int post = (v->blur > 0.01f || v->doubled > 0.01f || v->grey > 0.01f || v->tunnel > 0.01f || v->dim > 0.01f ||
-                v->ragged > 0.01f || v->dream > 0.01f ||
-                bloom) &&
+                v->ragged > 0.01f || v->dream > 0.01f || bloom) &&
                scene_ready(r, cmd);
     bloom = bloom && post;
     clears[0].color.float32[3] = bloom ? 0.0f : 1.0f;
