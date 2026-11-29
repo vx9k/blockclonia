@@ -192,6 +192,8 @@ typedef struct {
     int worn;
     int wet;       /* the chest was in water last step: it won't go on */
     float fitting; /* s left of putting it on, 0 when not */
+    int queued;    /* out cold: the treatment waiting out health_action_delay, plus 1; 0 none */
+    float wait;    /* s until it happens */
 } vest_state;
 
 /* What the rest of the game tells the body each step. */
@@ -616,6 +618,13 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
  * never shocks a rhythm it did not find shockable. While it can still
  * shock, the arrest is not called after a minute. It comes off in water. */
 int health_vest(health *h, int on);
+/* A treatment key with the health panel closed (G, J) does something
+ * now: the vest whenever its controls answer, a shock only once the heart
+ * has stopped or the body is out cold. */
+int health_quick_key(const health *h, int what);
+/* A new body after death, varied by seed; what the medical bag has
+ * given out stays given out. */
+void health_respawn(health *h, uint32_t seed);
 /* Already on, with no fitting: for tests and --hurt vest. */
 void health_vest_wear(health *h);
 

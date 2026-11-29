@@ -475,7 +475,7 @@ static void host_op(mp *m, remote *r, wire_r *rd)
             if (r->pl.mode == MODE_HARDCORE) r->pl.pos = r->pl.prev_pos = died;
             gamemode_apply(&r->pl, gamemode_after_death(r->pl.mode));
             r->rng = r->rng * 1664525u + 1013904223u;
-            health_init_varied(r->hl, r->rng);
+            health_respawn(r->hl, r->rng);
             health_settle(r->hl);
             inv_starting_kit(&r->inv);
         }

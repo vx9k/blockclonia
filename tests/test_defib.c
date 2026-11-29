@@ -382,7 +382,9 @@ static void test_operate_gate(void)
     health_arrest(h, RHYTHM_ASYSTOLE);
     until_out(h, &e, 30.0);
     CHECK(!health_awake(h) && health_can_operate(h));
-    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->defib.shocks == 1);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->vest.queued);
+    live(h, &e, 3.0);
+    CHECK(h->defib.shocks == 1);
     CHECK(health_treat(h, &inv, BP_LARM, TREAT_BANDAGE, 0, msg, sizeof msg) == 0);
     live(h, &e, 1200.0);
     CHECK(h->dead && !health_can_operate(h));
@@ -564,8 +566,68 @@ static void test_vest_treat(void)
     mem_free(h);
 }
 
+/* Out cold, the vest's keys wait out the delay in the body itself, so the
+ * panel and a multiplayer host hold to it too: one action at a time, and
+ * none left over after a respawn. */
+static void test_vest_queue(void)
+{
+    health_env e = calm_env();
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(73);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    const double delay = (double)health_action_delay(h);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->defib.shocks == 0);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_VEST, 0, msg, sizeof msg) == 0); /* one at a time */
+    live(h, &e, 0.5 * delay);
+    CHECK(h->defib.shocks == 0 && h->vest.queued && h->vest.wait > 0.0f);
+    live(h, &e, 0.5 * delay + 0.1);
+    CHECK(h->defib.shocks == 1 && !h->vest.queued && h->vest.worn);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->vest.queued);
+    health_respawn(h, 5);
+    CHECK(!h->vest.queued && !h->vest.worn && h->defib.shocks == 0);
+    mem_free(h);
+}
+
+/* G and J with the panel closed: G whenever the vest's controls answer, J
+ * only when a shock is what the moment calls for (the heart stopped, or
+ * out cold), so a stray J can't shock a beating heart. */
+static void test_quick_keys(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(74);
+    CHECK(health_quick_key(h, TREAT_VEST) && !health_quick_key(h, TREAT_SHOCK));
+    health_vest_wear(h);
+    CHECK(!health_quick_key(h, TREAT_SHOCK) && !health_quick_key(h, TREAT_BANDAGE));
+    health_arrest(h, RHYTHM_VF);
+    CHECK(health_quick_key(h, TREAT_SHOCK) && health_quick_key(h, TREAT_VEST));
+    mem_free(h);
+    h = new_body(74);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    CHECK(!health_quick_key(h, TREAT_VEST) && !health_quick_key(h, TREAT_SHOCK));
+    mem_free(h);
+}
+
+/* What the bag has given out stays given out across a respawn; the vest
+ * itself does not come back with the body. */
+static void test_respawn_keeps_bag(void)
+{
+    health *h = new_body(75);
+    CHECK(health_vest(h, 1) && h->bag.used[MB_VEST] == 1);
+    health_respawn(h, 9);
+    CHECK(h->bag.used[MB_VEST] == 1 && !h->vest.worn && h->vest.fitting == 0.0f);
+    mem_free(h);
+}
+
 void test_defib_all(void)
 {
+    TEST_PART(test_vest_queue);
+    TEST_PART(test_quick_keys);
+    TEST_PART(test_respawn_keeps_bag);
     TEST_PART(test_rhythm_table);
     TEST_PART(test_device_classifies);
     TEST_PART(test_shock_other_rhythms);

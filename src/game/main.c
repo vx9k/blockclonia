@@ -702,8 +702,6 @@ typedef struct {
     camera_mode cam_mode;                 /* F5: first person, behind, in front, or the free camera */
     float cam_arm;                        /* m, the third-person arm's eased length */
     float sag;                            /* camera_sag: how far the body has slumped, seen from its head */
-    int vest_queued;                      /* a vest action waiting out health_action_delay, -1 none */
-    float vest_wait;                      /* s until it happens */
     float cam_focus;                      /* m along the look to what it hits, eased (camera_shoulder) */
     dvec3 free_at;                        /* the free camera, once placed (free_set) */
     float free_yaw, free_pitch;
@@ -1470,7 +1468,6 @@ static void game_init(game *g)
 
     g_in.treat = -1;
     g_in.vest_key = -1;
-    g->vest_queued = -1;
     g_in.slot = -1;
     g_in.panel = g->o.open_panel;
     g_in.debug = g->o.debug;
@@ -1575,22 +1572,11 @@ static void frame_menus(game *g, double dt)
     }
     g->hs.dying = dying;
     g->hs.give_up = g->give_up_t;
-    /* The vest's keys work at once awake. Out cold with the vest on they
-     * still work, one at a time, as slowly as the starving brain allows. */
-    if (g_in.vest_key >= 0 && health_can_operate(&g->hl) && !g->in_menu && !g_in.chat_open) {
-        if (health_awake(&g->hl)) g_in.treat = g_in.vest_key;
-        else if (g->vest_queued < 0) {
-            g->vest_queued = g_in.vest_key;
-            g->vest_wait = health_action_delay(&g->hl);
-        }
-    }
+    /* The vest's keys outside the panel; out cold, health_treat holds them
+     * for as long as the starving brain takes. */
+    if (g_in.vest_key >= 0 && health_quick_key(&g->hl, g_in.vest_key) && !g->in_menu && !g_in.chat_open)
+        g_in.treat = g_in.vest_key;
     g_in.vest_key = -1;
-    if (g->vest_queued >= 0) g->vest_wait -= (float)dt;
-    if (g->vest_queued >= 0 && g->vest_wait <= 0.0f) {
-        g_in.treat = g->vest_queued;
-        g->vest_queued = -1;
-    }
-    g->hs.vest_wait = g->vest_queued >= 0 ? g->vest_wait : 0.0f;
     /* Looking around a collapsed body: the mouse turns the camera, not the
      * body, which can't move. */
     if (body_down(g) && g->st.collapse_camera == COLLAPSE_LOOK && !g->in_menu && !g_in.panel) {
@@ -1947,7 +1933,7 @@ static void frame_interact(game *g, double dt)
                 world_load_blocking(&g->w, died.x, died.z, 1);
             }
             gamemode_apply(pl, gamemode_after_death(pl->mode));
-            health_init_varied(&g->hl, g->seed ^ (uint32_t)g->frame * 2654435761u);
+            health_respawn(&g->hl, g->seed ^ (uint32_t)g->frame * 2654435761u);
             health_settle(&g->hl);
             inv_starting_kit(&g->inv);
             g->hs.alert_count = 0;

@@ -145,7 +145,7 @@ texture and sound is generated at start-up, and all memory comes from
 | Q / Ctrl+Q | Drop one item / the whole stack |
 | Tab or I | Inventory and crafting |
 | H | Health panel |
-| G / J | Put the defibrillator vest on or take it off / shock now, whatever the rhythm (also out cold, with the vest on) |
+| G / J | Put the defibrillator vest on or take it off / shock now (with the panel closed only once the heart has stopped; also out cold, with the vest on) |
 | E / R | Eat an apple / drink (standing in or facing water, or holding a water bucket) |
 | F2 | Screenshot (`screenshot.png`) |
 | F11 | Fullscreen on or off |
@@ -168,7 +168,7 @@ button or its key: B bandage, S splint, D disinfect, P painkiller, A
 antibiotics, C cool a burn, X reduce a dislocation, N adrenaline
 injector, J shock now (the vest's override), M morphine, O naloxone
 spray, L a drink of spirits, and G to put the defibrillator vest on or
-take it off. G and J also work with the panel closed, and out cold while
+take it off. G also works with the panel closed, J once the heart has stopped, and both out cold while
 the vest is on, only slower the longer the brain goes without oxygen. Hovering a button says what it does and what it
 risks: some treatments harm when they are the wrong thing. More than 4
 painkillers a day damage the liver a day later; antibiotics with no

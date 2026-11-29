@@ -9,11 +9,11 @@
 #include "health.h"
 #include "tagged.h"
 
-_Static_assert(sizeof(health) == 30560, "a field changed in health: update HEALTH_F (health_tags.c)");
+_Static_assert(sizeof(health) == 30568, "a field changed in health: update HEALTH_F (health_tags.c)");
 _Static_assert(sizeof(body_part) == 80, "a field changed in body_part: update PART_F");
 _Static_assert(sizeof(wound) == 40, "a field changed in wound: update WOUND_F");
 _Static_assert(sizeof(defib_state) == 28, "a field changed in defib_state: update DEFIB_F");
-_Static_assert(sizeof(vest_state) == 12, "a field changed in vest_state: update VEST_F");
+_Static_assert(sizeof(vest_state) == 20, "a field changed in vest_state: update VEST_F");
 _Static_assert(sizeof(medbag) == 4 * MB_COUNT, "a field changed in medbag: update BAG_F");
 _Static_assert(sizeof(health_baseline) == 56, "a field changed in health_baseline: update BASE_F");
 _Static_assert(sizeof(circ) == 1968, "a field changed in circ (circulation.h): update CIRC_F");
@@ -77,9 +77,9 @@ static const tag_field DEFIB_F[] = {
 static const tag_table DEFIB = TAG_TABLE(DEFIB_F);
 
 static const tag_field VEST_F[] = {
-    TAG_I32R(vest_state, worn, 0, 1),
-    TAG_I32R(vest_state, wet, 0, 1),
-    TAG_F32R(vest_state, fitting, 0.0, 10.0),
+    TAG_I32R(vest_state, worn, 0, 1),         TAG_I32R(vest_state, wet, 0, 1),
+    TAG_F32R(vest_state, fitting, 0.0, 10.0), TAG_I32R(vest_state, queued, 0, TREAT_COUNT),
+    TAG_F32R(vest_state, wait, 0.0, 10.0),
 };
 static const tag_table VEST = TAG_TABLE(VEST_F);
 

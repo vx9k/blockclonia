@@ -853,6 +853,21 @@ static int treat_shock(health *h, char *msg, size_t msg_size)
     return 1;
 }
 
+static int treat_vest(health *h, char *msg, size_t msg_size)
+{
+    if (h->vest.worn || h->vest.fitting > 0.0f) {
+        health_vest(h, 0);
+        snprintf(msg, msg_size, "Took the vest off");
+        return 1;
+    }
+    if (!health_vest(h, 1)) {
+        snprintf(msg, msg_size, "The vest won't go on in water");
+        return 0;
+    }
+    snprintf(msg, msg_size, "Putting the defibrillator vest on...");
+    return 1;
+}
+
 /* Doses of the painkiller (1 g each) the liver takes in a day: 4, down to
  * 2 after days of heavy drinking. */
 static float pk_limit(const health *h) { return 4.0f - 2.0f * ramp(h->drink_load, 60.0f, 200.0f); }
@@ -863,10 +878,19 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
         snprintf(msg, msg_size, "You are dead");
         return 0;
     }
-    /* Out cold, a worn vest's own controls are all that still answer. */
-    if (!health_awake(h) && !(h->vest.worn && (what == TREAT_SHOCK || what == TREAT_VEST))) {
-        snprintf(msg, msg_size, "You are unconscious");
-        return 0;
+    /* Out cold, a worn vest's own controls are all that still answer, one
+     * at a time and as slowly as the starving brain allows (step_vest
+     * carries it out). Held here, so the panel and a host wait too. */
+    if (!health_awake(h)) {
+        if (!h->vest.worn || (what != TREAT_SHOCK && what != TREAT_VEST)) {
+            snprintf(msg, msg_size, "You are unconscious");
+            return 0;
+        }
+        snprintf(msg, msg_size, "...");
+        if (h->vest.queued) return 0;
+        h->vest.queued = what + 1;
+        h->vest.wait = health_action_delay(h);
+        return 1;
     }
     if (part < 0 || part >= BP_COUNT) part = BP_CHEST;
     const char *pn = PART_NAMES_LC[part];
@@ -1090,18 +1114,7 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
         }
         return 1;
     }
-    case TREAT_VEST:
-        if (h->vest.worn || h->vest.fitting > 0.0f) {
-            health_vest(h, 0);
-            snprintf(msg, msg_size, "Took the vest off");
-            return 1;
-        }
-        if (!health_vest(h, 1)) {
-            snprintf(msg, msg_size, "The vest won't go on in water");
-            return 0;
-        }
-        snprintf(msg, msg_size, "Putting the defibrillator vest on...");
-        return 1;
+    case TREAT_VEST: return treat_vest(h, msg, msg_size);
     case TREAT_ADRENALINE: return treat_adrenaline(h, inv, msg, msg_size);
     case TREAT_SHOCK: return treat_shock(h, msg, msg_size);
     case TREAT_MORPHINE:
@@ -1958,6 +1971,20 @@ int health_vest(health *h, int on)
 
 int health_heart_stopped(const health *h) { return !h->dead && !health_rhythm_perfusing(h->rhythm); }
 
+int health_quick_key(const health *h, int what)
+{
+    if (!health_can_operate(h)) return 0;
+    if (what == TREAT_VEST) return 1;
+    return what == TREAT_SHOCK && h->vest.worn && (health_heart_stopped(h) || !health_awake(h));
+}
+
+void health_respawn(health *h, uint32_t seed)
+{
+    const medbag bag = h->bag;
+    health_init_varied(h, seed);
+    h->bag = bag;
+}
+
 int health_can_operate(const health *h) { return !h->dead && (health_awake(h) || h->vest.worn); }
 
 /* How far gone the brain is, out cold: 0 as consciousness goes (the
@@ -1997,6 +2024,20 @@ static void step_vest(health *h, const health_env *e, float fdt)
         if (h->vest.worn) health_log(h, "The vest came off in the water");
         health_vest(h, 0);
         return;
+    }
+    if (h->vest.queued) {
+        h->vest.wait -= fdt;
+        if (h->vest.wait <= 0.0f) {
+            const int what = h->vest.queued - 1;
+            h->vest.queued = 0;
+            h->vest.wait = 0.0f;
+            if (h->vest.worn) {
+                char msg[64] = {0};
+                if (what == TREAT_SHOCK) treat_shock(h, msg, sizeof msg);
+                else treat_vest(h, msg, sizeof msg);
+                health_log(h, "%s", msg);
+            }
+        }
     }
     if (h->vest.fitting <= 0.0f) return;
     if (h->dead || !health_awake(h)) {
@@ -3544,6 +3585,8 @@ static const wire_field HEALTH_FIELDS[] = {
     H(defib.since_shock),
     WIRE_I32R(health, vest.worn, 0, 1),
     H(vest.fitting),
+    WIRE_I32R(health, vest.queued, 0, TREAT_COUNT),
+    H(vest.wait),
     H(brain_flow),
     H(plasma_deficit),
     H(rr),

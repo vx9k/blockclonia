@@ -159,6 +159,22 @@ static void check_give_up(host_side *h, client_side *c)
     CHECK(!c->hl->dead && !h->hl->dead);
 }
 
+/* The vest goes on through the host like any treatment, after its
+ * fitting, and comes off again the same way. */
+static void check_vest(host_side *h, client_side *c)
+{
+    mp_client_op(c->m, (mp_op){MP_OP_TREAT, BP_CHEST, TREAT_VEST, 0});
+    int fitting = 0;
+    for (int i = 0; i < 2000 && !c->hl->vest.worn; i++) {
+        frame(h, c, NULL);
+        fitting |= c->hl->vest.fitting > 0.0f;
+    }
+    CHECK(fitting && c->hl->vest.worn);
+    mp_client_op(c->m, (mp_op){MP_OP_TREAT, BP_CHEST, TREAT_VEST, 0});
+    for (int i = 0; i < 2000 && c->hl->vest.worn; i++) frame(h, c, NULL);
+    CHECK(!c->hl->vest.worn);
+}
+
 static void check_held(host_side *h, client_side *c)
 {
     mp_avatar host = {0}, me = {0};
@@ -443,6 +459,7 @@ void test_mp_all(void)
     CHECK(inv_count(&c.inv, I_STICK) == sticks);
 
     check_give_up(&h, &c);
+    check_vest(&h, &c);
 
     /* Chat, end-to-end. */
     mp_say(c.m, "hello host");
