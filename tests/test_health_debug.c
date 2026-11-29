@@ -41,7 +41,7 @@ static void test_injure_guards(void)
     health *h = new_body(1);
     health_env e = calm_env();
     health_injure(h, health_debug_find("vfib"), -1);
-    live(h, &e, 90.0); /* past ARREST_DEATH_S: the body dies */
+    live(h, &e, 600.0); /* the brain dies of the arrest */
     CHECK(h->dead);
     float blood_at_death = h->blood;
     health_injure(h, health_debug_find("bleed"), BP_LLEG);

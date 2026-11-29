@@ -464,6 +464,7 @@ static void host_op(mp *m, remote *r, wire_r *rd)
     case MP_OP_TREAT:
         if (a < BP_COUNT && b < TREAT_COUNT) host_treat(m, r, a, b);
         break;
+    case MP_OP_GIVE_UP: health_give_up(r->hl); break;
     case MP_OP_RESPAWN:
         if (r->hl->dead) {
             survival_drop_all(m->ctx.ph, &r->inv, &r->pl, &r->rng);

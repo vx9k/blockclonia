@@ -25,7 +25,6 @@
 #define Q_BRAIN_REST 10.0f   /* mL/s, ~600 mL/min */
 #define Q_COR_REST 3.0f      /* mL/s, ~4% of output */
 #define Q_FINGER_REST 14.0f  /* mL/s into the arms' bed */
-#define ARREST_DEATH_S 60.0f /* arrest called when nothing here can restart the heart (no CPR) */
 #define DEFIB_ANALYSE_S 6.0f /* AEDs take 5-15 s to analyse a rhythm */
 #define DEFIB_CHARGE_S 6.0f  /* and under 10 s to charge */
 #define DEFIB_CLEAR_S 3.0f   /* the "stand clear" countdown of a fully automatic AED */
@@ -1212,6 +1211,7 @@ static int arrest_cause(const health *h, int airway)
     if (dehydration(h) > 0.12f) return DEATH_DEHYDRATION;
     if (h->lung_water > 0.3f) return DEATH_DROWNING;
     if (health_resp_depression(h) > 0.5f) return DEATH_OVERDOSE;
+    if (h->fat <= 0.0f && h->glycogen <= 0.0f) return DEATH_STARVATION;
     return DEATH_CARDIAC;
 }
 
@@ -1224,6 +1224,19 @@ static void die(health *h, int cause)
     h->conscious = CONS_UNCONSCIOUS;
     h->level = 0.0f;
     health_log(h, "%s", health_death_text(cause));
+}
+
+int health_dying(const health *h)
+{
+    return !h->dead && !health_awake(h) && (!health_rhythm_perfusing(h->rhythm) || h->organ[ORG_BRAIN] < 0.9f);
+}
+
+void health_give_up(health *h)
+{
+    if (!health_dying(h)) return;
+    int cause = health_rhythm_perfusing(h->rhythm) || !h->cause ? arrest_cause(h, AIRWAY_AIR) : h->cause;
+    health_log(h, "Gave up");
+    die(h, cause);
 }
 
 static void stop_heart(health *h, int rhythm, int airway)
@@ -2280,6 +2293,9 @@ const char *health_cons_name(int cons)
     return cons >= 0 && cons <= CONS_ALERT ? NAME[cons] : "?";
 }
 
+/* The brain's metabolic rate relative to 37 °C. */
+static float brain_q10(float temp) { return powf(2.3f, (temp - 37.0f) / 10.0f); }
+
 /* The brain's oxygen, its injuries, and how awake that leaves the body. */
 static void step_brain(health *h, float cao2_rel, float dehyd, int arrest, double dt)
 {
@@ -2287,7 +2303,12 @@ static void step_brain(health *h, float cao2_rel, float dehyd, int arrest, doubl
     /* The brain bed's flow already carries its CO2 and oxygen reactivity
      * (brain_want above) and the pressure behind it. */
     h->brain_o2 = lag(h->brain_o2, h->brain_flow * cao2_rel, dt, 8.0);
-    if (h->brain_o2 < 0.3f) h->organ[ORG_BRAIN] -= (0.3f - h->brain_o2) / 0.3f * fdt / 300.0f;
+    /* Starved neurons die at the pace of their metabolism, which falls with
+     * temperature by a Q10 of about 2.3 (McCullough 1999, CREDITS.md):
+     * five minutes without oxygen at 37 °C, about a quarter of an hour
+     * at 25 °C, which is why a body pulled cold from icy water can
+     * still come back. Fever speeds it the same way. */
+    if (h->brain_o2 < 0.3f) h->organ[ORG_BRAIN] -= (0.3f - h->brain_o2) / 0.3f * fdt / 300.0f * brain_q10(h->temp);
     if (h->icp > 40.0f) h->organ[ORG_BRAIN] -= fdt / 120.0f;
     if (h->temp > 41.0f) h->organ[ORG_BRAIN] -= (h->temp - 41.0f) * fdt / 600.0f;
     h->organ[ORG_BRAIN] = maxf(0.0f, h->organ[ORG_BRAIN]);
@@ -2468,6 +2489,14 @@ void health_step(health *h, const health_env *e, double dt)
     if (h->glycogen < 0.0f) {
         h->fat += h->glycogen;
         h->glycogen = 0.0f;
+    }
+    /* With the fat gone the body burns its own protein, the heart's muscle
+     * among it, and the brain runs short of glucose: starvation kills
+     * through a failing heart and a starving brain, not at a line. */
+    if (h->fat < 0.0f) {
+        h->organ[ORG_HEART] = maxf(0.0f, h->organ[ORG_HEART] + h->fat / 20000.0f);
+        h->organ[ORG_BRAIN] = maxf(0.0f, h->organ[ORG_BRAIN] - 0.04f * gh);
+        h->fat = 0.0f;
     }
 
     step_drugs(h, fdt, gh, awake);
@@ -2764,13 +2793,12 @@ void health_step(health *h, const health_env *e, double dt)
     organ_recover(h, dehyd, gh);
 
     /* ---- death */
-    /* VF under defibrillator pads is worth waiting for until the brain dies. */
-    int shockable = h->defib.phase != DEFIB_OFF && health_rhythm_shockable(h->rhythm);
-    if (arrest && !shockable && h->arrest_time >= ARREST_DEATH_S) die(h, h->cause ? h->cause : DEATH_CARDIAC);
-    else if (h->organ[ORG_BRAIN] <= 0.0f) die(h, h->ich > 20.0f ? DEATH_HEAD_INJURY : arrest_cause(h, e->airway));
-    else if (h->fat <= 0.0f) die(h, DEATH_STARVATION);
-    else if (h->temp >= 43.5f) die(h, DEATH_HYPERTHERMIA);
-    else if (h->temp <= 22.0f) die(h, DEATH_HYPOTHERMIA);
+    /* The brain is the judge: a stopped heart, cold, heat or hunger kill by
+     * starving it, so a body is dead when its brain is, and help that
+     * comes in time still counts. Only bleeding has a line of its own. */
+    if (h->blood < HEALTH_BLED_OUT * health_blood_normal(h)) die(h, DEATH_BLOOD_LOSS);
+    else if (h->organ[ORG_BRAIN] <= 0.0f)
+        die(h, h->ich > 20.0f ? DEATH_HEAD_INJURY : arrest ? h->cause : arrest_cause(h, e->airway));
     else if (dehyd >= 0.2f) die(h, DEATH_DEHYDRATION);
 
     write_samples(h, e, dt, art_s, pleth_s, ns);

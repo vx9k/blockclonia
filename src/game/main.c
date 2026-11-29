@@ -88,6 +88,7 @@ typedef struct {
     int sel_part;       /* body part selected in the panel */
     int treat;          /* treatment requested, -1 none */
     int respawn;
+    int give_up;        /* Space held long enough while dying */
     int screen;         /* menu screen, SCREEN_NONE while playing */
     int debug;          /* F3 overlay */
     int cycle_camera;   /* F5 pressed */
@@ -725,6 +726,7 @@ typedef struct {
 
     /* This frame. */
     int in_menu, frozen;
+    float give_up_t; /* s Space has been held while dying */
     float look_dx, look_dy;   /* radians turned this frame, for the view model's lag */
     camera_pose pose;
     dvec3 eye;
@@ -1552,6 +1554,16 @@ static void frame_menus(game *g, double dt)
      * so does coming round on the ground after a faint. */
     g->frozen = g->in_menu || g_in.panel || g_in.inv_open || g_in.chat_open || g->hl.dead || !health_awake(&g->hl) ||
                 g->hl.down > 0.0f;
+    /* A dying player may give up rather than wait for help that may not
+     * come: Space held for HEALTH_GIVE_UP_S. Letting go starts it over. */
+    int dying = mode_body(g->pl.mode) && health_dying(&g->hl) && !g->in_menu && !g_in.chat_open;
+    g->give_up_t = dying && g_in.keys[GLFW_KEY_SPACE] ? g->give_up_t + (float)dt : 0.0f;
+    if (g->give_up_t >= HEALTH_GIVE_UP_S) {
+        g_in.give_up = 1;
+        g->give_up_t = 0.0f;
+    }
+    g->hs.dying = dying;
+    g->hs.give_up = g->give_up_t;
     /* Looking around a collapsed body: the mouse turns the camera, not the
      * body, which can't move. */
     if (body_down(g) && g->st.collapse_camera == COLLAPSE_LOOK && !g->in_menu && !g_in.panel) {
@@ -1776,6 +1788,10 @@ static void client_hands(game *g, double dt)
         if (g->hl.dead) mp_client_op(g->mp, (mp_op){MP_OP_RESPAWN, 0, 0, 0});
         g_in.respawn = 0;
     }
+    if (g_in.give_up) {
+        mp_client_op(g->mp, (mp_op){MP_OP_GIVE_UP, 0, 0, 0});
+        g_in.give_up = 0;
+    }
     const char *msg = mp_take_message(g->mp);
     if (msg) {
         snprintf(g->hs.msg, sizeof g->hs.msg, "%s", msg);
@@ -1877,6 +1893,10 @@ static void frame_interact(game *g, double dt)
             g->hs.msg_age = 0.0f;
         }
         g_in.treat = -1;
+    }
+    if (g_in.give_up) {
+        health_give_up(&g->hl);
+        g_in.give_up = 0;
     }
     /* The pads are cabled to the device: they come off when it is dropped. */
     if (g->hl.defib.phase != DEFIB_OFF && !inv_count(&g->inv, I_DEFIBRILLATOR) && g->inv.cursor.id != I_DEFIBRILLATOR)

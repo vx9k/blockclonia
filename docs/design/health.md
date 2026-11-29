@@ -18,6 +18,15 @@ builds over tens of seconds of running instead of jumping, and the
 monitor traces are the circuit's own pressures. Each body draws its own
 constitution, including its fastest heart rate (185–215 bpm).
 
+Death is the brain's (2026-11-29): a stopped heart, cold, heat and
+hunger kill by starving it, at the pace of its metabolism (a Q10 of
+2.3, so a cold brain lasts far longer), and no timer calls an arrest.
+Untreated VF ends after about five minutes at 37 °C. The one line of its
+own is bleeding out, below half the body's own volume, since the game has
+no transfusion. A dying player (unresponsive, with the heart stopped or
+the brain failing) can hold Space for five seconds to give up; nothing
+forces it.
+
 Known rough edges from the first playtest, left for play feedback
 rather than more tests: creative mode still runs the health model, and
 the monitor traces can show a step. A drained vessel's pressure is

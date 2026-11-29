@@ -85,6 +85,7 @@ void test_gpucaps_all(void);
 void test_png_all(void);
 void test_health_debug_all(void);
 void test_defib_all(void);
+void test_death_all(void);
 void test_cardio_all(void);
 void test_hud_all(void);
 void test_paths_all(void);

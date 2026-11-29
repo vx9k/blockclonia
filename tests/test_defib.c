@@ -163,19 +163,22 @@ static void test_device_vf(void)
     CHECK(r1->rhythm == r2->rhythm && r1->defib.shocks == r2->defib.shocks && r1->rng == r2->rng && r1->hr == r2->hr &&
           r1->organ[ORG_BRAIN] == r2->organ[ORG_BRAIN]);
 
-    /* No pads: the arrest is called after a minute. */
+    /* No pads: a minute on the body is still alive, and dies when its
+     * brain does. */
     health *n = new_body(44);
     health_arrest(n, RHYTHM_VF);
     live(n, &e, 61.0);
+    CHECK(!n->dead);
+    live(n, &e, 540.0);
     CHECK(n->dead && n->cause == DEATH_CARDIAC);
-    /* Asystole under the pads: no shock advised, and called all the same. */
+    /* Asystole under the pads: no shock advised, and dead all the same. */
     health *s = new_body(45);
     health_pads(s, 1);
     health_arrest(s, RHYTHM_ASYSTOLE);
     live(s, &e, 30.0);
     CHECK(s->defib.advice == 0 && s->defib.shocks == 0);
-    live(s, &e, 31.0);
-    CHECK(s->dead);
+    live(s, &e, 570.0);
+    CHECK(s->dead && s->defib.shocks == 0);
 
     /* The HUD says what the device is doing. */
     enum { MAXQ = 8192 };

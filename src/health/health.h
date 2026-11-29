@@ -474,6 +474,20 @@ void health_burn(health *h, int part, double omega);
  * that keep a pulse. */
 void health_arrest(health *h, int rhythm);
 
+/* Dying: unresponsive with the heart stopped or the brain already
+ * failing, so only help from outside (or luck) brings the body back. The
+ * player may then give up instead of waiting it out: holding Space for
+ * HEALTH_GIVE_UP_S ends the life with the cause that was killing it.
+ * health_give_up does nothing to a body that is not dying. */
+#define HEALTH_GIVE_UP_S 5.0f
+int health_dying(const health *h);
+void health_give_up(health *h);
+
+/* Below this share of its own volume (health_blood_normal) a body has bled
+ * out: no compensation or refill brings it back, and the game has no
+ * transfusion. */
+#define HEALTH_BLED_OUT 0.5f
+
 /* How far opioids and alcohol hold breathing down (0 none .. 1 apnoea),
  * and how far they sedate (past ~0.45 confused, ~0.85 out cold). Alcohol
  * lowers the opioid dose that stops breathing: the two act together on

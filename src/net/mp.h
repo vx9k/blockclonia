@@ -72,6 +72,7 @@ typedef enum {
     MP_OP_RETURN_CURSOR,  /* the inventory closed: the cursor stack goes back */
     MP_OP_TREAT,          /* health_treat */
     MP_OP_RESPAWN,
+    MP_OP_GIVE_UP,        /* health_give_up: the player held Space while dying */
     MP_OP_COUNT
 } mp_op_kind;
 typedef struct {

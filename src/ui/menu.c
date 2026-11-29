@@ -417,13 +417,13 @@ static void controls_screen(ctx *c)
     menu *m = c->m;
     backdrop(c);
     float x = 0.0f, y = 0.0f;
-    const float w = 420, h = 262;
+    const float w = 420, h = 286;
     panel(u, m->age, w, h, &x, &y, "CONTROLS");
     static const char *const KEYS[][2] = {
         {"W A S D", "Walk"},
         {"Ctrl / double-tap W", "Sprint"},
         {"Shift", "Sneak (won't walk off edges)"},
-        {"Space", "Jump / swim up"},
+        {"Space", "Jump, swim up; hold: give up"},
         {"F", "Fly (creative)"},
         {"Left click (hold)", "Break / strike / fire"},
         {"Right click", "Place / use / aim (hold)"},
@@ -435,13 +435,13 @@ static void controls_screen(ctx *c)
         {"E / R", "Eat / drink"},
         {"F2 / F11", "Screenshot / fullscreen"},
         {"F3", "Debug overlay (K: injury menu)"},
-        {"F5", "Camera: first person, behind, in front"},
+        {"F5", "Camera: first, behind, front"},
         {"V", "Swap shoulder (camera behind)"},
         {"T / Esc", "Chat (multiplayer) / pause"},
     };
     const int n = (int)(sizeof KEYS / sizeof KEYS[0]);
     for (int i = 0; i < n; i++) {
-        int col = i / 8, row = i % 8;
+        int col = i / 9, row = i % 9; /* two columns: 9 rows hold every key */
         float kx = x + 8 + (float)col * 206, ky = y + 24 + (float)row * 24;
         float t = ease_out_cubic((m->age - 0.02f * (float)i) / 0.3f);
         ui_rect(u, kx, ky, 198, 20, ui_alpha(ui_rgba(255, 255, 255, 10), t));
