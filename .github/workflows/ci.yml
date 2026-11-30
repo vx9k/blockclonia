@@ -72,6 +72,33 @@ jobs:
       - run: cmake --build --preset asan
       - run: ctest --preset asan
 
+  tsan:
+    runs-on: ubuntu-latest
+    # Instrumented tests run a few times slower; SDL3 and mimalloc build too.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Nothing here pushes: keep the token out of .git/config.
+          persist-credentials: false
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm \
+            ninja-build glslc libvulkan-dev libmimalloc-dev libsqlite3-dev libsodium-dev \
+            mesa-vulkan-drivers vulkan-validationlayers xvfb xauth \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libwayland-dev libwayland-bin libxkbcommon-dev
+      # Ubuntu's SDL3 and mimalloc 3.2 are older than the pinned releases,
+      # so the preset's MC_DEPS=AUTO builds both from source (SDL3 needs the
+      # X11 and Wayland headers and wayland-scanner).
+      # ThreadSanitizer: races between the job workers, the save writer
+      # and the audio command ring, which the ASan build can't see.
+      - run: cmake --preset tsan -DMC_WERROR=ON
+      - run: cmake --build --preset tsan
+      - run: ctest --preset tsan
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -159,7 +186,7 @@ jobs:
   # by design.
   ci-passed:
     name: CI passed
-    needs: [sanitize, lint, package, macos]
+    needs: [sanitize, tsan, lint, package, macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

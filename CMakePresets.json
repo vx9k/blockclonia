@@ -51,7 +51,13 @@
       "name": "asan",
       "displayName": "AddressSanitizer + UBSan (see stability audit: mimalloc hides heap bugs from ASan)",
       "inherits": ["base", "linux-only"],
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "MC_SANITIZE": "ON", "MC_LTO": "OFF" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "MC_SANITIZE": "address", "MC_LTO": "OFF" }
+    },
+    {
+      "name": "tsan",
+      "displayName": "ThreadSanitizer (data races between the worker, save and audio threads)",
+      "inherits": ["base", "linux-only"],
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "MC_SANITIZE": "thread", "MC_LTO": "OFF" }
     },
     {
       "name": "core",
@@ -90,6 +96,7 @@
     { "name": "native", "configurePreset": "native" },
     { "name": "profile", "configurePreset": "profile" },
     { "name": "asan", "configurePreset": "asan" },
+    { "name": "tsan", "configurePreset": "tsan" },
     { "name": "core", "configurePreset": "core" },
     { "name": "fuzz", "configurePreset": "fuzz" },
     { "name": "ci", "configurePreset": "ci" },
@@ -113,6 +120,13 @@
         "ASAN_OPTIONS": "detect_leaks=1:abort_on_error=1",
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
       }
+    },
+    {
+      "name": "tsan",
+      "inherits": "base",
+      "configurePreset": "tsan",
+      "filter": { "include": { "name": "^unit$" } },
+      "environment": { "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1" }
     },
     { "name": "ci", "inherits": "base", "configurePreset": "ci" }
   ]
