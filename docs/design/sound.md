@@ -28,8 +28,9 @@ verdict (2026-11-23) is that they all sound artificial:
   into a before/after listening page.
 - There are still no walls, no echo, and no sense of a cave or a field.
   Distance changes the level but never the tone (S2).
-- The three loops (wind, water, fire) now run live, but they are still
-  the old recipes and don't follow the world (S3).
+- The three loops (wind, water, fire) are still baked clips that repeat,
+  with their level eased on the bus. Live generators that follow the
+  world come with the sounds themselves (S3).
 
 So:
 
