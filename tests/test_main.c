@@ -2534,6 +2534,7 @@ static const test_suite SUITES[] = {
     SUITE(test_bodies_all),
     SUITE(test_visual_all),
     SUITE(test_sound_all),
+    SUITE(test_ambi_all),
     SUITE(test_gpucaps_all),
     SUITE(test_itemmodel_all),
     SUITE(test_light_all),

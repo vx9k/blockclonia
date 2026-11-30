@@ -90,3 +90,26 @@ implements the method, not for work that was only read.
 
 The sound overhaul adds the next entries
 ([docs/design/sound.md](docs/design/sound.md)).
+
+### Sound: the ambisonic bus
+
+- Michael A. Gerzon, "Periphony: with-height sound reproduction",
+  *Journal of the Audio Engineering Society* 21(1):2–10, 1973.
+  <https://www.aes.org/e-lib/browse.cfm?elib=2012>. Encoding every
+  source into spherical harmonics once and decoding the sum to whatever
+  the listener has. `src/audio/ambi.c`.
+- Franz Zotter and Matthias Frank, *Ambisonics: A Practical 3D Audio
+  Theory for Recording, Studio Production, Sound Reinforcement, and
+  Virtual Reality*, Springer Topics in Signal Processing 19, 2019.
+  <https://doi.org/10.1007/978-3-030-17207-7>. The SN3D real harmonics
+  in closed form and the max-rE weights. `src/audio/ambi.c`.
+- Christian Nachbar, Franz Zotter, Etienne Deleflie and Alois Sontacchi,
+  "AmbiX – a suggested Ambisonics format", *Ambisonics Symposium*,
+  Lexington, 2011. <https://iem.kug.ac.at/fileadmin/media/iem/projects/2011/ambisonics11_nachbar_zotter_sontacchi_deleflie.pdf>.
+  The channel order (ACN) and normalisation (SN3D) of the bus and the
+  AmbiX files `--sound-render` writes. `src/audio/ambi.c`.
+- V. I. Lebedev, "Quadratures on a sphere", *USSR Computational
+  Mathematics and Mathematical Physics* 16(2):10–24, 1976.
+  <https://doi.org/10.1016/0041-5553(76)90100-2>. The 26-point rule,
+  exact to degree 7, that the decoders sample the sphere with.
+  `src/audio/ambi.c`.
