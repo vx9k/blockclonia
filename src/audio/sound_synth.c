@@ -56,8 +56,13 @@ static int secs(float s) { return (int)(s * FS); }
 /* A component's length: at least `len`, and long enough for a decay of
  * time constant d to fall 60 dB under its peak, so it never stops
  * mid-ring. e^-8.3 is 72 dB under the start: an attack as slow as the
- * decay holds the envelope's peak 12 dB under it. */
-static int ring(int len, float d) { return len > secs(d * 8.3f) ? len : secs(d * 8.3f); }
+ * decay holds the envelope's peak 12 dB under it. Capped at the scratch
+ * buffer: a near-endless decay (a sustained component) would overflow. */
+static int ring(int len, float d)
+{
+    const int rung = secs(fminf(d * 8.3f, MAX_CLIP_S));
+    return len > rung ? len : rung;
+}
 
 /* How far the clip being built reaches into the scratch buffer, so finish
  * need not search it for the end. Per thread: banks may bake in parallel. */
