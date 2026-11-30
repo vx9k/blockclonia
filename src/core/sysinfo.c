@@ -129,6 +129,12 @@ void sys_plan(const sys_info *si, sys_budget *b)
      * the game may use, from 256 on a small machine to 1024. */
     uint64_t stains = usable / (4 * MIB);
     b->blood_stains = (int)(stains < 256 ? 256 : (stains > 1024 ? 1024 : stains));
+
+    /* The mixer's cost grows with voices x channels, (order + 1)^2 of
+     * them, and it shares a core with the game on a small CPU. The audio
+     * thread sheds load on its own if this was too hopeful (sound.c). */
+    b->audio_order = cores >= 8 ? 3 : cores >= 4 ? 2 : 1;
+    b->audio_voices = cores >= 8 ? 64 : cores >= 4 ? 48 : 32;
 }
 
 void sys_log(const sys_info *si, const sys_budget *b)

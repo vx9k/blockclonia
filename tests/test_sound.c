@@ -386,8 +386,88 @@ static void test_mix_take(void)
     sound_destroy(s);
 }
 
+/* A mixer at order 3 with 64 voices, all of them kept busy by thuds in
+ * a ring 8 m away, rendered for `seconds` while it pretends to cost `load`. */
+static sound *busy(void)
+{
+    sound_config cfg = {SOUND_RATE, AMBI_OUT_HEADPHONES, 3, 64};
+    return sound_create(31, &cfg);
+}
+
+static void run_load(sound *s, float *buf, float load, double seconds, int play)
+{
+    for (int k = 0; k < (int)(seconds * 100.0); k++) {
+        for (int j = 0; j < play; j++) {
+            double a = (double)(k * play + j) * 0.7;
+            dvec3 p = dv3(8.0 * cos(a), 0.0, 8.0 * sin(a));
+            sound_play(s, SND_THUD, &p, B_STONE, 1.0f);
+        }
+        sound_update(s, 0.01f);
+        sound_debug_load(s, load);
+        sound_render(s, buf, 480);
+    }
+}
+
+/* Under pressure the mixer sheds voices before it gives up any of the
+ * field's resolution. */
+static void test_mix_degrade_voices_first(void)
+{
+    float *buf = mem_alloc(sizeof(float) * 480 * 2);
+    sound *s = busy();
+    int voices = 0, order = 0;
+    float load = 0.0f;
+    run_load(s, buf, 0.1f, 0.5, 16);
+    sound_stats(s, &voices, &load, &order);
+    CHECK(voices > 48 && order == 3);
+    run_load(s, buf, 0.8f, 1.2, 16);
+    sound_stats(s, &voices, &load, &order);
+    CHECK(voices > 0 && voices <= 48 && order == 3);
+    sound_destroy(s);
+    mem_free(buf);
+}
+
+/* Sustained overload walks the voices down to 16 and then the order down
+ * to 1; long relief brings the order back first. */
+static void test_mix_degrade_order(void)
+{
+    float *buf = mem_alloc(sizeof(float) * 480 * 2);
+    sound *s = busy();
+    int voices = 0, order = 0;
+    float load = 0.0f;
+    run_load(s, buf, 0.8f, 12.0, 0);
+    sound_stats(s, &voices, &load, &order);
+    CHECK(order == 1);
+    run_load(s, buf, 0.1f, 10.5, 0);
+    sound_stats(s, &voices, &load, &order);
+    CHECK(order == 2);
+    CHECK(all_finite(buf, 960));
+    sound_destroy(s);
+    mem_free(buf);
+}
+
+/* A load that swings across the thresholds does not make the mixer hunt. */
+static void test_mix_degrade_hysteresis(void)
+{
+    float *buf = mem_alloc(sizeof(float) * 480 * 2);
+    sound *s = busy();
+    int voices = 0, order = 0, last = 3, changes = 0;
+    float load = 0.0f;
+    for (int k = 0; k < 60; k++) {
+        run_load(s, buf, k % 2 ? 0.6f : 0.3f, 0.5, 0);
+        sound_stats(s, &voices, &load, &order);
+        changes += order != last;
+        last = order;
+    }
+    CHECK(changes <= 1);
+    sound_destroy(s);
+    mem_free(buf);
+}
+
 void test_sound_all(void)
 {
+    test_mix_degrade_voices_first();
+    test_mix_degrade_order();
+    test_mix_degrade_hysteresis();
     test_mix_take();
     test_bank();
     test_mixing();

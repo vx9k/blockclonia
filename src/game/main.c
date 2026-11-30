@@ -1470,7 +1470,7 @@ static void game_init(game *g)
         snprintf(g->worlds_root, sizeof g->worlds_root, "worlds");
     if (starts_in_world(&g->o)) open_world(g, g->o.world_dir, 0);
     else open_world(g, NULL, 1);
-    sound_config sc = {SOUND_RATE, g->st.audio_output, 3, 48};
+    sound_config sc = {SOUND_RATE, g->st.audio_output, g->plan.audio_order, g->plan.audio_voices};
     g->snd = sound_create(g->seed, &sc);
     apply_volumes(g);
     open_audio(g);

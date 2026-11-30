@@ -115,4 +115,8 @@ void sound_render(void *user, float *out, uint32_t frames);
  * the ambisonic order it runs at. */
 void sound_stats(const sound *s, int *voices, float *load, int *order);
 
+/* tests: pretend the mixer costs this share of real time (negative: measure
+ * it again), to drive the degradation without a slow machine. */
+void sound_debug_load(sound *s, float load);
+
 #endif

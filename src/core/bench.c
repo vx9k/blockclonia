@@ -1,11 +1,15 @@
 #include "bench.h"
+#include "ambi_decode.h"
 #include "jobs.h"
 #include "mem.h"
 #include "mesher.h"
 #include "os.h"
 #include "physics.h"
+#include "sound.h"
+#include "sound_synth.h"
 #include "world.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -134,6 +138,31 @@ int bench_run(uint32_t seed)
     ft = os_now() - t0;
     printf("  flood: %d ticks to settle, %ld cell updates (peak %d/tick), %.3f ms/tick, %.3f ms per 1000 cells\n",
            ticks, updates, peak, ft * 1000.0 / (ticks ? ticks : 1), ft * 1e6 / (double)(updates ? updates : 1));
+
+    /* The mixer: 48 thuds in a ring 8 m away, decoded for headphones, the
+     * costliest output. Timed over the first 64 blocks, while all of them
+     * still play. */
+    sound_config scfg = {SOUND_RATE, AMBI_OUT_HEADPHONES, 3, 48};
+    sound *snd = sound_create(seed, &scfg);
+    sound_listener(snd, dv3(0.0, 0.0, 0.0), 0.0f, 0.0f, 0);
+    for (int i = 0; i < 48; i++) {
+        double a = (double)i * 6.283185307179586 / 48.0;
+        dvec3 p = dv3(8.0 * cos(a), 0.0, 8.0 * sin(a));
+        sound_play(snd, SND_THUD, &p, B_STONE, 1.0f);
+    }
+    sound_update(snd, 0.0f);
+    float *mix = mem_alloc(sizeof(float) * 128 * 2);
+    sound_render(snd, mix, 128); /* starts the voices */
+    t0 = os_now();
+    for (int i = 0; i < 64; i++) sound_render(snd, mix, 128);
+    double mt = os_now() - t0;
+    int voices = 0, order = 0;
+    float load = 0.0f;
+    sound_stats(snd, &voices, &load, &order);
+    printf("  sound mix: %.1f us per 128-frame block (%d voices, order %d, binaural)\n", mt * 1e6 / 64.0, voices,
+           order);
+    mem_free(mix);
+    sound_destroy(snd);
 
     physics_destroy(&ph);
     mem_free(in);

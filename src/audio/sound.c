@@ -38,6 +38,19 @@
 #define FIXED_ONE 4294967296.0
 #define NEAR_HEAD 0.5f /* m: a source closer than this loses its direction, smoothly */
 #define CENTRE 0.70710678f /* equal power on both sides */
+#define MIN_VOICES 16
+
+/* Load shedding. Above SHED_LOAD of real time for SHED_S the mixer cuts
+ * its voice cap by a quarter (down to MIN_VOICES), then drops the order
+ * one step; below RESTORE_LOAD for RESTORE_S it gives one step back,
+ * order first. A step changes the cost by a quarter or more, so the gap
+ * between the two thresholds, and the ten times longer wait to restore,
+ * keep a load that hovers near one threshold from stepping back and
+ * forth: a dropout every few seconds is worse than a steady lower order. */
+#define SHED_LOAD 0.5f
+#define RESTORE_LOAD 0.25f
+#define SHED_S 1.0f
+#define RESTORE_S 10.0f
 
 typedef enum { CMD_PLAY, CMD_LISTENER, CMD_AMBIENCE, CMD_FIRE, CMD_FIRE_COUNT, CMD_VOLUMES } cmd_type;
 
@@ -73,7 +86,7 @@ struct sound {
     synth_bank bank;
     uint32_t rate;
     double step_base;       /* clip samples per output frame at pitch 1 */
-    int max_order, nvoices;
+    int max_order, nvoices; /* as configured */
 
     /* The command ring. */
     cmd ring[RING];
@@ -95,6 +108,9 @@ struct sound {
     /* Audio thread only (and sound_set_output while no device runs). */
     ambi_decoder *dec;
     int output, channels, order;
+    int cap;                /* voices in use now, MIN_VOICES..nvoices */
+    float load_s;           /* smoothed load */
+    float over_s, under_s;  /* seconds above SHED_LOAD, below RESTORE_LOAD */
     voice v[SOUND_MAX_VOICES];
     loop_voice wind_v, water_v, fire_v[SOUND_MAX_FIRES];
     int fires_on;
@@ -114,6 +130,7 @@ struct sound {
     /* Published by the audio thread. */
     _Atomic int stat_voices, stat_order;
     _Atomic uint32_t stat_load; /* float bits */
+    _Atomic uint32_t forced;    /* float bits from sound_debug_load; negative: measure */
 };
 
 /* ---------------------------------------------------------- game side */
@@ -147,7 +164,9 @@ sound *sound_create(uint32_t seed, const sound_config *cfg)
     s->nvoices = cfg->voices < 16                 ? (cfg->voices <= 0 ? 48 : 16)
                  : cfg->voices > SOUND_MAX_VOICES ? SOUND_MAX_VOICES
                                                   : cfg->voices;
+    s->cap = s->nvoices;
     s->step_base = (double)SYNTH_RATE / (double)s->rate;
+    sound_debug_load(s, -1.0f);
     s->rng = seed ? seed : 0x5A17u;
     synth_build(&s->bank, seed);
     s->vol[0] = s->vol[1] = s->vol[2] = 1.0f;
@@ -319,6 +338,13 @@ void sound_stats(const sound *s, int *voices, float *load, int *order)
     *order = o ? o : s->order;
 }
 
+void sound_debug_load(sound *s, float load)
+{
+    uint32_t bits = 0;
+    memcpy(&bits, &load, sizeof bits);
+    atomic_store_explicit(&s->forced, bits, memory_order_relaxed);
+}
+
 /* ---------------------------------------------------------- audio side */
 
 /* How far and loud each sound carries: full level within ref metres,
@@ -457,7 +483,7 @@ static void start_voice(sound *s, const cmd *c)
     if (!clip->len || audible * gain * clip->gain < 0.002f) return; /* too far to hear */
     voice *slot = NULL;
     float quietest = 1e9f;
-    for (int i = 0; i < s->nvoices; i++) {
+    for (int i = 0; i < s->cap; i++) {
         voice *v = &s->v[i];
         if (!v->clip) {
             slot = v;
@@ -549,7 +575,7 @@ static void mix_block(sound *s, float *out, int frames)
     const float block_s = (float)frames / (float)s->rate;
     const float gfx = s->avol[0] * s->avol[1], gamb = s->avol[0] * s->avol[2];
     int active = 0;
-    for (int i = 0; i < s->nvoices; i++) {
+    for (int i = 0; i < s->cap; i++) {
         voice *v = &s->v[i];
         if (!v->clip) continue;
         float g[AMBI_MAX_CH] = {0};
@@ -629,6 +655,58 @@ static void mix_block(sound *s, float *out, int frames)
     s->limit = target;
 }
 
+/* Cuts the voice cap to `cap`, silencing the quietest voices first, and
+ * packs the survivors below it. */
+static void shed_voices(sound *s, int cap)
+{
+    int busy = 0;
+    for (int i = 0; i < s->cap; i++) busy += s->v[i].clip != NULL;
+    for (; busy > cap; busy--) {
+        voice *q = NULL;
+        for (int i = 0; i < s->cap; i++)
+            if (s->v[i].clip && (!q || loudness(&s->v[i]) < loudness(q))) q = &s->v[i];
+        if (!q) break;
+        q->clip = NULL;
+    }
+    int j = 0;
+    for (int i = 0; i < s->cap; i++)
+        if (s->v[i].clip) s->v[j++] = s->v[i];
+    for (; j < s->cap; j++) s->v[j].clip = NULL;
+    s->cap = cap;
+}
+
+static void set_order(sound *s, int order)
+{
+    /* Gains above the new order start from zero if it comes back. */
+    for (int i = 0; i < SOUND_MAX_VOICES; i++)
+        for (int c = ambi_channels(order); c < AMBI_MAX_CH; c++) s->v[i].g[c] = 0.0f;
+    for (int i = 0; i < SOUND_MAX_FIRES; i++)
+        for (int c = ambi_channels(order); c < AMBI_MAX_CH; c++) s->fire_v[i].g[c] = 0.0f;
+    s->order = order;
+    ambi_decoder_set_order(s->dec, order);
+}
+
+static void degrade(sound *s, float load, float seconds)
+{
+    if (load > SHED_LOAD) {
+        s->under_s = 0.0f;
+        s->over_s += seconds;
+        if (s->over_s < SHED_S) return;
+        s->over_s = 0.0f;
+        if (s->cap > MIN_VOICES) shed_voices(s, s->cap * 3 / 4 < MIN_VOICES ? MIN_VOICES : s->cap * 3 / 4);
+        else if (s->order > 1) set_order(s, s->order - 1);
+    } else if (load < RESTORE_LOAD) {
+        s->over_s = 0.0f;
+        s->under_s += seconds;
+        if (s->under_s < RESTORE_S) return;
+        s->under_s = 0.0f;
+        if (s->order < s->max_order) set_order(s, s->order + 1);
+        else if (s->cap < s->nvoices) s->cap = s->cap * 4 / 3 + 1 > s->nvoices ? s->nvoices : s->cap * 4 / 3 + 1;
+    } else {
+        s->over_s = s->under_s = 0.0f;
+    }
+}
+
 void sound_render(void *user, float *out, uint32_t frames)
 {
     sound *s = user;
@@ -640,13 +718,14 @@ void sound_render(void *user, float *out, uint32_t frames)
         mix_block(s, out + (size_t)done * (size_t)ch, n);
         done += (uint32_t)n;
     }
-    atomic_store_explicit(&s->stat_order, s->order, memory_order_relaxed);
-    /* The mixer's share of real time, smoothed. */
+    /* The mixer's share of real time, smoothed, unless a test sets it. */
     float load = frames ? (float)((os_now() - t0) * (double)s->rate / (double)frames) : 0.0f;
-    uint32_t bits = atomic_load_explicit(&s->stat_load, memory_order_relaxed);
-    float prev = 0.0f;
-    memcpy(&prev, &bits, sizeof prev);
-    prev += (load - prev) * 0.05f;
-    memcpy(&bits, &prev, sizeof bits);
+    uint32_t bits = atomic_load_explicit(&s->forced, memory_order_relaxed);
+    float forced = 0.0f;
+    memcpy(&forced, &bits, sizeof forced);
+    s->load_s = forced >= 0.0f ? forced : s->load_s + (load - s->load_s) * 0.05f;
+    degrade(s, s->load_s, (float)frames / (float)s->rate);
+    memcpy(&bits, &s->load_s, sizeof bits);
     atomic_store_explicit(&s->stat_load, bits, memory_order_relaxed);
+    atomic_store_explicit(&s->stat_order, s->order, memory_order_relaxed);
 }
