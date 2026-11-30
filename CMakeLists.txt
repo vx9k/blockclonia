@@ -242,6 +242,12 @@ mc_add_core(mccore)
 if(MC_SANITIZE STREQUAL "address")
   # -fno-sanitize-recover: a UBSan finding fails the test instead of
   # printing a line nobody reads.
+  # Beyond UBSan's default set: a float division by zero, where an inf or
+  # NaN starts that would otherwise surface far downstream in physics or
+  # health; out-of-bounds indexing of local arrays; and integer truncation
+  # the code didn't spell out as a cast.
+  set(_san -fsanitize=address,undefined,float-divide-by-zero,local-bounds,implicit-integer-truncation
+           -fno-sanitize-recover=undefined,float-divide-by-zero,local-bounds,implicit-integer-truncation)
   set(_san -fsanitize=address,undefined -fno-sanitize-recover=undefined)
 elseif(MC_SANITIZE STREQUAL "thread")
   # Data races between the job workers, the save writer and the audio

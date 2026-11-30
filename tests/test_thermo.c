@@ -691,6 +691,11 @@ static int lava_lake(int depth, int checks)
         CHECK(world_get(w, -3, GROUND + 1, -3) == B_CAMPFIRE && world_get_meta(w, -3, GROUND + 1, -3) == 1);
         CHECK(thermo_block_temp(th, w, 0, GROUND + 1, 0) > thermo_ambient(th, w, 0.5, GROUND + 1.5, 0.5) + 1.0f);
     }
+    /* The deep lake seals some lava cells in on every side; they set no
+     * limit on the step (a division by zero once), and every cell's
+     * temperature stays a number. */
+    for (int y = GROUND - depth + 1; y <= GROUND; y++)
+        CHECK(isfinite(thermo_block_temp(th, w, 0, y, 0)) && isfinite(thermo_block_temp(th, w, 8, y, 8)));
     detach(&tw);
     thermo_destroy(th);
     tw_free(&tw);

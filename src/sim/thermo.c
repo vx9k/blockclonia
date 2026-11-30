@@ -653,7 +653,9 @@ static void build_links(thermo *t, const world *w)
                 sum += c->g[f];
             }
         }
-        min_tau = fmin(min_tau, c->cap / sum);
+        /* A cell sealed on every side (unloaded or insulating neighbours,
+         * no vent) exchanges nothing, so it sets no limit on the step. */
+        if (sum > 0.0) min_tau = fmin(min_tau, c->cap / sum);
     }
     /* Fires: convection into their own cell, radiation onto the blocks
      * around it. */
