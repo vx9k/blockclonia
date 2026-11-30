@@ -236,6 +236,55 @@ static void test_hrtf_align(void)
     mem_free(e);
 }
 
+/* The time difference between the ears, in samples, that a steady tone
+ * at `f` Hz keeps through a left/right pair: the phase lag of the right
+ * ear behind the left, measured once the filters have settled. */
+static double pair_itd(hrtf_ear *l, hrtf_ear *r, double f, uint32_t rate)
+{
+    hrtf_clear(l);
+    hrtf_clear(r);
+    double lc = 0.0, ls = 0.0, rc = 0.0, rs = 0.0;
+    int n = (int)rate;
+    for (int i = 0; i < n; i++) {
+        double w = 2.0 * 3.14159265358979 * f * (double)i / (double)rate;
+        float x = (float)sin(w);
+        double left = (double)hrtf_process(l, x), right = (double)hrtf_process(r, x);
+        if (i < n / 2) continue;
+        lc += left * cos(w);
+        ls += left * sin(w);
+        rc += right * cos(w);
+        rs += right * sin(w);
+    }
+    double d = atan2(ls, lc) - atan2(rs, rc);
+    while (d > 3.14159265358979) d -= 2.0 * 3.14159265358979;
+    while (d < -3.14159265358979) d += 2.0 * 3.14159265358979;
+    return d / (2.0 * 3.14159265358979 * f) * (double)rate;
+}
+
+/* Below the crossover the aligned pair must keep the time difference
+ * between the ears: it is the cue that places a sound left or right up to
+ * about 1.5 kHz. Any phase the crossover adds is the same in both ears
+ * and cancels here, as it does for every speaker of the decoder. */
+static void test_hrtf_align_keeps_itd(void)
+{
+    hrtf_ear *e = mem_alloc(4 * sizeof *e);
+    float az = PI_F / 6.0f, common = HRTF_HEAD_RADIUS / 343.0f * 48000.0f;
+    int ok = 1;
+    for (int k = 0; k < 4; k++) hrtf_design(&e[k], az, 0.0f, k & 1, HRTF_HEAD_RADIUS, 48000);
+    hrtf_align(&e[2], common, 1500.0f, 48000);
+    hrtf_align(&e[3], common, 1500.0f, 48000);
+    /* A first-order split (hi + LP(lo - hi)) lost 26% of it at 600 Hz
+     * and half at 1 kHz; this one keeps 99% at 500 Hz and 89% at 1 kHz. */
+    static const double FREQS[][2] = {{500.0, 0.1}, {700.0, 0.1}, {1000.0, 0.15}};
+    for (int i = 0; i < 3; i++) {
+        double plain = pair_itd(&e[0], &e[1], FREQS[i][0], 48000);
+        double aligned = pair_itd(&e[2], &e[3], FREQS[i][0], 48000);
+        ok &= fabs(plain) > 5.0 && fabs(aligned - plain) <= FREQS[i][1] * fabs(plain);
+    }
+    CHECK(ok);
+    mem_free(e);
+}
+
 /* The pinna echoes are the only thing that tells front from back. */
 static void test_hrtf_front_back(void)
 {
@@ -405,9 +454,11 @@ static void test_decode_binaural_left(void)
 
 /* A source straight ahead keeps the head model's tone through the
  * virtual loudspeakers: the presence band (1.5-4 kHz) against the low
- * mids is within 3 dB of one ear pair aimed at it. Without the high
+ * mids is within 4.5 dB of one ear pair aimed at it. Without the high
  * band's common delay, the 26 speakers' interaural delays comb-filter
- * it down by about 10 dB and the front sounds dull. */
+ * it down by about 10 dB and the front sounds dull. The crossover's
+ * steep slopes, which keep the time difference between the ears below
+ * it, leave about 4 dB of that here. */
 static void test_decode_binaural_front_tone(void)
 {
     ambi_decoder *d = ambi_decoder_create(AMBI_OUT_HEADPHONES, 3, 48000);
@@ -417,7 +468,7 @@ static void test_decode_binaural_front_tone(void)
     double dec = band_db(l, HN, 48000, 1500.0, 4000.0) - band_db(l, HN, 48000, 200.0, 700.0);
     ears(0.0f, 0.0f, 48000, l, r, HN);
     double direct = band_db(l, HN, 48000, 1500.0, 4000.0) - band_db(l, HN, 48000, 200.0, 700.0);
-    CHECK(fabs(dec - direct) <= 3.0);
+    CHECK(fabs(dec - direct) <= 4.5);
     mem_free(o);
     mem_free(l);
     mem_free(r);
@@ -544,6 +595,7 @@ void test_ambi_all(void)
     test_hrtf_ild();
     test_hrtf_itd();
     test_hrtf_align();
+    test_hrtf_align_keeps_itd();
     test_hrtf_front_back();
     test_hrtf_rate_44k();
     test_decode_stereo_side();

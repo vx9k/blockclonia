@@ -62,15 +62,29 @@ void hrtf_design(hrtf_ear *e, float az, float el, int right, float radius, uint3
 void hrtf_align(hrtf_ear *e, float hf_delay, float fc, uint32_t rate)
 {
     e->hf_delay = fminf(fmaxf(hf_delay, 0.0f), (float)(HRTF_RING - 2) / 2.0f);
-    /* A Butterworth low pass (Q = 1/sqrt 2): the bands meet at -3 dB in
-     * phase where the delays agree, and the split costs one biquad. */
+    /* A 4th-order Linkwitz-Riley split (CREDITS.md): two Butterworth low
+     * passes for the ear's own delay and the matching high pass for the
+     * common one. Each band falls 24 dB an octave past fc, so the common
+     * delay stays out of the band below it where the time difference
+     * between the ears places a sound. Its two halves sum to an allpass,
+     * which every ear shares and the ear-to-ear difference cancels. */
     double w = 2.0 * 3.14159265358979 * (double)fc / (double)rate, cw = cos(w), al = sin(w) / (2.0 * 0.70710678);
     double a0 = 1.0 + al;
     e->xb0 = (float)((1.0 - cw) / 2.0 / a0);
     e->xb1 = (float)((1.0 - cw) / a0);
     e->xa1 = (float)(-2.0 * cw / a0);
     e->xa2 = (float)((1.0 - al) / a0);
-    e->x1 = e->x2 = 0.0f;
+    memset(e->xs, 0, sizeof e->xs);
+}
+
+/* One transposed direct form II biquad with the crossover's poles. */
+static float xbiquad(const hrtf_ear *e, float b0, float b1, float b2, float *z, float x)
+{
+    float y = b0 * x + z[0];
+    z[0] = b1 * x - e->xa1 * y + z[1];
+    z[1] = b2 * x - e->xa2 * y;
+    if (fabsf(z[0]) < 1e-20f) z[0] = z[1] = 0.0f;
+    return y;
 }
 
 /* Reads a ring `d` samples back from the last write, linearly
@@ -90,15 +104,14 @@ float hrtf_process(hrtf_ear *e, float x)
     float s = tap(e->ring, HRTF_RING, e->pos, e->delay) +
               e->sh_gain * tap(e->ring, HRTF_RING, e->pos, e->delay + e->sh_delay);
     if (e->hf_delay != e->delay) {
-        /* hi + LP(lo - hi): the ear's own delay below the crossover and
-         * the common one above, with a single filter. */
+        /* LP4(lo) + HP4(hi) = AP(hi) + LP4(lo - hi), as HP4 = AP - LP4:
+         * the ear's own delay below the crossover and the common one
+         * above, in three biquads. */
         float hi = tap(e->ring, HRTF_RING, e->pos, e->hf_delay) +
                    e->sh_gain * tap(e->ring, HRTF_RING, e->pos, e->hf_delay + e->sh_delay);
-        float u = s - hi, lp = e->xb0 * u + e->x1;
-        e->x1 = e->xb1 * u - e->xa1 * lp + e->x2;
-        e->x2 = e->xb0 * u - e->xa2 * lp;
-        if (fabsf(e->x1) < 1e-20f) e->x1 = e->x2 = 0.0f;
-        s = hi + lp;
+        float lp = xbiquad(e, e->xb0, e->xb1, e->xb0, &e->xs[0], s - hi);
+        lp = xbiquad(e, e->xb0, e->xb1, e->xb0, &e->xs[2], lp);
+        s = xbiquad(e, e->xa2, e->xa1, 1.0f, &e->xs[4], hi) + lp;
     }
 
     float h = e->b0 * s + e->z1;
@@ -119,5 +132,5 @@ void hrtf_clear(hrtf_ear *e)
     memset(e->ring, 0, sizeof e->ring);
     memset(e->pinna, 0, sizeof e->pinna);
     e->z1 = 0.0f;
-    e->x1 = e->x2 = 0.0f;
+    memset(e->xs, 0, sizeof e->xs);
 }

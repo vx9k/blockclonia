@@ -24,8 +24,8 @@ typedef struct hrtf_ear {
     float b0, b1, a1, z1;           /* the head-shadow pole and zero */
     float p_delay[HRTF_PINNA], p_gain[HRTF_PINNA];
     float hf_delay;           /* samples: the delay above the crossover (= delay unless aligned) */
-    float xb0, xb1, xa1, xa2; /* the crossover's low pass (b2 = b0) */
-    float x1, x2;
+    float xb0, xb1, xa1, xa2; /* the crossover's Butterworth low pass (b2 = b0) */
+    float xs[6];              /* its two low-pass stages and the allpass */
 } hrtf_ear;
 
 /* Designs one ear (right = 0 left, 1 right) for a source at (az, el) in

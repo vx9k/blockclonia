@@ -127,6 +127,12 @@ The sound overhaul adds the next entries
   1.5 kHz every virtual loudspeaker's ears share one delay, so the
   binaural decoder's sum keeps the head model's tone instead of
   comb-filtering it. `src/audio/hrtf.c`, `src/audio/ambi_decode.c`.
+- Siegfried H. Linkwitz, "Active crossover networks for noncoincident
+  drivers", *Journal of the Audio Engineering Society* 24(1):2–8, 1976.
+  The 4th-order crossover whose halves sum to an allpass: it splits each
+  ear of the binaural decoder between its own delay and the common one,
+  without blurring the time difference between the ears below 1.5 kHz.
+  `src/audio/hrtf.c`.
 - George F. Kuhn, "Model for the interaural time differences in the
   azimuthal plane", *Journal of the Acoustical Society of America*
   62(1):157–167, 1977. <https://doi.org/10.1121/1.381498>. The
