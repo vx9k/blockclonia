@@ -113,3 +113,14 @@ The sound overhaul adds the next entries
   <https://doi.org/10.1016/0041-5553(76)90100-2>. The 26-point rule,
   exact to degree 7, that the decoders sample the sphere with.
   `src/audio/ambi.c`.
+- C. Phillip Brown and Richard O. Duda, "A structural model for binaural
+  sound synthesis", *IEEE Transactions on Speech and Audio Processing*
+  6(5):476–488, 1998. <https://doi.org/10.1109/89.709673>. The whole head
+  model: the head-shadow filter, the interaural delay round a sphere, the
+  shoulder echo and the five pinna echoes with their constants.
+  `src/audio/hrtf.c`.
+- George F. Kuhn, "Model for the interaural time differences in the
+  azimuthal plane", *Journal of the Acoustical Society of America*
+  62(1):157–167, 1977. <https://doi.org/10.1121/1.381498>. The
+  low-frequency ITD running longer than the high-frequency one, which the
+  head-model test allows for. `tests/test_ambi.c`.

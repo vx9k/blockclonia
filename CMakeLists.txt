@@ -179,6 +179,7 @@ set(MC_CORE_SOURCES
   src/save/settings.c
   src/render/sky.c
   src/audio/ambi.c
+  src/audio/hrtf.c
   src/audio/sound.c
   src/audio/sound_synth.c
   src/health/survival.c
