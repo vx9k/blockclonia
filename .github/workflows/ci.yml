@@ -5,7 +5,11 @@
 #   package   Ubuntu 26.04 and Alpine Linux, each on x86_64 and arm64:
 #             the optimised build, unit tests, --bench and a 120-frame render
 #             on Mesa lavapipe (software Vulkan) under Xvfb with validation,
-#             then a .deb or tarball (package.yml).
+#             then a .deb or tarball (package.yml). Only on main (pushes,
+#             the weekly run and by hand), not on pull requests: they
+#             take less time than lint, so they never sped a pull request
+#             up, and a break shows up on main's run before a nightly or
+#             release ships it.
 #   sanitize  ASan + UBSan.
 #   lint      tools/lint.sh: clang-tidy, cppcheck, shader checks, and
 #             clang-format on the lines this change touches; and the tests
@@ -96,6 +100,7 @@ jobs:
           tools/lint.sh
 
   package:
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/package.yml
 
   macos:
@@ -144,6 +149,8 @@ jobs:
   # The one check the ruleset needs from this workflow: it fails unless every
   # job above succeeded, so a new job is required as soon as it
   # is listed here, and a skipped or cancelled one cannot pass for green.
+  # The one exception is package on a pull request, which is skipped there
+  # by design.
   ci-passed:
     name: CI passed
     needs: [sanitize, lint, package, macos]
@@ -153,12 +160,12 @@ jobs:
     steps:
       - name: Check every job succeeded
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do
-            [ "$result" = success ] || exit 1
-          done
+          echo "$NEEDS" | jq -c 'map_values(.result)'
+          echo "$NEEDS" | jq -e --arg event "$EVENT" 'to_entries | all(.value.result == "success"
+            or (.key == "package" and $event == "pull_request" and .value.result == "skipped"))' >/dev/null
 
   # Every push to main that passes publishes its packages as a prerelease
   # and then deletes the older nightlies. Each gets a tag of its own: with
