@@ -90,3 +90,75 @@ implements the method, not for work that was only read.
 
 The sound overhaul adds the next entries
 ([docs/design/sound.md](docs/design/sound.md)).
+
+### Sound: the ambisonic bus
+
+- Michael A. Gerzon, "Periphony: with-height sound reproduction",
+  *Journal of the Audio Engineering Society* 21(1):2–10, 1973.
+  <https://www.aes.org/e-lib/browse.cfm?elib=2012>. Encoding every
+  source into spherical harmonics once and decoding the sum to whatever
+  the listener has. `src/audio/ambi.c`.
+- Franz Zotter and Matthias Frank, *Ambisonics: A Practical 3D Audio
+  Theory for Recording, Studio Production, Sound Reinforcement, and
+  Virtual Reality*, Springer Topics in Signal Processing 19, 2019.
+  <https://doi.org/10.1007/978-3-030-17207-7>. The SN3D real harmonics
+  in closed form and the max-rE weights. `src/audio/ambi.c`.
+- Christian Nachbar, Franz Zotter, Etienne Deleflie and Alois Sontacchi,
+  "AmbiX – a suggested Ambisonics format", *Ambisonics Symposium*,
+  Lexington, 2011. <https://iem.kug.ac.at/fileadmin/media/iem/projects/2011/ambisonics11_nachbar_zotter_sontacchi_deleflie.pdf>.
+  The channel order (ACN) and normalisation (SN3D) of the bus and the
+  AmbiX files `--sound-render` writes. `src/audio/ambi.c`.
+- V. I. Lebedev, "Quadratures on a sphere", *USSR Computational
+  Mathematics and Mathematical Physics* 16(2):10–24, 1976.
+  <https://doi.org/10.1016/0041-5553(76)90100-2>. The 26-point rule,
+  exact to degree 7, that the decoders sample the sphere with.
+  `src/audio/ambi.c`.
+- C. Phillip Brown and Richard O. Duda, "A structural model for binaural
+  sound synthesis", *IEEE Transactions on Speech and Audio Processing*
+  6(5):476–488, 1998. <https://doi.org/10.1109/89.709673>. The whole head
+  model: the head-shadow filter, the interaural delay round a sphere, the
+  shoulder echo and the five pinna echoes with their constants.
+  `src/audio/hrtf.c`.
+- Markus Zaunschirm, Christian Schörkhuber and Robert Höldrich,
+  "Binaural rendering of Ambisonic signals by head-related impulse
+  response time alignment and a diffuseness constraint", *Journal of the
+  Acoustical Society of America* 143(6):3616–3627, 2018.
+  <https://doi.org/10.1121/1.5040489>. Time alignment: above about
+  1 kHz every virtual loudspeaker's ears share one delay, so the
+  binaural decoder's sum keeps the head model's tone instead of
+  comb-filtering it. `src/audio/hrtf.c`, `src/audio/ambi_decode.c`.
+- Siegfried H. Linkwitz, "Active crossover networks for noncoincident
+  drivers", *Journal of the Audio Engineering Society* 24(1):2–8, 1976.
+  The 4th-order crossover whose halves sum to an allpass: it splits each
+  ear of the binaural decoder between its own delay and the common one,
+  without blurring the time difference between the ears below it.
+  `src/audio/hrtf.c`.
+- George F. Kuhn, "Model for the interaural time differences in the
+  azimuthal plane", *Journal of the Acoustical Society of America*
+  62(1):157–167, 1977. <https://doi.org/10.1121/1.381498>. The
+  low-frequency ITD running longer than the high-frequency one, which the
+  head-model test allows for. `tests/test_ambi.c`.
+- Franz Zotter and Matthias Frank, "All-round ambisonic panning and
+  decoding", *Journal of the Audio Engineering Society* 60(10):807–820,
+  2012. <https://www.aes.org/e-lib/browse.cfm?elib=16554>. AllRAD:
+  decoding to a virtual sphere of speakers, then panning each onto the
+  real layout, with imaginary speakers filling its gaps.
+  `src/audio/ambi_decode.c`.
+- Ville Pulkki, "Virtual sound source positioning using vector base
+  amplitude panning", *Journal of the Audio Engineering Society*
+  45(6):456–466, 1997. <https://www.aes.org/e-lib/browse.cfm?elib=7853>.
+  VBAP, which pans the virtual speakers onto the 5.1 and 7.1 layouts.
+  `src/audio/ambi_decode.c`.
+- ITU-R, Recommendation BS.775-4, "Multichannel stereophonic sound
+  system with and without accompanying picture", 2022.
+  <https://www.itu.int/rec/R-REC-BS.775>. The speaker angles of the
+  stereo, 5.1 and 7.1 layouts. `src/audio/ambi_decode.c`.
+- ITU-R, Recommendation BS.1770-5, "Algorithms to measure audio
+  programme loudness and true-peak audio level", 2023.
+  <https://www.itu.int/rec/R-REC-BS.1770>. K-weighting, the 400 ms
+  blocks and the absolute and relative gates that level every sound
+  family and that `--sound-render` reports. `src/audio/loudness.c`.
+- EBU, Tech 3341, "Loudness metering: 'EBU mode' metering to supplement
+  EBU R 128 loudness normalisation", version 4.0, 2023.
+  <https://tech.ebu.ch/publications/tech3341>. The test signal the
+  loudness test reads -23 LUFS from. `tests/test_ambi.c`.

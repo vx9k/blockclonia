@@ -2,6 +2,7 @@
 #include "anim.h"
 #include "atmos.h"
 #include "audio_device.h"
+#include "audition.h"
 #include "avatar.h"
 #include "backups.h"
 #include "bench.h"
@@ -639,6 +640,7 @@ typedef struct {
     options o;
     settings st;
     int settings_dirty;
+    int snd_output;           /* the output the mixer runs (settings audio_output when it opened) */
     int cfg_vsync;            /* vsync as the settings file has it (--no-vsync is not saved) */
     int cfg_keep;             /* the settings file could not be used: never written over */
     uint32_t seed;
@@ -785,6 +787,14 @@ static float water_level(const world *w, const player *p, dvec3 eye)
             for (int dx = -4; dx <= 4; dx += 2)
                 n += world_get(w, (int)floor(eye.x) + dx, (int)floor(eye.y) + dy, (int)floor(eye.z) + dz) == B_WATER;
     return clampf((float)n / 18.0f, 0.0f, 1.0f);
+}
+
+/* Opens the device in the mixer's output format (unless --no-sound). */
+static void open_audio(game *g)
+{
+    g->audio = g->o.no_sound ? NULL : audio_device_open(sound_render, g->snd, SOUND_RATE, sound_channels(g->snd));
+    g->snd_output = g->st.audio_output;
+    log_info("sound: %s, %d channels", g->audio ? audio_device_name(g->audio) : "off", sound_channels(g->snd));
 }
 
 static void apply_volumes(game *g)
@@ -1461,10 +1471,10 @@ static void game_init(game *g)
         snprintf(g->worlds_root, sizeof g->worlds_root, "worlds");
     if (starts_in_world(&g->o)) open_world(g, g->o.world_dir, 0);
     else open_world(g, NULL, 1);
-    g->snd = sound_create(g->seed, SOUND_RATE, SOUND_CHANNELS);
+    sound_config sc = {SOUND_RATE, g->st.audio_output, g->plan.audio_order, g->plan.audio_voices};
+    g->snd = sound_create(g->seed, &sc);
     apply_volumes(g);
-    g->audio = g->o.no_sound ? NULL : audio_device_open(sound_render, g->snd, SOUND_RATE, SOUND_CHANNELS);
-    log_info("sound: %s", g->audio ? audio_device_name(g->audio) : "off");
+    open_audio(g);
 
     g_in.treat = -1;
     g_in.vest_key = -1;
@@ -2358,7 +2368,7 @@ static void draw_debug(game *g, ui *u, int fb_w, int fb_h, double alpha)
     di.versions = g->versions;
     di.api = renderer_api_string(g->rd);
     di.audio = g->audio ? audio_device_name(g->audio) : "off";
-    sound_stats(g->snd, &di.snd_voices, &di.snd_load);
+    sound_stats(g->snd, &di.snd_voices, &di.snd_load, &di.snd_order);
     di.width = fb_w;
     di.height = fb_h;
     debug_draw(u, &di);
@@ -2643,6 +2653,12 @@ static void run_menu(game *g, ui *u, float mx, float my, double dt)
         renderer_set_bloom(g->rd, g->st.bloom);
         renderer_set_shadows(g->rd, g->st.shadows);
         set_fullscreen(g, g->st.fullscreen);
+        if (g->st.audio_output != g->snd_output) { /* the device's channel count changes with it */
+            audio_device_close(g->audio);
+            g->audio = NULL;
+            sound_set_output(g->snd, g->st.audio_output);
+            open_audio(g);
+        }
         apply_volumes(g);
         apply_discord(g);
         update_discord(g);
@@ -2930,6 +2946,7 @@ int main(int argc, char **argv)
     if (!g->o.no_vsync) g->o.vsync = g->st.vsync;
     else g->st.vsync = 0;
 
+    if (g->o.sound_render) return audition_render(g->o.sound_render, g->o.have_seed ? g->o.seed : 1337u) < 0;
     if (g->o.bench) {
         int r = bench_run(g->o.have_seed ? g->o.seed : 1337u);
         if (g->o.mem_stats) mem_print_stats();

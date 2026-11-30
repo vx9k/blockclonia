@@ -35,7 +35,7 @@ typedef enum { LOOP_WIND, LOOP_WATER, LOOP_FIRE, LOOP_COUNT } synth_loop;
 typedef struct {
     const int16_t *pcm;
     uint32_t len;        /* samples */
-    float gain;          /* playback gain that levels it against the others */
+    float gain;          /* playback gain that brings it to its loudness target */
 } synth_clip;
 
 typedef struct {
@@ -54,6 +54,12 @@ synth_material synth_material_of(uint8_t block);
 int synth_has_materials(int id);
 /* How many variants a sound_id has (frequent sounds more, 1..3). */
 int synth_variants(int id);
+
+/* The loudness a sound plays at with intensity 1, in LUFS (loudness.h):
+ * its family's level (impacts, the body, the interface) with the
+ * family's own balance between sounds. Loops have their own. */
+float synth_target_lufs(int id);
+float synth_loop_lufs(int loop);
 
 /* Builds everything; deterministic for a seed. Returns 0 on success. */
 int synth_build(synth_bank *b, uint32_t seed);

@@ -1,5 +1,6 @@
 #include "sound_synth.h"
 #include "block.h"
+#include "loudness.h"
 #include "mem.h"
 #include "os.h"
 #include "sound.h"
@@ -190,8 +191,18 @@ static void add_click(float *buf, int n, int at, float amp, float bright, rng_t 
 
 /* ------------------------------------------------------------ finishing */
 
+/* The gain that brings `n` samples, which will be stored scaled by k /
+ * 32768, to `lufs`. Measured, so every family is levelled by loudness
+ * rather than by peak (a click and a rumble of the same peak are far
+ * apart in loudness). */
+static float level_to(const float *buf, int n, float k, float lufs)
+{
+    float now = loudness_lufs(buf, 1, (uint32_t)n, SYNTH_RATE) + 20.0f * log10f(k / 32768.0f);
+    return fminf(8.0f, powf(10.0f, (lufs - now) / 20.0f));
+}
+
 /* DC blocker, fades, normalisation to full scale; appends to the bank. */
-static synth_clip finish(synth_bank *b, float *buf, int n, float gain)
+static synth_clip finish(synth_bank *b, float *buf, int n, float lufs)
 {
     synth_clip c = {NULL, 0, 0.0f};
     if (n <= 0 || b->used + (uint32_t)n > b->cap) return c;
@@ -212,13 +223,13 @@ static synth_clip finish(synth_bank *b, float *buf, int n, float gain)
     b->used += (uint32_t)n;
     c.pcm = dst;
     c.len = (uint32_t)n;
-    c.gain = gain;
+    c.gain = level_to(buf, n, k, lufs);
     return c;
 }
 
 /* A loop: generated `n + xf` long, then the tail is crossfaded (equal
  * power) into the head so sample n-1 flows into sample 0. */
-static synth_clip finish_loop(synth_bank *b, float *buf, int n, int xf, float gain)
+static synth_clip finish_loop(synth_bank *b, float *buf, int n, int xf, float lufs)
 {
     for (int i = 0; i < xf; i++) {
         float t = (float)i / (float)xf;
@@ -231,11 +242,14 @@ static synth_clip finish_loop(synth_bank *b, float *buf, int n, int xf, float ga
     mean /= (float)n;
     for (int i = 0; i < n; i++) peak = fmaxf(peak, fabsf(buf[i] - mean));
     int16_t *dst = b->pcm + b->used;
-    for (int i = 0; i < n; i++) dst[i] = (int16_t)lrintf((buf[i] - mean) * 32000.0f / peak);
+    for (int i = 0; i < n; i++) {
+        buf[i] -= mean;
+        dst[i] = (int16_t)lrintf(buf[i] * 32000.0f / peak);
+    }
     b->used += (uint32_t)n;
     c.pcm = dst;
     c.len = (uint32_t)n;
-    c.gain = gain;
+    c.gain = level_to(buf, n, 32000.0f / peak, lufs);
     return c;
 }
 
@@ -660,6 +674,24 @@ static float gain_of(int id)
     return id >= 0 && id < SND_COUNT ? G[id] : 0.5f;
 }
 
+float synth_target_lufs(int id)
+{
+    /* Impacts sit at -20 LUFS, the body under them at -24 and the
+     * interface well below at -30; within a family gain_of keeps the
+     * balance (a footstep under a falling block). */
+    float family = -20.0f;
+    if ((id >= SND_UI_CLICK && id <= SND_UI_CLOSE) || id == SND_CRAFT || id == SND_PICKUP) family = -30.0f;
+    else if (id == SND_HEARTBEAT || id == SND_BREATH || id == SND_HURT || id == SND_EAT || id == SND_DRINK)
+        family = -24.0f;
+    return family + 20.0f * log10f(gain_of(id));
+}
+
+float synth_loop_lufs(int loop)
+{
+    static const float LOOP_GAIN[LOOP_COUNT] = {0.35f, 0.4f, 0.5f}; /* wind, water, fire */
+    return -26.0f + 20.0f * log10f(loop >= 0 && loop < LOOP_COUNT ? LOOP_GAIN[loop] : 0.4f);
+}
+
 /* Renders one clip into buf, returning its length. */
 static int render_one(float *buf, int id, synth_material m, rng_t *r)
 {
@@ -706,17 +738,16 @@ int synth_build(synth_bank *b, uint32_t seed)
         for (int m = 0; m < mats; m++)
             for (int v = 0; v < synth_variants(id); v++) {
                 int n = render_one(buf, id, (synth_material)m, &r);
-                b->clip[id][m][v] = finish(b, buf, n, gain_of(id));
+                b->clip[id][m][v] = finish(b, buf, n, synth_target_lufs(id));
             }
     }
-    static const float LOOP_GAIN[LOOP_COUNT] = {0.35f, 0.4f, 0.5f};
     int xf = secs(LOOP_XF_S), n = secs(LOOP_S);
     wind(buf, &r);
-    b->loop[LOOP_WIND] = finish_loop(b, buf, n, xf, LOOP_GAIN[LOOP_WIND]);
+    b->loop[LOOP_WIND] = finish_loop(b, buf, n, xf, synth_loop_lufs(LOOP_WIND));
     water(buf, &r);
-    b->loop[LOOP_WATER] = finish_loop(b, buf, n, xf, LOOP_GAIN[LOOP_WATER]);
+    b->loop[LOOP_WATER] = finish_loop(b, buf, n, xf, synth_loop_lufs(LOOP_WATER));
     fire(buf, &r);
-    b->loop[LOOP_FIRE] = finish_loop(b, buf, n, xf, LOOP_GAIN[LOOP_FIRE]);
+    b->loop[LOOP_FIRE] = finish_loop(b, buf, n, xf, synth_loop_lufs(LOOP_FIRE));
     mem_free(buf);
     b->build_ms = os_now() * 1e3 - t0;
     return b->used <= b->cap ? 0 : -1;

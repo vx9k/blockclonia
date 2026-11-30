@@ -386,6 +386,8 @@ static int settings_audio(ctx *c, settings *s, float rx, float ry, float rw)
     changed |= slider(c, rx, ry + 60, rw, "Interface", &s->volume_ui, 0, 100, 5, "%");
     changed |= slider(c, rx, ry + 80, rw, "Body (heartbeat, breathing)", &s->volume_body, 0, 100, 5, "%");
     changed |= cycle(c, rx, ry + 100, rw, "Mute in background", &s->mute_unfocused, ONOFF, 2);
+    static const char *const OUTPUT[] = {"Headphones", "Stereo speakers", "5.1 speakers", "7.1 speakers"};
+    changed |= cycle(c, rx, ry + 120, rw, "Output", &s->audio_output, OUTPUT, 4);
     return changed;
 }
 

@@ -35,6 +35,7 @@ typedef struct {
     int camera_distance; /* m from the head to a third-person camera */
     int collapse_camera; /* COLLAPSE_*: where the camera goes while the body is down or dead */
     int camera_side; /* CAM_SIDE_* in camera.h: the shoulder the view from behind looks over */
+    int audio_output; /* AMBI_OUT_* (ambi_decode.h): 0 headphones, 1 stereo speakers, 2 5.1, 3 7.1 */
 } settings;
 
 /* The camera while the player is unresponsive or dead: stays in the head,

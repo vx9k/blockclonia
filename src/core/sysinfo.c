@@ -129,6 +129,15 @@ void sys_plan(const sys_info *si, sys_budget *b)
      * the game may use, from 256 on a small machine to 1024. */
     uint64_t stains = usable / (4 * MIB);
     b->blood_stains = (int)(stains < 256 ? 256 : (stains > 1024 ? 1024 : stains));
+
+    /* On headphones most of the mix is the binaural decode, 26 virtual
+     * speakers' ear filters whatever the order, so a lower order saves
+     * under a tenth and blurs where sounds are: keep the third. The
+     * voices, which share a core with the game on a small CPU, follow the
+     * cores, and the audio thread sheds load on its own if this was too
+     * hopeful (sound.c). */
+    b->audio_order = 3;
+    b->audio_voices = cores >= 8 ? 64 : cores >= 4 ? 48 : 32;
 }
 
 void sys_log(const sys_info *si, const sys_budget *b)
