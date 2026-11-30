@@ -674,10 +674,11 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
  * never shocks a rhythm it did not find shockable. While it can still
  * shock, the arrest is not called after a minute. It comes off in water. */
 int health_vest(health *h, int on);
-/* A treatment key with the health panel closed (G, J, U, Z) does
- * something now: the vest and the compression device whenever their
- * controls answer, a shock or starting compressions only once the heart
- * has stopped or the body is out cold. */
+/* A treatment key with the health panel closed does something now:
+ * putting the vest or the compression device on or off (G, U) whenever
+ * their controls answer and the body is awake, and the resuscitation
+ * controls (health_arrest_control: [ ] K Y J, Z - =) only while the
+ * heart has stopped and their device is on, awake or out cold. */
 int health_quick_key(const health *h, int what);
 /* A new body after death, varied by seed; what the medical bag has
  * given out stays given out. */
@@ -718,10 +719,16 @@ int health_heart_stopped(const health *h);
  * the body is out; while it doesn't and the body is still awake it beats
  * at 1 Hz, about the rate the heart last had, between 0.2 and 1. */
 float health_arrest_alarm(const health *h);
-/* The vest's controls answer: awake, or out cold with the vest or the
- * compression device on (the shock, starting or stopping compressions,
- * nothing else). Giving up is separate. */
+/* The vest's controls answer: awake, or out cold in cardiac arrest with
+ * the vest or the compression device on. Out cold with a beating heart
+ * (a faint, a head blow, hypoxia) nothing does: the player can only
+ * watch. Giving up is separate. */
 int health_can_operate(const health *h);
+/* `what` is one of the resuscitation controls: the vest's knob, charge,
+ * sync, disarm and shock, and the compressor's run key and depth. While
+ * the heart is stopped these, and putting the two devices on while
+ * awake, are all that health_treat accepts. */
+int health_arrest_control(int what);
 /* Seconds an action taken out cold waits before it happens: 0 awake,
  * about 0.4 s as consciousness goes, up to 2.5 s as the brain starves or
  * dies. */

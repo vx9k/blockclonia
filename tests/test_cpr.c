@@ -181,7 +181,7 @@ static void test_cpr_out_cold(void)
     live(h, &e, 25.0);
     CHECK(!health_awake(h) && health_can_operate(h));
     CHECK(health_quick_key(h, TREAT_CPR_RUN) && !health_quick_key(h, TREAT_CPR));
-    CHECK(health_treat(h, &inv, 0, TREAT_CPR_DEEPER, 0, msg, sizeof msg) == 0);
+    CHECK(health_quick_key(h, TREAT_CPR_DEEPER) && !health_quick_key(h, TREAT_SHOCK));
     CHECK(health_treat(h, &inv, 0, TREAT_CPR_RUN, 0, msg, sizeof msg) == 1 && !h->cpr.running);
     live(h, &e, 3.0);
     CHECK(h->cpr.running && health_cpr_pumping(h));

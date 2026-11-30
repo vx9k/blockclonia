@@ -145,8 +145,9 @@ texture and sound is generated at start-up, and all memory comes from
 | Q / Ctrl+Q | Drop one item / the whole stack |
 | Tab or I | Inventory and crafting |
 | H | Health panel |
-| G / J | Put the defibrillator vest on or take it off / shock now (with the panel closed only once the heart has stopped; also out cold, with the vest on) |
-| U / Z | Strap the compression device on or take it off / start or stop compressions (with the panel closed only once the heart has stopped; also out cold, with the device on) |
+| G / J | Put the defibrillator vest on or take it off / shock now (with the panel closed only once the heart has stopped) |
+| [ ] / K / Y | The vest's knob / charge / sync (in the panel, or with it closed once the heart has stopped) |
+| U / Z / - = | Strap the compression device on or take it off / start or stop compressions / depth (Z and - = with the panel closed only once the heart has stopped) |
 | E / R | Eat an apple / drink (standing in or facing water, or holding a water bucket) |
 | F2 | Screenshot (`screenshot.png`) |
 | F11 | Fullscreen on or off |
@@ -177,9 +178,12 @@ a label on the dial. On an energy, K charges, J shocks, Y synchronises
 the shock to the R wave and Disarm dumps the charge. U straps the
 compression device on (or off) and Z starts or stops it; - and = set its
 depth, shown on its strip at the foot of the right-hand column. G and U
-also work with the panel closed, J and Z once the heart has stopped, and
-J and Z out cold while the vest or device is on, only slower the longer
-the brain goes without oxygen. Hovering a button says what it does and what it
+also work with the panel closed. While the heart is stopped, awake or
+out cold, the devices' controls ([ ] K Y J, Z - =) work with the panel
+closed too, and they are all that answer: no other treatment, no
+inventory, no hotbar. Out cold they answer only slower the longer the
+brain goes without oxygen. Out cold with a beating heart (a faint, a
+blow to the head) nothing answers: you wait to come round. Hovering a button says what it does and what it
 risks: some treatments harm when they are the wrong thing. More than 4
 painkillers a day damage the liver a day later; antibiotics with no
 infection upset the gut; adrenaline on a beating heart races it and can
