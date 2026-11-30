@@ -189,7 +189,7 @@ class Release(unittest.TestCase):
 
 
 def matrix_arches(name):
-    return re.findall(r'- \{ arch: ([a-z0-9_]+), runner: (ubuntu-26\.04(?:-arm)?),', job(PACKAGE, name))
+    return re.findall(r'- \{ arch: ([a-z0-9_]+), runner: (ubuntu-latest|ubuntu-26\.04-arm),', job(PACKAGE, name))
 
 
 class Packages(unittest.TestCase):
@@ -204,8 +204,8 @@ class Packages(unittest.TestCase):
                           body)
 
     def test_each_is_built_natively_on_x86_64_and_arm64(self):
-        self.assertEqual(matrix_arches('ubuntu'), [('amd64', 'ubuntu-26.04'), ('arm64', 'ubuntu-26.04-arm')])
-        self.assertEqual(matrix_arches('alpine'), [('x86_64', 'ubuntu-26.04'), ('aarch64', 'ubuntu-26.04-arm')])
+        self.assertEqual(matrix_arches('ubuntu'), [('amd64', 'ubuntu-latest'), ('arm64', 'ubuntu-26.04-arm')])
+        self.assertEqual(matrix_arches('alpine'), [('x86_64', 'ubuntu-latest'), ('aarch64', 'ubuntu-26.04-arm')])
         self.assertNotIn('armhf', PACKAGE)
         self.assertNotIn('qemu', PACKAGE)
 
@@ -227,7 +227,7 @@ class Packages(unittest.TestCase):
     def test_alpine_installs_the_runtime_files_clang_links_with(self):
         # Without gcc, Alpine's clang can't find crtbeginS.o or libgcc and
         # every link fails, starting with CMake's compiler check.
-        self.assertRegex(job(PACKAGE, 'alpine'), r'apk add --no-cache \\\n\s+clang22 lld22 llvm compiler-rt gcc ')
+        self.assertRegex(job(PACKAGE, 'alpine'), r'apk add --no-cache \\\n\s+clang lld llvm compiler-rt gcc ')
 
     def test_the_release_attests_both_kinds_of_package(self):
         publish = job(CI, 'release-publish')

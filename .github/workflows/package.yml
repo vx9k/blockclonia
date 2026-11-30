@@ -36,7 +36,7 @@ jobs:
         include:
           # x86-64-v2 (SSE4.2, 2009 on) runs on every CPU that drives a
           # Vulkan 1.2 GPU; arm64 keeps the compiler's ARMv8.0 default.
-          - { arch: amd64, runner: ubuntu-26.04, cpu: x86-64-v2 }
+          - { arch: amd64, runner: ubuntu-latest, cpu: x86-64-v2 }
           - { arch: arm64, runner: ubuntu-26.04-arm, cpu: "" }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -86,7 +86,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-26.04, cpu: x86-64-v2 }
+          - { arch: x86_64, runner: ubuntu-latest, cpu: x86-64-v2 }
           - { arch: aarch64, runner: ubuntu-26.04-arm, cpu: "" }
     runs-on: ${{ matrix.runner }}
     # mimalloc and SDL3 build from source before the game.
@@ -115,15 +115,15 @@ jobs:
       # libgcc, so gcc is installed for those files only; nothing compiles
       # with it. The container runs as root on the checkout, so git is told
       # the mounted tree is safe.
-      - name: Build, test and package in Alpine 3.24
+      - name: Build, test and package in Alpine edge
         env:
           MC_CPU: ${{ matrix.cpu }}
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             -e MC_CPU -e MC_PACKAGE_VERSION_SUFFIX="${MC_PACKAGE_VERSION_SUFFIX:-}" \
-            alpine:3.24 sh -euxc '
+            alpine:edge sh -euxc '
               apk add --no-cache \
-                clang22 lld22 llvm compiler-rt gcc musl-dev linux-headers cmake samurai pkgconf git ca-certificates \
+                clang lld llvm compiler-rt gcc musl-dev linux-headers cmake samurai pkgconf git ca-certificates \
                 shaderc vulkan-loader-dev vulkan-headers sqlite-dev libsodium-dev enet-dev miniupnpc-dev zlib-ng-dev \
                 libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev wayland-dev libxkbcommon-dev \
                 alsa-lib-dev pulseaudio-dev pipewire-dev libdecor-dev dbus-dev \
