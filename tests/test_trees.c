@@ -66,6 +66,21 @@ static shape_stats measure(tree_shape *t, int kind, tree_age age, long *alien)
     return st;
 }
 
+/* Every kind at every age grows exactly the shapes it grew when the leaf
+ * ellipsoid's terms were first widened to long: a hash of the cells. */
+static void test_tree_shapes_fixed(void)
+{
+    tree_shape *t = mem_alloc(sizeof *t);
+    uint64_t h = 1469598103934665603u;
+    for (int k = 0; k < TREE_KINDS; k++)
+        for (int a = AGE_YOUNG; a <= AGE_OLD; a++) {
+            tree_grow(t, k, (tree_age)a, 1234, 0);
+            for (size_t i = 0; i < sizeof t->id; i++) h = (h ^ t->id[i] ^ (uint64_t)t->meta[i] << 8) * 1099511628211u;
+        }
+    CHECK(h == 17420660501863293752u);
+    mem_free(t);
+}
+
 /* Every kind grows only its own wood and leaves, the same every time from
  * the same hash, bigger with age, and in its own shape. */
 static void test_tree_shapes(void)
@@ -784,6 +799,7 @@ static void test_log_faces_all(void)
 void test_trees_all(void)
 {
     test_tree_shapes();
+    test_tree_shapes_fixed();
     test_trees_stand_alone();
     test_tree_extras();
     test_tree_place();
