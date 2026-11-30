@@ -112,11 +112,14 @@ class CiPassed(unittest.TestCase):
             for name in ok:
                 for result in ('failure', 'cancelled', 'skipped'):
                     bad = dict(ok, **{name: result})
-                    allowed = event == 'pull_request' and name == 'package' and result == 'skipped'
+                    allowed = event == 'pull_request' and name in ('package', 'macos') and result == 'skipped'
                     self.assertEqual(gate(bad, event), allowed, (event, name, result))
 
-    def test_release_builds_run_everywhere_but_pull_requests(self):
-        self.assertIn("    if: github.event_name != 'pull_request'\n", job(CI, 'package'))
+    def test_release_builds_and_macos_run_everywhere_but_pull_requests(self):
+        for name in ('package', 'macos'):
+            self.assertIn("    if: github.event_name != 'pull_request'\n", job(CI, name), name)
+        for name in ('lint', 'sanitize'):
+            self.assertNotIn('if:', job(CI, name).split('steps:')[0], name)
 
     def test_nightly_and_release_wait_for_it(self):
         self.assertEqual(needs(CI, 'nightly'), {'ci-passed'})

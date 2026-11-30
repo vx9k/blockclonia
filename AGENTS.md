@@ -270,12 +270,12 @@ from a job.
 - Open the pull request ready for review and turn on auto-merge
   (`gh pr merge --auto --squash`). It lands by itself, squashed under its
   title, once the two checks the `main` ruleset requires pass:
-  `CI passed`, which stands for every CI job (on a pull request macOS,
-  sanitizers and lint; on `main` also the release builds for Ubuntu and
-  Alpine on x86_64 and arm64), and `Title and 1:1 test ratio` (from
-  `pr.yml`). Open a draft only for work that is not meant to land yet.
-  A release build that breaks on `main` gets a fix pull request at once:
-  no nightly or release ships until it is green again.
+  `CI passed`, which stands for every CI job (on a pull request
+  sanitizers and lint; on `main` also macOS and the release builds for
+  Ubuntu and Alpine on x86_64 and arm64), and `Title and 1:1 test ratio`
+  (from `pr.yml`). Open a draft only for work that is not meant to land
+  yet. A macOS or release build that breaks on `main` gets a fix pull
+  request at once: no nightly or release ships until it is green again.
 - The ruleset merges only a branch that holds `main`'s newest commit, so
   bring a waiting pull request up to date ("Update branch", or rebase).
   Before review starts you may rebase your own branch on `main` and push
