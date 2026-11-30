@@ -99,5 +99,5 @@ health_posture settled_posture(float crouch, int sit)
                  .from = sit ? POSTURE_SIT : POSTURE_STAND,
                  .crouch = crouch};
     posture_heights ph = posture_get_heights(&p);
-    return (health_posture){1, ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded};
+    return (health_posture){1, ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded, ph.lying, ph.still_s};
 }

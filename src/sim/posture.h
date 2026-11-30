@@ -1,6 +1,8 @@
-/* How a body is held: standing, crouched, or sitting on the ground, and
- * the moves between them, which take real time and slow down when the
- * body is weak (docs/design/body.md, issue #123). From the posture come
+/* How a body is held: standing, crouched, sitting on the ground or lying
+ * on its back, side or front, and the moves between them, which take real
+ * time and slow down when the body is weak (docs/design/body.md, issue
+ * #123). A body that loses consciousness falls; one that comes round gets
+ * up step by step along the same graph. From the posture come
  * the body's height and eye height, the weights the figure is posed with,
  * and the heights of the head, legs and gut above the heart that the
  * circulation needs. It does not move the body (physics.c), draw it
@@ -11,21 +13,41 @@
 
 /* What the body is doing. Crouching is a depth within STAND, not a kind:
  * it is a continuous bend of the legs, eased at the speed legs move. */
-typedef enum { POSTURE_STAND, POSTURE_SIT, POSTURE_KINDS } posture_kind;
+typedef enum {
+    POSTURE_STAND,
+    POSTURE_SIT,
+    POSTURE_LIE_BACK,
+    POSTURE_LIE_SIDE_L, /* on the left side */
+    POSTURE_LIE_SIDE_R,
+    POSTURE_LIE_FRONT,
+    POSTURE_KINDS
+} posture_kind;
+
+/* How far a body may hold itself up (posture_input.down): free; no higher
+ * than sitting; staying where it lies; or out cold, which drops it. */
+enum { POSTURE_FREE, POSTURE_UP_TO_SIT, POSTURE_STAY_DOWN, POSTURE_OUT };
 
 typedef struct {
     int kind;     /* posture_kind the body is in, or moving into */
     int from;     /* the kind a move started from */
     float t, dur; /* s into the move, and its length; settled once t >= dur */
     float crouch; /* 0 upright .. 1 a full crouch (standing only) */
+    float facing; /* radians, the way the head points once the body is down (a yaw) */
+    int fell;     /* the move is a fall, not lying down on purpose */
+    float still;  /* s standing without walking */
+    unsigned falls; /* falls so far: which way the next goes is drawn from it */
 } posture;
 
 typedef struct {
     int crouch;     /* the crouch key is held */
-    int sit;        /* the body wants to sit (a latched toggle, not a press) */
+    int want;       /* posture_kind the body wants to end up in */
     int can_sit;    /* on the ground, out of the water, not flying */
     float vigour;   /* 0..1: how briskly the body moves (health's move scale) */
     float headroom; /* m of free space above the feet */
+    int down;       /* POSTURE_FREE .. POSTURE_OUT, from health */
+    float yaw;      /* radians, where the body faces while it is up */
+    float lean;     /* -1 back .. 1 forward: momentum and the head's tip, for a fall */
+    int moving;     /* walking, not standing still */
 } posture_input;
 
 void posture_step(posture *p, const posture_input *in, float dt);
@@ -33,11 +55,25 @@ void posture_step(posture *p, const posture_input *in, float dt);
 /* The body is in its posture, not moving between two. */
 int posture_settled(const posture *p);
 
+/* A lying kind: on the back, a side or the front. */
+int posture_lying(int kind);
+
+/* The next kind on the way from `at` to `want` through the graph
+ * (docs/design/body.md 1.2): stand, sit, back, a side, front. */
+int posture_next(int at, int want);
+
+/* The lying kind one roll over from `at`: dir -1 rolls to the body's
+ * left (back, left side, front, right side, back), 1 to its right. */
+int posture_roll(int at, int dir);
+
 /* How far a figure is crouched and sat, 0..1 each, at this point of a
  * move: sitting down goes through a deep crouch before the body rocks
- * back onto the seat, and standing up comes back the same way. */
+ * back onto the seat, and standing up comes back the same way. lie tips
+ * the body over (0 upright, 1 flat, head toward facing) and roll turns it
+ * about its own length: 0 face down, pi on its back, -pi/2 on its left
+ * side. */
 typedef struct {
-    float crouch, sit;
+    float crouch, sit, lie, roll;
 } posture_shape;
 posture_shape posture_get_shape(const posture *p);
 
@@ -47,9 +83,13 @@ float posture_eye(const posture *p);
 
 /* m above the heart of the head, the carotid sinus, the legs' veins and
  * the gut's, and how folded the legs are (0..1: a crouch squeezes their
- * veins and kinks their arteries), for the circulation. */
+ * veins and kinks their arteries), for the circulation; how the body lies
+ * (0 up, 1 on its back, 2 on a side, 3 on its front: what an unconscious
+ * airway depends on), and s it has stood without walking. */
 typedef struct {
     float h_head, h_neck, h_legs, h_splanch, legs_folded;
+    int lying;
+    float still_s;
 } posture_heights;
 posture_heights posture_get_heights(const posture *p);
 

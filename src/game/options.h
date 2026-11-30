@@ -14,7 +14,14 @@
 #include <stdio.h>
 
 /* --pose's values (0: not given). */
-enum { OPTION_POSE_STAND = 1, OPTION_POSE_CROUCH, OPTION_POSE_SIT };
+enum {
+    OPTION_POSE_STAND = 1,
+    OPTION_POSE_CROUCH,
+    OPTION_POSE_SIT,
+    OPTION_POSE_BACK,
+    OPTION_POSE_SIDE,
+    OPTION_POSE_FRONT
+};
 
 typedef struct {
     uint32_t seed;

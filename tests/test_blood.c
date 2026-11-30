@@ -600,7 +600,7 @@ static void test_blood_follows_pose(void)
     double drop = (double)(st.eyes[1] - low.eyes[1]);
     CHECK(drop > 0.2 && fabs((a0.y - a1.y) - drop) < 0.08);
     CHECK(fabs(a1.y - (20.0 + (double)low.eyes[1])) < 0.15);
-    CHECK(a2.y < 20.4 && a2.z < 29.0); /* yaw 0 faces -z: the head lies that way */
+    CHECK(a2.y < 20.4 && a2.z < 29.5); /* yaw 0 faces -z: the head lies that way */
     CHECK(fabs(dv3_len(o1) - 1.0) < 1e-4 && fabs(dv3_len(o2) - 1.0) < 1e-4);
     /* A shin wound stays by the shin bone in a crouch. */
     blood_spot(BP_RLEG, 0, &low, feet, &a1, &o1);

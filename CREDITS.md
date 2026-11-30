@@ -146,6 +146,20 @@ implements the method, not for work that was only read.
 
 The sound overhaul adds the next entries
 ([docs/design/sound.md](docs/design/sound.md)).
+- P. R. Nandi, C. H. Charlesworth, S. J. Taylor, J. F. Nunn and
+  C. J. Doré, "Effect of general anaesthesia on the pharynx", *British
+  Journal of Anaesthesia* 66(2):157–162, 1991.
+  <https://doi.org/10.1093/bja/66.2.157>. The soft palate and tongue
+  falling back onto the pharynx of an unconscious body lying on its back,
+  which a side or the front clears: the posture-dependent airway.
+  `src/health/health.c`.
+- Robert D. Hagan, Frank J. Diaz and Steven M. Horvath, "Plasma volume
+  changes with movement to supine and standing positions", *Journal of
+  Applied Physiology* 45(3):414–417, 1978.
+  <https://doi.org/10.1152/jappl.1978.45.3.414>. About 12% of the plasma
+  filtering into the legs over the first half hour of quiet standing, and
+  coming back over a longer time lying down: the muscle pump's pool.
+  `src/health/health.c`.
 
 ### Sound: the ambisonic bus
 

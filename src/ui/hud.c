@@ -588,7 +588,10 @@ static void hud(ui *u, const health *h, const hud_state *s)
 
 const char *hud_key_hint(const hud_state *s)
 {
-    /* Sitting, the way up comes first: nothing else says how. */
+    /* Down on the ground, the way up comes first: nothing else says how. */
+    if (s->lying)
+        return s->chat ? "Space: sit up   Alt+A/D: roll   C: stand   T: chat"
+                       : "Space: sit up   Alt+A/D: roll   C: stand up";
     if (s->sitting)
         return s->chat ? "C: stand up   H: health   Tab: inventory   T: chat"
                        : "C: stand up   H: health   Tab: inventory";

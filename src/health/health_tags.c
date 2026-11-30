@@ -9,7 +9,7 @@
 #include "health.h"
 #include "tagged.h"
 
-_Static_assert(sizeof(health) == 30648, "a field changed in health: update HEALTH_F (health_tags.c)");
+_Static_assert(sizeof(health) == 30656, "a field changed in health: update HEALTH_F (health_tags.c)");
 _Static_assert(sizeof(body_part) == 80, "a field changed in body_part: update PART_F");
 _Static_assert(sizeof(wound) == 40, "a field changed in wound: update WOUND_F");
 _Static_assert(sizeof(defib_state) == 40, "a field changed in defib_state: update DEFIB_F");
@@ -311,6 +311,8 @@ static const tag_field HEALTH_F[] = {
     TAG_F32(health, faint_drive),
     TAG_F32(health, blood_seen),
     TAG_F32(health, down),
+    TAG_F32(health, tongue),
+    TAG_F32(health, leg_pool),
     TAG_F32(health, empty_t),
     TAG_F32(health, fear),
     TAG_F32(health, fear_ref),

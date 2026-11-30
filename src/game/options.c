@@ -116,8 +116,8 @@ static int cameras_count(void) { return 4; }
 static const char *cameras_get(int i) { return CAMERAS[i]; }
 
 /* The OPTION_POSE_* order, from 1. */
-static const char *const POSES[] = {"stand", "crouch", "sit"};
-static int poses_count(void) { return 3; }
+static const char *const POSES[] = {"stand", "crouch", "sit", "back", "side", "front"};
+static int poses_count(void) { return (int)(sizeof POSES / sizeof POSES[0]); }
 static const char *poses_get(int i) { return POSES[i]; }
 
 static const char *const MODES[MODE_COUNT] = {"survival", "creative", "hardcore", "spectator"};
@@ -339,7 +339,7 @@ static const option_def OPTS[] = {
     {"camera", "NAME", G_PLAY, OPT_CHOICE, F(camera), 0, 0, &L_CAMERAS, NULL, NULL,
      "start in this view (free: the debug camera)", "first", "back", NULL, C_NONE, A_NONE, 0},
     {"pose", "NAME", G_PLAY, OPT_CHOICE, F(pose), 0, 0, &L_POSES, NULL, NULL,
-     "start in this posture (crouch: held until the end)", "stand", "sit", NULL, C_NONE, A_NONE, 0},
+     "start in this posture (crouch: held until the end; back, side, front: lying)", "stand", "sit", NULL, C_NONE, A_NONE, 0},
     {"give", "LIST", G_PLAY, OPT_LIST, F(give), 0, 255, &L_ITEMS, NULL, NULL,
      "start with these items, NAME or NAME:COUNT", NULL, "log:8,sand:4", NULL, C_NONE, A_NONE, 1},
     {"mobs", "LIST", G_PLAY, OPT_LIST, F(mobs), 0, 255, &L_CREATURES, NULL, NULL,

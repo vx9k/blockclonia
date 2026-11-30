@@ -287,7 +287,8 @@ float avatar_stride(float speed, float sneak)
 
 void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int flying, float dt)
 {
-    if (!isfinite(a->phase) || !isfinite(a->speed) || !isfinite(a->sneak) || !isfinite(a->time) || !isfinite(a->sit))
+    if (!isfinite(a->phase) || !isfinite(a->speed) || !isfinite(a->sneak) || !isfinite(a->time) || !isfinite(a->sit) ||
+        !isfinite(a->lie) || !isfinite(a->roll))
         memset(a, 0, sizeof *a);
     if (!isfinite(dt) || dt < 0.0f) dt = 0.0f;
     if (!isfinite(x) || !isfinite(z)) return;
@@ -315,10 +316,12 @@ void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int fl
     a->phase = fmodf(a->phase + (float)dist * per_m, 1.0f);
 }
 
-void avatar_anim_hold(avatar_anim *a, float crouch, float sit)
+void avatar_anim_hold(avatar_anim *a, float crouch, float sit, float lie, float roll)
 {
     a->sneak = isfinite(crouch) ? anim_clamp01(crouch) : 0.0f;
     a->sit = isfinite(sit) ? anim_clamp01(sit) : 0.0f;
+    a->lie = isfinite(lie) ? anim_clamp01(lie) : 0.0f;
+    a->roll = isfinite(roll) ? roll : 0.0f;
 }
 
 /* ---- posing */
@@ -375,7 +378,9 @@ static void pose_joints(const avatar_anim *a, joints *j)
     gait_joints(&SNEAK, phase, &sneak);
     mix(&walk, &run, run_weight(v));
     mix(&walk, &sneak, s);
-    float sit = isfinite(a->sit) ? anim_clamp01(a->sit) : 0.0f;
+    /* Lying back from sitting, the hips open as the trunk goes down. */
+    float lie = isfinite(a->lie) ? anim_clamp01(a->lie) : 0.0f;
+    float sit = (isfinite(a->sit) ? anim_clamp01(a->sit) : 0.0f) * (1.0f - lie);
     *j = STAND;
     mix(j, &CROUCH, s);
     mix(j, &walk, smooth(0.05f, 0.6f, v) * (1.0f - sit)); /* from standing into the stride as it gets going */
@@ -398,16 +403,23 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
     quat turn[AVATAR_BONES] = {{0}};
     bone_turns(&j, isfinite(pitch) ? pitch : 0.0f, breath, turn);
 
-    /* Facing yaw: forward is -z turned toward +x, so -yaw about +y. Dead,
-     * the figure falls forward onto its front. */
+    /* Facing yaw: forward is -z turned toward +x, so -yaw about +y. Lying,
+     * the figure tips forward about the pelvis until its head points along
+     * the yaw, turned about its own length by the roll; dead and not held
+     * lying, it lies on its front. */
     quat root = quat_axis(0.0f, 1.0f, 0.0f, isfinite(yaw) ? -yaw : 0.0f);
-    if (dead) root = quat_mul(root, quat_axis(1.0f, 0.0f, 0.0f, -0.5f * PI_F));
+    float lie = isfinite(a->lie) ? anim_clamp01(a->lie) : 0.0f, roll = isfinite(a->roll) ? a->roll : 0.0f;
+    if (dead && lie <= 0.0f) lie = 1.0f;
+    root = quat_mul(root, quat_mul(quat_axis(1.0f, 0.0f, 0.0f, -0.5f * PI_F * lie), quat_axis(0.0f, 1.0f, 0.0f, roll)));
     xform w[AVATAR_BONES] = {0};
+    /* The pelvis stays over the feet whatever the tip: a body lies across
+     * the spot it stood on, not a body's length beyond it. */
+    const quat level = quat_axis(0.0f, 1.0f, 0.0f, isfinite(yaw) ? -yaw : 0.0f);
     for (int b = 0; b < AVATAR_BONES; b++) {
         int p = BONES[b].parent;
         quat pq = p < 0 ? root : w[p].q;
         float off[3] = {0};
-        quat_apply(pq, BONES[b].at, off);
+        quat_apply(p < 0 ? level : pq, BONES[b].at, off);
         for (int k = 0; k < 3; k++) w[b].p[k] = (p < 0 ? 0.0f : w[p].p[k]) + off[k];
         w[b].q = quat_norm(quat_mul(pq, turn[b]));
     }

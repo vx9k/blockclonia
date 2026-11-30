@@ -38,12 +38,13 @@ _Static_assert(SAVE_MAX_FILE + 9 <= NET_MAX_MESSAGE, "a column message must fit 
 
 enum { C_INPUT = 1, C_OP, C_COLUMN };
 enum { H_WELCOME = 16, H_COLUMN, H_EDITS, H_SNAP, H_HEALTH, H_INV, H_MSG };
-enum { B_JUMP = 1, B_DESCEND = 2, B_SPRINT = 4, B_SNEAK = 8, B_ATTACK = 16, B_FLY = 32, B_AIM = 64, B_SIT = 128 };
+enum { B_JUMP = 1, B_DESCEND = 2, B_SPRINT = 4, B_SNEAK = 8, B_ATTACK = 16, B_FLY = 32, B_AIM = 64 };
 enum { F_FLYING = 1, F_SNEAKING = 2, F_DEAD = 4, F_WATCHING = 8 }; /* F_WATCHING: a spectator, not drawn */
 
 typedef struct {
     float forward, right;
     uint8_t buttons;
+    uint8_t pose; /* posture_kind wanted */
     float yaw, pitch;
     uint8_t selected;
     uint8_t clicks[CLICKS]; /* running counters, one per mp_click */
@@ -161,6 +162,7 @@ static void put_intent(wire_w *w, const intent *in)
     wire_u8(w, (uint8_t)(int8_t)lrintf(in->forward * 127.0f));
     wire_u8(w, (uint8_t)(int8_t)lrintf(in->right * 127.0f));
     wire_u8(w, in->buttons);
+    wire_u8(w, in->pose);
     wire_f32(w, in->yaw);
     wire_f32(w, in->pitch);
     wire_u8(w, in->selected);
@@ -172,6 +174,8 @@ static void get_intent(wire_r *r, intent *in)
     in->forward = fmaxf(-1.0f, (float)(int8_t)wire_get_u8(r) / 127.0f);
     in->right = fmaxf(-1.0f, (float)(int8_t)wire_get_u8(r) / 127.0f);
     in->buttons = wire_get_u8(r);
+    in->pose = wire_get_u8(r);
+    if (in->pose >= POSTURE_KINDS) in->pose = POSTURE_STAND;
     in->yaw = wire_get_f32(r);
     in->pitch = wire_get_f32(r);
     in->selected = wire_get_u8(r);
@@ -190,7 +194,7 @@ static player_input movement(const intent *in)
     p.descend = (in->buttons & B_DESCEND) != 0;
     p.sprint = (in->buttons & B_SPRINT) != 0;
     p.sneak = (in->buttons & B_SNEAK) != 0;
-    p.sit = (in->buttons & B_SIT) != 0;
+    p.pose = in->pose;
     return p;
 }
 
@@ -891,7 +895,8 @@ void mp_client_step(mp *m, const player_input *in, int attack, int aim)
     it.right = in->right;
     it.buttons = (uint8_t)((in->jump ? B_JUMP : 0) | (in->descend ? B_DESCEND : 0) | (in->sprint ? B_SPRINT : 0) |
                            (in->sneak ? B_SNEAK : 0) | (attack ? B_ATTACK : 0) | (pl->flying ? B_FLY : 0) |
-                           (aim ? B_AIM : 0) | (in->sit ? B_SIT : 0));
+                           (aim ? B_AIM : 0));
+    it.pose = (uint8_t)(in->pose >= 0 && in->pose < POSTURE_KINDS ? in->pose : POSTURE_STAND);
     it.yaw = pl->yaw;
     it.pitch = pl->pitch;
     it.selected = (uint8_t)m->ctx.inv->selected;

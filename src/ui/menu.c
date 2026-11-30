@@ -419,13 +419,14 @@ static void controls_screen(ctx *c)
     menu *m = c->m;
     backdrop(c);
     float x = 0.0f, y = 0.0f;
-    const float w = 420, h = 24 + 11 * 24 + 8 + ROW_H + 8;
+    const float w = 420, h = 24 + 12 * 24 + 8 + ROW_H + 8;
     panel(u, m->age, w, h, &x, &y, "CONTROLS");
     static const char *const KEYS[][2] = {
         {"W A S D", "Walk"},
         {"Ctrl / double-tap W", "Sprint"},
         {"Shift (hold)", "Crouch: sneak, won't fall off"},
         {"C", "Sit down / stand up (Space too)"},
+        {"X / Alt+A D", "Lie down a step / roll over"},
         {"Space", "Jump, swim up; hold: give up"},
         {"F", "Fly (creative)"},
         {"Left click (hold)", "Break / strike / fire"},
@@ -446,7 +447,7 @@ static void controls_screen(ctx *c)
     };
     const int n = (int)(sizeof KEYS / sizeof KEYS[0]);
     for (int i = 0; i < n; i++) {
-        int col = i / 11, row = i % 11; /* two columns: 11 rows hold every key */
+        int col = i / 12, row = i % 12; /* two columns: 12 rows hold every key */
         float kx = x + 8 + (float)col * 206, ky = y + 24 + (float)row * 24;
         float t = ease_out_cubic((m->age - 0.02f * (float)i) / 0.3f);
         ui_rect(u, kx, ky, 198, 20, ui_alpha(ui_rgba(255, 255, 255, 10), t));

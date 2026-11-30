@@ -37,11 +37,6 @@ void camera_init(camera_anim *c);
 camera_pose camera_update(camera_anim *c, const player *p, float landing, float hurt, int effects, int fov_fx,
                           float dt);
 
-/* How far a body that has given way has slumped (0..1), carried in
- * *state between frames: it sinks over most of a second when down turns
- * true and comes back over about a second and a half. */
-float camera_sag(float *state, int down, float dt);
-
 /* The views F5 cycles through. */
 typedef enum { CAM_FIRST, CAM_BEHIND, CAM_FRONT, CAM_FREE } camera_mode;
 

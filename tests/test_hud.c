@@ -703,7 +703,7 @@ static void test_compressor_strip(void)
     mem_free(mem);
 }
 
-/* Sitting, the hint line says how to get up, first; otherwise it is the
+/* Sitting or lying, the hint line says how to get up, first; otherwise it is the
  * usual one, with the chat key in multiplayer. */
 static void test_hud_key_hint(void)
 {
@@ -715,6 +715,12 @@ static void test_hud_key_hint(void)
     CHECK(strncmp(hud_key_hint(&s), "C: stand up", 11) == 0 && strstr(hud_key_hint(&s), "T: chat") != NULL);
     s.chat = 0;
     CHECK(strncmp(hud_key_hint(&s), "C: stand up", 11) == 0 && strstr(hud_key_hint(&s), "T: chat") == NULL);
+    /* Lying, it says how to sit up and roll over, ahead of sitting's. */
+    s.lying = 1;
+    CHECK(strncmp(hud_key_hint(&s), "Space: sit up", 13) == 0 && strstr(hud_key_hint(&s), "roll") != NULL);
+    CHECK(strstr(hud_key_hint(&s), "T: chat") == NULL);
+    s.chat = 1;
+    CHECK(strstr(hud_key_hint(&s), "Alt+A/D") != NULL && strstr(hud_key_hint(&s), "T: chat") != NULL);
 }
 
 void test_hud_all(void)

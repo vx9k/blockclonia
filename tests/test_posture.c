@@ -1,10 +1,12 @@
 /* Postures (posture.c): the crouch's speed, sitting down and getting up,
- * low ceilings, the player's body in them, and what standing up does to
- * the circulation. */
+ * lying down, rolling over and falling when out cold, low ceilings, the
+ * player's body in them, and what standing up, standing still and lying
+ * unconscious on the back do to the body. */
 #include "health.h"
 #include "mem.h"
 #include "physics.h"
 #include "posture.h"
+#include "survival.h"
 #include "test_util.h"
 
 #include <math.h>
@@ -71,7 +73,7 @@ static void test_posture_sit(void)
 {
     posture p = {0};
     posture_input in = open_air();
-    in.sit = 1;
+    in.want = POSTURE_SIT;
     float last_h = posture_height(&p), deepest = 0.0f, t = 0.0f;
     int smooth = 1;
     while (!seated(&p) && t < 10.0f) {
@@ -91,7 +93,7 @@ static void test_posture_sit(void)
     for (int k = 0; k < 600; k++) posture_step(&p, &in, DT);
     CHECK(seated(&p));
     /* Up again. */
-    in.sit = 0;
+    in.want = POSTURE_STAND;
     t = 0.0f;
     while (!stood(&p) && t < 10.0f) {
         posture_step(&p, &in, DT);
@@ -104,7 +106,7 @@ static void test_posture_sit(void)
     CHECK(smooth && p.crouch == 0.0f && fabsf(posture_height(&p) - 1.8f) < 1e-5f);
     /* Sitting down from a crouch starts where the crouch is. */
     p = (posture){.crouch = 0.6f};
-    in.sit = 1;
+    in.want = POSTURE_SIT;
     posture_step(&p, &in, DT);
     CHECK(fabsf(posture_get_shape(&p).crouch - 0.6f) < 0.01f);
 }
@@ -115,7 +117,7 @@ static void test_posture_rules(void)
 {
     posture p = {0};
     posture_input in = open_air();
-    in.sit = 1;
+    in.want = POSTURE_SIT;
     in.can_sit = 0;
     for (int k = 0; k < 60; k++) posture_step(&p, &in, DT);
     CHECK(p.kind == POSTURE_STAND);
@@ -128,9 +130,9 @@ static void test_posture_rules(void)
     /* Changing one's mind half way down: the sit finishes first. */
     p = (posture){0};
     in = open_air();
-    in.sit = 1;
+    in.want = POSTURE_SIT;
     for (int k = 0; k < 30; k++) posture_step(&p, &in, DT);
-    in.sit = 0;
+    in.want = POSTURE_STAND;
     for (int k = 0; k < 40; k++) posture_step(&p, &in, DT);
     CHECK(p.kind == POSTURE_SIT || p.from == POSTURE_SIT);
     time_until(&p, &in, stood, 10.0f);
@@ -186,7 +188,7 @@ static void test_posture_player(void)
     player_spawn(&p, &t.w, 0.5, 0.5);
     player_input in = {0};
     run_steps(&t, &p, &in, 30);
-    in.sit = 1;
+    in.pose = POSTURE_SIT;
     in.forward = 1.0f;
     in.jump = 1;
     dvec3 at = p.pos;
@@ -197,7 +199,7 @@ static void test_posture_player(void)
     aabb box = player_box(&p);
     CHECK(fabs(box.max.y - box.min.y - 0.9) < 1e-4);
     /* Getting up, the body stays put until it is up. */
-    in.sit = 0;
+    in.pose = POSTURE_STAND;
     run_steps(&t, &p, &in, 60);
     CHECK(fabs(p.pos.x - at.x) + fabs(p.pos.z - at.z) < 0.01);
     run_steps(&t, &p, &in, 120);
@@ -214,7 +216,7 @@ static void test_posture_player(void)
     player m = {0};
     player_spawn(&m, &t.w, 3.5, 3.5);
     m.height = 0.9f;
-    in = (player_input){.sit = 1};
+    in = (player_input){.pose = POSTURE_SIT};
     run_steps(&t, &m, &in, 180);
     CHECK(m.posture.kind == POSTURE_STAND && fabs(player_box(&m).max.y - player_box(&m).min.y - 0.9) < 1e-4);
     tw_free(&t);
@@ -229,7 +231,8 @@ static void test_posture_head_rush(void)
     health_env e = calm_env();
     posture p = {.kind = POSTURE_SIT, .from = POSTURE_SIT};
     posture_heights ph = posture_get_heights(&p);
-    e.posture = (health_posture){1, ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded};
+    e.posture = (health_posture){1,        ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded,
+                                 ph.lying, ph.still_s};
     live(h, &e, 90.0);
     float min_flow = 9.0f, seated_min = 9.0f;
     health *still = mem_alloc(sizeof *h);
@@ -242,7 +245,8 @@ static void test_posture_head_rush(void)
     for (int i = 0; i < 15 * 60; i++) {
         posture_step(&p, &in, DT);
         ph = posture_get_heights(&p);
-        e.posture = (health_posture){1, ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded};
+        e.posture = (health_posture){1,        ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded,
+                                     ph.lying, ph.still_s};
         health_step(h, &e, (double)DT);
         min_flow = fminf(min_flow, h->brain_flow);
     }
@@ -255,13 +259,418 @@ static void test_posture_head_rush(void)
     mem_free(h);
 }
 
+static int is_settled(const posture *p) { return posture_settled(p); }
+
+/* The graph: up and down through sitting, round the lying kinds by rolls,
+ * and nowhere it does not go. */
+static void test_posture_graph(void)
+{
+    CHECK(posture_next(POSTURE_STAND, POSTURE_LIE_FRONT) == POSTURE_SIT);
+    CHECK(posture_next(POSTURE_SIT, POSTURE_LIE_FRONT) == POSTURE_LIE_BACK);
+    CHECK(posture_next(POSTURE_SIT, POSTURE_STAND) == POSTURE_STAND);
+    CHECK(posture_next(POSTURE_LIE_BACK, POSTURE_STAND) == POSTURE_SIT);
+    CHECK(posture_next(POSTURE_LIE_BACK, POSTURE_LIE_FRONT) == POSTURE_LIE_SIDE_L);
+    CHECK(posture_next(POSTURE_LIE_BACK, POSTURE_LIE_SIDE_R) == POSTURE_LIE_SIDE_R);
+    CHECK(posture_next(POSTURE_LIE_SIDE_L, POSTURE_LIE_SIDE_R) == POSTURE_LIE_BACK);
+    CHECK(posture_next(POSTURE_LIE_SIDE_R, POSTURE_LIE_FRONT) == POSTURE_LIE_FRONT);
+    CHECK(posture_next(POSTURE_LIE_FRONT, POSTURE_STAND) == POSTURE_LIE_SIDE_L);
+    CHECK(posture_next(POSTURE_LIE_FRONT, POSTURE_LIE_SIDE_R) == POSTURE_LIE_SIDE_R);
+    CHECK(posture_next(POSTURE_SIT, POSTURE_SIT) == POSTURE_SIT);
+    CHECK(posture_next(-1, POSTURE_SIT) == -1 && posture_next(POSTURE_SIT, 99) == POSTURE_SIT);
+    /* From the front, every way up passes through each kind once. */
+    int at = POSTURE_LIE_FRONT, hops = 0;
+    while (at != POSTURE_STAND && hops < 10) {
+        at = posture_next(at, POSTURE_STAND);
+        hops++;
+    }
+    CHECK(at == POSTURE_STAND && hops == 4);
+    /* Rolling left goes round back, left side, front, right side. */
+    CHECK(posture_roll(POSTURE_LIE_BACK, -1) == POSTURE_LIE_SIDE_L);
+    CHECK(posture_roll(POSTURE_LIE_SIDE_L, -1) == POSTURE_LIE_FRONT);
+    CHECK(posture_roll(POSTURE_LIE_FRONT, -1) == POSTURE_LIE_SIDE_R);
+    CHECK(posture_roll(POSTURE_LIE_SIDE_R, -1) == POSTURE_LIE_BACK);
+    CHECK(posture_roll(POSTURE_LIE_BACK, 1) == POSTURE_LIE_SIDE_R);
+    CHECK(posture_roll(POSTURE_SIT, 1) == POSTURE_SIT);
+    CHECK(posture_lying(POSTURE_LIE_BACK) && posture_lying(POSTURE_LIE_FRONT));
+    CHECK(!posture_lying(POSTURE_SIT) && !posture_lying(POSTURE_STAND) && !posture_lying(POSTURE_KINDS));
+}
+
+/* Lying down on purpose: sit, then back, low and level with the heart;
+ * then a roll onto the side and over onto the front, and up again the
+ * whole way, each step taking its time. */
+static void test_posture_lie(void)
+{
+    posture p = {0};
+    posture_input in = open_air();
+    in.want = POSTURE_LIE_BACK;
+    in.yaw = 1.0f;
+    float t = time_until(&p, &in, is_settled, 1.0f); /* already settled standing: no time */
+    CHECK(t == 0.0f);
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT);
+    t = DT + time_until(&p, &in, is_settled, 5.0f);
+    CHECK(fabsf(t - 2.0f) < 0.02f);
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_LIE_BACK && fabsf(p.facing - (1.0f + 3.14159265f)) < 1e-4f);
+    t = DT + time_until(&p, &in, is_settled, 5.0f);
+    CHECK(fabsf(t - 1.5f) < 0.02f);
+    posture_shape sh = posture_get_shape(&p);
+    CHECK(sh.lie == 1.0f && sh.sit == 1.0f && fabsf(sh.roll - 3.14159265f) < 1e-4f);
+    CHECK(fabsf(posture_height(&p) - 0.35f) < 1e-4f && fabsf(posture_eye(&p) - 0.15f) < 1e-4f);
+    posture_heights ph = posture_get_heights(&p);
+    CHECK(ph.lying == 1 && ph.h_head == 0.0f && ph.h_legs == 0.0f && ph.h_neck == 0.0f && ph.legs_folded == 0.0f);
+    /* The head stays put once down, wherever the body is turned to look. */
+    in.yaw = 2.5f;
+    posture_step(&p, &in, DT);
+    CHECK(fabsf(p.facing - (1.0f + 3.14159265f)) < 1e-4f);
+    /* Onto the left side, rolling the short way, then over. */
+    in.want = POSTURE_LIE_SIDE_L;
+    float prev = posture_get_shape(&p).roll, jump = 0.0f;
+    for (int i = 0; i < 120; i++) {
+        posture_step(&p, &in, DT);
+        float r = posture_get_shape(&p).roll;
+        float d = fabsf(r - prev);
+        jump = fmaxf(jump, fminf(d, 2.0f * 3.14159265f - d)); /* the same turn either side of pi */
+        prev = r;
+    }
+    CHECK(p.kind == POSTURE_LIE_SIDE_L && posture_settled(&p) && jump < 0.1f);
+    CHECK(fabsf(posture_get_shape(&p).roll + 0.5f * 3.14159265f) < 1e-4f && posture_get_heights(&p).lying == 2);
+    in.want = POSTURE_LIE_FRONT;
+    time_until(&p, &in, is_settled, 0.1f);
+    posture_step(&p, &in, DT);
+    time_until(&p, &in, is_settled, 5.0f);
+    CHECK(p.kind == POSTURE_LIE_FRONT && posture_get_heights(&p).lying == 3);
+    /* Up from the front: side, back, sitting, standing; about 7.6 s. */
+    in.want = POSTURE_STAND;
+    t = 0.0f;
+    while ((p.kind != POSTURE_STAND || !posture_settled(&p)) && t < 20.0f) {
+        posture_step(&p, &in, DT);
+        t += DT;
+    }
+    CHECK(p.kind == POSTURE_STAND && fabsf(t - 7.6f) < 0.1f);
+    CHECK(fabsf(posture_height(&p) - 1.8f) < 1e-4f);
+}
+
+/* Out cold: a standing body drops in under a second, the way it leans,
+ * and stays down; health then lets it sit and, later, stand. */
+static void test_posture_fall(void)
+{
+    posture p = {0};
+    posture_input in = open_air();
+    in.down = POSTURE_OUT;
+    in.want = POSTURE_STAND;
+    posture_step(&p, &in, DT);
+    CHECK(posture_lying(p.kind) && p.fell && p.from == POSTURE_STAND);
+    float t = DT + time_until(&p, &in, is_settled, 5.0f);
+    CHECK(fabsf(t - 0.9f) < 0.02f && fabsf(posture_height(&p) - 0.35f) < 1e-4f);
+    /* Out cold, it neither gets up nor rolls. */
+    int k = p.kind;
+    in.want = POSTURE_STAND;
+    for (int i = 0; i < 600; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == k);
+    /* Come round but held down: it stays where it lies. */
+    in.down = POSTURE_STAY_DOWN;
+    for (int i = 0; i < 600; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == k);
+    /* Allowed to sit: it gets as far as sitting, no further. */
+    in.down = POSTURE_UP_TO_SIT;
+    for (int i = 0; i < 20 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT && posture_settled(&p));
+    in.down = POSTURE_FREE;
+    for (int i = 0; i < 4 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_STAND && posture_settled(&p));
+    /* Sitting, it slumps over faster, never onto its front. */
+    p = (posture){.kind = POSTURE_SIT, .from = POSTURE_SIT};
+    in.down = POSTURE_OUT;
+    posture_step(&p, &in, DT);
+    CHECK(posture_lying(p.kind) && p.kind != POSTURE_LIE_FRONT && fabsf(p.dur - 0.6f) < 1e-4f);
+    /* Which way: leaning forward mostly onto the front and never the
+     * back, leaning back the other way; the same every run. */
+    int front = 0, back = 0, n = 200;
+    unsigned falls = 0;
+    for (int i = 0; i < n; i++) {
+        posture q = {.falls = falls};
+        in.lean = 1.0f;
+        posture_step(&q, &in, DT);
+        front += q.kind == POSTURE_LIE_FRONT;
+        back += q.kind == POSTURE_LIE_BACK;
+        falls = q.falls;
+    }
+    CHECK(front > n * 7 / 10 && front < n * 9 / 10 && back == 0 && falls == (unsigned)n);
+    front = back = 0;
+    for (int i = 0; i < n; i++) {
+        posture q = {.falls = (unsigned)i};
+        in.lean = -1.0f;
+        in.yaw = 0.5f;
+        posture_step(&q, &in, DT);
+        front += q.kind == POSTURE_LIE_FRONT;
+        back += q.kind == POSTURE_LIE_BACK;
+        if (q.kind == POSTURE_LIE_BACK) CHECK(fabsf(q.facing - (0.5f + 3.14159265f)) < 1e-4f);
+        else CHECK(fabsf(q.facing - 0.5f) < 1e-4f);
+    }
+    CHECK(back > n * 6 / 10 && front < n * 2 / 10);
+    posture a = {.falls = 7}, b = {.falls = 7};
+    posture_step(&a, &in, DT);
+    posture_step(&b, &in, DT);
+    CHECK(a.kind == b.kind);
+    /* Every fall shapes smoothly: no step tips or rolls the figure far. */
+    for (int kind = 0; kind < 4; kind++) {
+        posture q = {.falls = (unsigned)kind * 3u};
+        in.lean = kind < 2 ? 1.0f : -1.0f;
+        posture_shape last = posture_get_shape(&q);
+        float worst = 0.0f;
+        for (int i = 0; i < 60; i++) {
+            posture_step(&q, &in, DT);
+            posture_shape sh = posture_get_shape(&q);
+            worst = fmaxf(worst, fmaxf(fabsf(sh.lie - last.lie), fabsf(sh.crouch - last.crouch)));
+            last = sh;
+        }
+        CHECK(worst < 0.1f && last.lie == 1.0f && last.crouch == 0.0f);
+    }
+    /* In the water a lying body is swimming again. */
+    p = (posture){.kind = POSTURE_LIE_BACK, .from = POSTURE_SIT, .falls = 3};
+    in = open_air();
+    in.can_sit = 0;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_STAND && p.falls == 3);
+    /* Under a low ceiling it can't sit up. */
+    p = (posture){.kind = POSTURE_LIE_BACK, .from = POSTURE_LIE_BACK};
+    in = open_air();
+    in.headroom = 0.6f;
+    for (int i = 0; i < 300; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_LIE_BACK);
+    in.headroom = 1.0f;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT);
+    /* Garbage in the state starts over standing. */
+    p = (posture){.kind = POSTURE_LIE_FRONT, .facing = NAN};
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_STAND || p.kind == POSTURE_SIT);
+    CHECK(isfinite(p.facing));
+}
+
+/* Standing still counts up; a step, sitting or a crouch's move starts it
+ * over, and the circulation gets it. */
+static void test_posture_still(void)
+{
+    posture p = {0};
+    posture_input in = open_air();
+    for (int i = 0; i < 600; i++) posture_step(&p, &in, DT);
+    CHECK(fabsf(p.still - 10.0f) < 0.05f && fabsf(posture_get_heights(&p).still_s - p.still) < 1e-6f);
+    in.moving = 1;
+    posture_step(&p, &in, DT);
+    CHECK(p.still == 0.0f);
+    in.moving = 0;
+    in.want = POSTURE_SIT;
+    for (int i = 0; i < 300; i++) posture_step(&p, &in, DT);
+    CHECK(p.still == 0.0f && posture_get_heights(&p).still_s == 0.0f);
+}
+
+/* The player's body: out cold it drops into a low box with its eyes near
+ * the ground, without sliding; the health limit holds it there; let go,
+ * it sits up facing its feet and stands. */
+static void test_posture_player_down(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    player_spawn(&p, &t.w, 0.5, 0.5);
+    player_input in = {0};
+    run_steps(&t, &p, &in, 30);
+    p.yaw = 0.3f;
+    p.pitch = 0.8f; /* looking up, leaning back */
+    in.down = POSTURE_OUT;
+    dvec3 at = p.pos;
+    run_steps(&t, &p, &in, 120);
+    CHECK(posture_lying(p.posture.kind) && posture_settled(&p.posture));
+    CHECK(player_eye(&p) > 0.1 && player_eye(&p) < 0.4 && player_eye(&p) == (double)posture_eye(&p.posture));
+    CHECK(fabs(player_box(&p).max.y - player_box(&p).min.y - (double)posture_height(&p.posture)) < 1e-4);
+    CHECK(posture_height(&p.posture) < 0.6f);
+    CHECK(fabs(p.pos.x - at.x) + fabs(p.pos.z - at.z) < 0.01 && p.on_ground);
+    /* Walking keys do nothing down there. */
+    in = (player_input){.forward = 1.0f, .down = POSTURE_STAY_DOWN};
+    run_steps(&t, &p, &in, 60);
+    CHECK(fabs(p.pos.x - at.x) + fabs(p.pos.z - at.z) < 0.01);
+    /* Let up: to its back, sitting up facing its feet, then standing. */
+    p.posture = (posture){.kind = POSTURE_LIE_BACK, .from = POSTURE_LIE_BACK, .facing = 2.0f};
+    in = (player_input){.pose = POSTURE_STAND};
+    run_steps(&t, &p, &in, 30);
+    CHECK(p.posture.kind == POSTURE_SIT && fabsf(p.yaw - (2.0f + 3.14159265f)) < 1e-3f);
+    run_steps(&t, &p, &in, 300);
+    CHECK(p.posture.kind == POSTURE_STAND && posture_settled(&p.posture) && fabs(player_eye(&p) - 1.62) < 1e-4);
+    tw_free(&t);
+}
+
+/* Health's say in it: out cold, the body drops; come round, it stays
+ * down a while, then may sit, then stand; dead, it drops. */
+static void test_posture_limit(void)
+{
+    health *h = new_body(41);
+    player p = {0};
+    p.mode = 0;
+    player_input in = {.pose = POSTURE_STAND};
+    survival_limit_input(h, &p, &in);
+    CHECK(health_rise(h) == 2 && in.down == POSTURE_FREE);
+    h->down = 20.0f;
+    in = (player_input){.pose = POSTURE_SIT};
+    survival_limit_input(h, &p, &in);
+    CHECK(health_rise(h) == 0 && in.down == POSTURE_STAY_DOWN);
+    h->down = 3.0f;
+    survival_limit_input(h, &p, &in);
+    CHECK(health_rise(h) == 1 && in.down == POSTURE_UP_TO_SIT && in.pose == POSTURE_SIT);
+    h->down = 0.0f;
+    h->conscious = CONS_UNCONSCIOUS;
+    in = (player_input){.pose = POSTURE_SIT, .forward = 1.0f};
+    survival_limit_input(h, &p, &in);
+    CHECK(health_rise(h) == 0 && in.down == POSTURE_OUT && in.pose == POSTURE_SIT && in.forward == 0.0f);
+    h->conscious = CONS_ALERT;
+    h->dead = 1;
+    survival_limit_input(h, &p, &in);
+    CHECK(in.down == POSTURE_OUT);
+    /* Flying, nothing holds it. */
+    h->dead = 0;
+    h->conscious = CONS_UNCONSCIOUS;
+    p.flying = 1;
+    in = (player_input){0};
+    survival_limit_input(h, &p, &in);
+    CHECK(in.down == POSTURE_FREE);
+    mem_free(h);
+}
+
+/* What the posture gives health, for a body lying i (HEALTH_LIE_*). */
+static health_posture lying_as(int i) { return (health_posture){1, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, i, 0.0f}; }
+
+/* Out cold on the back, a tongue that falls back narrows the airway: the
+ * CO2 climbs and the oxygen falls; on the side the same body breathes
+ * clear. The draw is the same for the same body, and some draw clear. */
+static void test_posture_airway(void)
+{
+    health *back = new_body(51), *side = NULL;
+    health_env e = calm_env();
+    live(back, &e, 20.0);
+    side = mem_alloc(sizeof *side);
+    *side = *back;
+    back->tongue = side->tongue = 0.8f;
+    health_env eb = e, es = e;
+    eb.posture = lying_as(HEALTH_LIE_BACK);
+    es.posture = lying_as(HEALTH_LIE_SIDE);
+    for (int i = 0; i < 120 * 60; i++) {
+        back->conscious = side->conscious = CONS_UNCONSCIOUS;
+        back->down = side->down = 25.0f;
+        health_step(back, &eb, (double)DT);
+        health_step(side, &es, (double)DT);
+    }
+    CHECK(back->paco2 > side->paco2 + 5.0f);
+    CHECK(side->sao2 > 0.93f && back->sao2 < side->sao2);
+    /* Losing consciousness draws the tongue from the body's own stream,
+     * without moving it on. */
+    int clear = 0;
+    for (uint32_t seed = 1; seed <= 40; seed++) {
+        health *a = new_body(seed), *b = new_body(seed);
+        a->level = b->level = 0.0f;
+        live(a, &e, 1.0 / 60.0);
+        live(b, &e, 1.0 / 60.0);
+        CHECK(a->tongue == b->tongue && a->tongue >= 0.0f && a->tongue <= 0.95f);
+        clear += a->tongue == 0.0f;
+        mem_free(a);
+        mem_free(b);
+    }
+    CHECK(clear > 8 && clear < 26);
+    mem_free(back);
+    mem_free(side);
+}
+
+/* A body standing still (from posture.c) for 12 minutes, or walking. */
+static health *body_stood(uint32_t seed, double speed)
+{
+    health *h = new_body(seed);
+    health_env e = calm_env();
+    posture p = {0};
+    posture_input in = open_air();
+    in.moving = speed > 0.0;
+    for (int i = 0; i < 600; i++) posture_step(&p, &in, DT);
+    posture_heights ph = posture_get_heights(&p);
+    e.posture = (health_posture){1,        ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded,
+                                 ph.lying, ph.still_s};
+    e.speed = speed;
+    live(h, &e, 12.0 * 60.0);
+    return h;
+}
+
+/* Standing still filters plasma into the legs: the blood thickens and
+ * the volume drops by a couple of hundred mL in 12 minutes, without the
+ * body counting it lost. Lying down brings it back. */
+static void test_posture_pooling(void)
+{
+    health *h = new_body(61);
+    float blood0 = h->blood, hct0 = h->rbc / h->blood;
+    mem_free(h);
+    h = body_stood(61, 0.0);
+    CHECK(h->leg_pool > 180.0f && h->leg_pool < 320.0f);
+    CHECK(h->blood < blood0 - 0.12f && h->rbc / h->blood > hct0 + 0.01f);
+    CHECK(h->plasma_deficit < 50.0f); /* held in the legs, not lost: nothing refills it */
+    float pooled = h->leg_pool, low = h->blood;
+    health_env e = calm_env();
+    e.posture = lying_as(HEALTH_LIE_BACK);
+    live(h, &e, 12.0 * 60.0);
+    CHECK(h->leg_pool < 0.6f * pooled && h->blood > low + 0.06f);
+    mem_free(h);
+}
+
+/* Walking, the calves pump most of it back; a body with no posture given
+ * (every other health test) never pools at all. */
+static void test_posture_pooling_walk(void)
+{
+    health *walk = body_stood(61, 1.4), *still = body_stood(61, 0.0), *plain = new_body(61);
+    CHECK(walk->leg_pool > 0.2f * still->leg_pool && walk->leg_pool < 0.45f * still->leg_pool);
+    health_env none = calm_env();
+    live(plain, &none, 60.0);
+    CHECK(plain->leg_pool == 0.0f);
+    mem_free(plain);
+    mem_free(still);
+    mem_free(walk);
+}
+
+/* Vomiting out cold: on the back it goes into the lungs, on a side it
+ * runs out of the mouth. */
+static void test_posture_vomit(void)
+{
+    float water[2] = {0};
+    for (int k = 0; k < 2; k++) {
+        health *h = new_body(71);
+        health_env e = calm_env();
+        e.posture = lying_as(k ? HEALTH_LIE_SIDE : HEALTH_LIE_BACK);
+        h->tongue = 0.0f;
+        h->bac = 3.5f;
+        h->stomach_kcal = 500.0f;
+        for (int i = 0; i < 600 * 60 && h->stomach_kcal > 400.0f; i++) {
+            h->conscious = CONS_UNCONSCIOUS;
+            health_step(h, &e, (double)DT);
+        }
+        CHECK(h->stomach_kcal <= 400.0f); /* it came up */
+        water[k] = h->lung_water;
+        mem_free(h);
+    }
+    CHECK(water[0] >= water[1] + 0.1f);
+}
+
 void test_posture_all(void)
 {
-    test_posture_crouch();
-    test_posture_sit();
-    test_posture_rules();
-    test_posture_headroom();
-    test_posture_heights();
-    test_posture_player();
-    test_posture_head_rush();
+    TEST_PART(test_posture_crouch);
+    TEST_PART(test_posture_sit);
+    TEST_PART(test_posture_rules);
+    TEST_PART(test_posture_headroom);
+    TEST_PART(test_posture_heights);
+    TEST_PART(test_posture_player);
+    TEST_PART(test_posture_head_rush);
+    TEST_PART(test_posture_graph);
+    TEST_PART(test_posture_lie);
+    TEST_PART(test_posture_fall);
+    TEST_PART(test_posture_still);
+    TEST_PART(test_posture_player_down);
+    TEST_PART(test_posture_limit);
+    TEST_PART(test_posture_airway);
+    TEST_PART(test_posture_pooling);
+    TEST_PART(test_posture_pooling_walk);
+    TEST_PART(test_posture_vomit);
 }

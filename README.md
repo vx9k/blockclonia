@@ -137,6 +137,8 @@ texture and sound is generated at start-up, and all memory comes from
 | Left Ctrl, or double-tap W | Sprint (hold, or toggle in Settings → Controls) |
 | Left Shift | Crouch while held: the body bends down in about half a second (slower when weak); crouched you sneak, slower, and won't walk off edges. In fly mode: down |
 | C | Sit down on the ground or stand back up (Space stands up too). Both take a couple of seconds, longer when weak, and you can't walk while sitting or getting up |
+| X | Go a step further down: from standing sit, from sitting lie on your back. Space comes a step back up (lying → sitting → standing); C goes all the way up |
+| Alt + A / D | Lying, roll over: back → left side → front → right side, a second and a half each. The view follows the head |
 | Space | Jump / swim up (in fly mode: up) |
 | F | Toggle flying (creative; a spectator always flies) |
 | Left click (hold) | Break the block; takes the material's hardness in seconds, less with the right tool. Strikes a creature or player in reach instead. Fires a held rifle |
@@ -648,7 +650,7 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
             [--threads N] [--pool-mb N] [--gpu N] [--world DIR | --no-save]
             [--config FILE] [--validate] [--no-sound]
             [--play] [--screen title|worlds|backups|create|multiplayer|pause|settings|controls|debug-health|inventory]
-            [--debug] [--camera first|back|front|free] [--pose stand|crouch|sit] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--figures LIST] [--hurt LIST]
+            [--debug] [--camera first|back|front|free] [--pose stand|crouch|sit|back|side|front] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--figures LIST] [--hurt LIST]
             [--frames N] [--screenshot F] [--look YAW,PITCH] [--spawn X,Z]
             [--demo] [--health-panel] [--bench] [--sound-render DIR] [--mem-stats]
             [--host [--port N] [--client-server] | --join ADDR[:PORT]] [--name NAME]

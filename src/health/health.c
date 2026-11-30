@@ -1480,7 +1480,7 @@ static void set_rhythm(health *h, int rhythm)
 static health_posture posture_of(const health_env *e)
 {
     if (e->posture.given) return e->posture;
-    return (health_posture){1, 0.3f, 0.12f, -0.6f, -0.2f, 0.0f};
+    return (health_posture){1, 0.3f, 0.12f, -0.6f, -0.2f, 0.0f, HEALTH_UPRIGHT, 0.0f};
 }
 
 /* Getting the legs up toward the heart (a crouch, sitting down) keeps the
@@ -1621,7 +1621,7 @@ static void account_blood(health *h, float lost_ml, float gh, float dehyd, float
     h->rbc -= lost * hct(h);
     h->water -= lost * 0.8f;
     float vol = circ_volume(&h->cv);
-    h->plasma_deficit = maxf(0.0f, h->base.blood_per_kg * 75.0f - vol);
+    h->plasma_deficit = maxf(0.0f, h->base.blood_per_kg * 75.0f - vol - h->leg_pool); /* held in the legs, not lost */
     /* Past what the nerves alone can hold, about a sixth of the blood,
      * vasopressin and renin's angiotensin II pour out over a minute or
      * two and carry the vessels' tone through a third lost (Schadt and
@@ -2785,7 +2785,7 @@ static void step_catechol(health *h, double dt)
 /* Absorption and clearance of morphine and alcohol, on the survival clock
  * like the painkiller, and the vomiting they bring on: in someone out
  * cold, what comes up can go down into the lungs. */
-static void step_drugs(health *h, float fdt, float gh, int awake)
+static void step_drugs(health *h, float fdt, float gh, int awake, int lying)
 {
     float a = h->opioid_gut * (1.0f - expf(-gh / OPI_ABS_H));
     h->opioid_gut -= a;
@@ -2812,6 +2812,11 @@ static void step_drugs(health *h, float fdt, float gh, int awake)
         health_log(h, "You vomit");
         return;
     }
+    /* On a side or face down it runs out of the mouth. */
+    if (lying == HEALTH_LIE_SIDE || lying == HEALTH_LIE_FRONT) {
+        health_log(h, "Vomited while unconscious");
+        return;
+    }
     h->lung_water += 0.12f;
     h->organ[ORG_LUNGS] = maxf(0.0f, h->organ[ORG_LUNGS] - 0.08f);
     health_log(h, "Vomited while unconscious and breathed it in");
@@ -2827,6 +2832,10 @@ static void step_breathing(health *h, const health_env *e, int arrest, int awake
     /* A weight on the chest (or, less, on the belly, splinting the
      * diaphragm) stops the ribs rising: traumatic asphyxia past ~250 kg. */
     float vent = 1.0f - ramp(h->part[BP_CHEST].crush_load + 0.5f * h->part[BP_ABDOMEN].crush_load, 30.0f, 250.0f);
+    /* Out cold on the back, the slack tongue narrows the throat; on a side
+     * or the front it falls forward, clear of it, which is the point of
+     * the recovery position. */
+    if (!awake && e->posture.given && e->posture.lying == HEALTH_LIE_BACK) vent *= 1.0f - h->tongue;
     int can_air = e->airway == AIRWAY_AIR && vent > 0.08f;
     /* Tissues extract less as the store runs dry and the brain shuts down. */
     h->o2_store = maxf(0.0f, h->o2_store - h->vo2 * fclamp(h->pao2 / 25.0f, 0.3f, 1.0f) / 60.0f * fdt);
@@ -2910,6 +2919,12 @@ int health_cons_of(float level)
 }
 
 int health_awake(const health *h) { return h->conscious >= CONS_DROWSY; }
+
+int health_rise(const health *h)
+{
+    if (h->dead || !health_awake(h) || h->down > SIT_S) return 0;
+    return h->down > 0.0f ? 1 : 2;
+}
 
 int health_depth(const health *h)
 {
@@ -3013,7 +3028,17 @@ static void step_brain(health *h, float cao2_rel, float dehyd, double dt)
     else if (h->glimpse <= 0.0f && frand(h) < (cons == CONS_VOICE ? 0.12f : 0.04f) * fdt)
         h->glimpse = 0.4f + 0.8f * frand(h);
     else h->glimpse = maxf(0.0f, h->glimpse - fdt); /* closed for a step at least before the next */
-    if (cons < CONS_DROWSY && health_awake(h)) health_log(h, "Lost consciousness");
+    if (cons < CONS_DROWSY && health_awake(h)) {
+        health_log(h, "Lost consciousness");
+        /* How far the tongue and soft palate fall back into the throat if
+         * the body ends up on its back: in most unconscious people lying
+         * supine the pharynx narrows, often to closing (Nandi et al. 1991,
+         * see CREDITS.md); about four in ten keep a clear airway. Drawn
+         * from a hash of the stream, so the draw shifts no injury. */
+        uint32_t x = hash32(h->rng ^ 0x70C6E5u);
+        float u = (float)(x >> 8) / 16777216.0f;
+        h->tongue = u < 0.4f ? 0.0f : 0.5f + 0.45f * (u - 0.4f) / 0.6f;
+    }
     /* Coming round soon after a shock: a sharp flash of the pain of it. */
     if (cons >= CONS_DROWSY && !health_awake(h) && h->defib.shocks > 0 && h->defib.since_shock < 30.0f)
         h->wake_flash = 1.0f;
@@ -3174,7 +3199,7 @@ void health_step(health *h, const health_env *e, double dt)
         h->fat = 0.0f;
     }
 
-    step_drugs(h, fdt, gh, awake);
+    step_drugs(h, fdt, gh, awake, e->posture.given ? e->posture.lying : HEALTH_UPRIGHT);
     step_burns(h, gh);
     step_crush(h, gh, dehyd);
 
@@ -3191,10 +3216,10 @@ void health_step(health *h, const health_env *e, double dt)
     /* Out cold or swimming, the body lies flat. Coming round, it lies a
      * while, then sits up hunched before it stands. Otherwise it is held
      * as the posture says. */
-    const int lying = !awake || swimming || h->down > SIT_S;
+    const int lying = !awake || swimming || h->down > SIT_S || (e->posture.given && e->posture.lying);
     const int sitting = !lying && h->down > 0.0f;
     health_posture pos = posture_of(e);
-    if (sitting) pos = (health_posture){1, 0.2f, 0.07f, -0.3f, -0.1f, 0.0f};
+    if (sitting) pos = (health_posture){1, 0.2f, 0.07f, -0.3f, -0.1f, 0.0f, HEALTH_UPRIGHT, 0.0f};
     /* What the brain's vessels aim for: more flow with CO2 and with low
      * oxygen, and thinner blood flows faster. */
     const float brain_want = fclamp(1.0f + 0.025f * (h->paco2 - 40.0f), 0.6f, 1.6f) *
@@ -3332,6 +3357,23 @@ void health_step(health *h, const health_env *e, double dt)
         ci.cpr_p = CPR_MMHG_PER_CM * health_cpr_depth_cm(h->cpr.depth);
         ci.cpr_rate = CPR_RATE;
         ci.cpr_t0 = h->cpr.t0;
+    }
+
+    /* Standing still, the legs' capillaries sit under 60-90 mmHg of
+     * hydrostatic pressure and filter plasma into the tissues faster than
+     * the lymph takes it back: about a tenth of the plasma within half an
+     * hour of quiet standing, the blood thickening as it goes (Hagan et
+     * al. 1978, see CREDITS.md). Sitting, less; walking, the calves pump
+     * most of it back; lying, it returns over about twenty minutes. Only
+     * a body whose posture is given counts it. */
+    if (e->posture.given) {
+        float plasma = h->blood * 1000.0f * (1.0f - hct(h));
+        float quiet = e->speed > 0.5 ? 0.3f : 1.0f;
+        float target = lying ? 0.0f : 0.12f * plasma * ramp(-pos.h_legs, 0.2f, 0.6f) * quiet;
+        float tau = target > h->leg_pool ? 600.0f : (lying ? 1200.0f : 300.0f);
+        float d = (target - h->leg_pool) * (1.0f - expf(-fdt / tau));
+        h->leg_pool += d;
+        h->blood -= d / 1000.0f;
     }
 
     /* Blood volume changed from outside (a burn's plasma, a debug shock):
@@ -4211,6 +4253,8 @@ static const wire_field HEALTH_FIELDS[] = {
     H(faint_drive),
     H(blood_seen),
     H(down),
+    H(tongue),
+    H(leg_pool),
     H(level),
     H(lapse),
     H(glimpse),
