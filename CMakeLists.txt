@@ -45,6 +45,20 @@ endif()
 option(MC_LTO         "Link-time optimisation in Release/MinSizeRel builds" ON)
 option(MC_WERROR      "Treat compiler and shader warnings as errors (CI)" OFF)
 option(MC_NATIVE      "Deprecated alias for MC_CPU=native" OFF)
+option(MC_CCACHE      "Compile through ccache when it is installed (the dev preset turns it on)" OFF)
+# Rebuilds after a branch switch or a header touch are mostly recompiling
+# what was compiled before; ccache hands those back. Only the dev preset
+# uses it: the release builds' PGO and BOLT steps want clean, reproducible
+# compiles, and CI starts with an empty cache anyway.
+if(MC_CCACHE)
+  find_program(MC_CCACHE_PROGRAM ccache)
+  if(MC_CCACHE_PROGRAM)
+    set(CMAKE_C_COMPILER_LAUNCHER "${MC_CCACHE_PROGRAM}")
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${MC_CCACHE_PROGRAM}")
+  else()
+    message(STATUS "ccache not found: compiling without it")
+  endif()
+endif()
 set(MC_CPU "" CACHE STRING
   "CPU to optimise for: empty = compiler default, native, x86-64-v2, x86-64-v3")
 set_property(CACHE MC_CPU PROPERTY STRINGS "" native x86-64-v2 x86-64-v3)
