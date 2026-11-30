@@ -479,15 +479,20 @@ static void test_mix_degrade_hysteresis(void)
 {
     float *buf = mem_alloc(sizeof(float) * 480 * 2);
     sound *s = busy();
-    int voices = 0, order = 0, last = 3, changes = 0;
+    int voices = 0, order = 0, last_v = 64, last_o = 3, back_up = 0;
     float load = 0.0f;
-    for (int k = 0; k < 60; k++) {
-        run_load(s, buf, k % 2 ? 0.6f : 0.3f, 0.5, 0);
+    /* 2 s heavy, then 2 s in the band between the thresholds: long enough
+     * to shed, too short to restore. The mix only ever steps down, and
+     * ends at the floor. More sounds start than the cap allows, so the
+     * voices playing show the cap. */
+    for (int k = 0; k < 20; k++) {
+        run_load(s, buf, k % 2 ? 0.3f : 0.6f, 2.0, 8);
         sound_stats(s, &voices, &load, &order);
-        changes += order != last;
-        last = order;
+        back_up += voices > last_v || order > last_o;
+        last_v = voices;
+        last_o = order;
     }
-    CHECK(changes <= 1);
+    CHECK(back_up == 0 && order == 1 && voices <= 16);
     sound_destroy(s);
     mem_free(buf);
 }
