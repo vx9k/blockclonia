@@ -1553,6 +1553,9 @@ static void frame_menus(game *g, double dt)
         if (!g->in_menu) set_captured(g->win, 1);
     }
     g->inv_was_open = g_in.inv_open;
+    /* Out cold the panel is not drawn (only the vest's screen is), so it
+     * can't stay open and hold a cursor with nothing to point at. */
+    if (!health_awake(&g->hl) && !g->hl.dead) g_in.panel = 0;
     /* The health panel takes the mouse too. */
     if (g_in.panel && !g->panel_was_open) set_captured(g->win, 0);
     else if (!g_in.panel && g->panel_was_open && !g_in.inv_open && !g->in_menu) set_captured(g->win, 1);
