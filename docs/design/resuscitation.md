@@ -321,16 +321,6 @@ It is hidden the rest of the time.
     positions, charge, shock, compressions, depth), with no boxes,
     bevels or buttons, and a thin red ECG line at the bottom;
   - a shock flashes the screen white and jolts it.
-- **The look of the arrest is its own** (decided 2026-11-30): it does
-  not use the field-kit plates from [ui.md](ui.md). It is meant to be
-  frightening, so almost all of the interface is stripped away:
-  - a dark, wet, organic ground of flesh and blood, with veins that
-    creep in from the edges as the brain starves;
-  - the heart as the only large thing on screen;
-  - the controls as a few faint words in the dark (the dial's
-    positions, charge, shock, compressions, depth), with no boxes,
-    bevels or buttons, and a thin red ECG line at the bottom;
-  - a shock flashes the screen white and jolts it.
 - **How it is drawn:** 2D vector shapes in the `ui` batch (quads), no
   new shader, so it costs nothing on the renderer and stays testable
   headless: the geometry is a pure function of the health state, and

@@ -1065,6 +1065,99 @@ static void test_respawn_keeps_bag(void)
     mem_free(h);
 }
 
+/* While the heart is stopped, awake, only the resuscitation controls and
+ * putting the devices on answer; a bandage or a meal waits for a pulse. */
+static void test_arrest_controls_only(void)
+{
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(81);
+    health_vest_wear(h);
+    CHECK(health_arrest_control(TREAT_SHOCK) && health_arrest_control(TREAT_DEFIB_SET + 3));
+    CHECK(health_arrest_control(TREAT_CPR_DEEPER) && !health_arrest_control(TREAT_BANDAGE));
+    CHECK(!health_arrest_control(TREAT_VEST) && !health_arrest_control(TREAT_ADRENALINE));
+    health_arrest(h, RHYTHM_VF);
+    CHECK(health_awake(h));
+    CHECK(health_treat(h, &inv, BP_LARM, TREAT_BANDAGE, 0, msg, sizeof msg) == 0);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_EAT, 0, msg, sizeof msg) == 0);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_DEFIB_UP, 0, msg, sizeof msg) == 1);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_CPR, 0, msg, sizeof msg) == 1);
+    CHECK(health_quick_key(h, TREAT_DEFIB_UP) && health_quick_key(h, TREAT_DEFIB_CHARGE));
+    CHECK(!health_quick_key(h, TREAT_BANDAGE));
+    mem_free(h);
+}
+
+/* Out cold in arrest, every one of the vest's controls queues and lands
+ * after the fog's wait, not just the shock. */
+static void test_out_cold_full_vest(void)
+{
+    health_env e = calm_env();
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(82);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    CHECK(!health_awake(h) && health_can_operate(h));
+    CHECK(health_quick_key(h, TREAT_DEFIB_UP) && health_quick_key(h, TREAT_DEFIB_SYNC));
+    CHECK(!health_quick_key(h, TREAT_CPR_RUN)); /* no compressor on */
+    const int at = health_defib_position(h);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_DEFIB_UP, 0, msg, sizeof msg) == 1 && h->vest.queued);
+    CHECK(health_defib_position(h) == at);
+    live(h, &e, 3.0);
+    CHECK(!h->vest.queued && health_defib_position(h) == at + 1);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_CPR_RUN, 0, msg, sizeof msg) == 0);
+    mem_free(h);
+}
+
+/* Out cold with a beating heart (a blow to the head): watch only. The
+ * vest is on, but nothing answers, not even its shock. */
+static void test_watch_only(void)
+{
+    health_env e = calm_env();
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(83);
+    health_vest_wear(h);
+    health_cpr_wear(h);
+    h->concussion = 120.0f;
+    live(h, &e, 2.0);
+    CHECK(!health_awake(h) && !health_heart_stopped(h));
+    CHECK(!health_can_operate(h));
+    CHECK(!health_quick_key(h, TREAT_SHOCK) && !health_quick_key(h, TREAT_CPR_RUN));
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 0 && !h->vest.queued);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_CPR_RUN, 0, msg, sizeof msg) == 0);
+    live(h, &e, 3.0);
+    CHECK(h->defib.shocks == 0 && !h->cpr.running);
+    mem_free(h);
+}
+
+/* A shock queued out cold is dropped if a pulse comes back before the
+ * hand gets there: it would land on a beating heart. */
+static void test_queued_shock_dropped(void)
+{
+    health_env e = calm_env();
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(84);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    h->brain_o2 = 0.05f; /* the longest wait */
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->vest.queued);
+    const int before = h->defib.shocks;
+    h->rhythm = RHYTHM_SINUS; /* as a shock that worked leaves it */
+    h->hr = 70.0f;
+    health_rosc(h);
+    live(h, &e, 3.0);
+    CHECK(!h->vest.queued && h->defib.shocks == before);
+    mem_free(h);
+}
+
 void test_defib_all(void)
 {
     TEST_PART(test_vest_queue);
@@ -1103,4 +1196,8 @@ void test_defib_all(void)
     TEST_PART(test_vest_off_at_death);
     TEST_PART(test_vest_weight);
     TEST_PART(test_vest_treat);
+    TEST_PART(test_arrest_controls_only);
+    TEST_PART(test_out_cold_full_vest);
+    TEST_PART(test_watch_only);
+    TEST_PART(test_queued_shock_dropped);
 }
