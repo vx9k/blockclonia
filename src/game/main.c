@@ -1553,6 +1553,9 @@ static void frame_menus(game *g, double dt)
         if (!g->in_menu) set_captured(g->win, 1);
     }
     g->inv_was_open = g_in.inv_open;
+    /* Out cold the panel is not drawn (only the vest's screen is), so it
+     * can't stay open and hold a cursor with nothing to point at. */
+    if (!health_awake(&g->hl) && !g->hl.dead) g_in.panel = 0;
     /* The health panel takes the mouse too. */
     if (g_in.panel && !g->panel_was_open) set_captured(g->win, 0);
     else if (!g_in.panel && g->panel_was_open && !g_in.inv_open && !g->in_menu) set_captured(g->win, 1);
@@ -2213,6 +2216,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
     v.underwater = block_fluid(eye_block);
     if (v.underwater) fluid_view(eye_block, v.under_fog, &v.under_range);
     v.time = (float)fmod(now, 3600.0);
+    v.slow_time = (float)fmod(now, 86400.0);
     v.sway = g->st.sway;
     /* Brightness lifts the darkest light toward dusk; days are unchanged. */
     v.daylight = fmaxf(thermo_daylight(g->th), 0.006f * (float)g->st.brightness);

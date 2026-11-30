@@ -305,6 +305,7 @@ static const tag_field HEALTH_F[] = {
     TAG_I32R(health, dead, 0, 1),
     TAG_I32R(health, cause, DEATH_NONE, DEATH_OVERDOSE),
     TAG_F32(health, hurt_flash),
+    TAG_F32(health, wake_flash),
     TAG_F64(health, t),
     /* xorshift streams stay at zero forever, so zero is never valid. */
     TAG_AS("rng", health, rng, TAG_U32, 4u, 1, 4294967295.0),
@@ -331,6 +332,10 @@ const tag_table g_health_tags = TAG_TABLE(HEALTH_F);
 
 void health_loaded(health *h)
 {
+    /* The vest and its AED agree: none running without a vest, none idle
+     * in a worn one. */
+    if (!h->vest.worn && h->defib.phase != DEFIB_OFF) health_vest(h, 0);
+    if (h->vest.worn && h->defib.phase == DEFIB_OFF) health_vest_wear(h);
     /* The event log is printed on the HUD: every line ends inside its
      * buffer and holds no control characters. */
     for (int i = 0; i < HEALTH_LOG; i++) {

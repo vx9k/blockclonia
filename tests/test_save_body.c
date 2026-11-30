@@ -85,6 +85,22 @@ static void test_body_vest_round_trip(void)
     mem_free(back);
 }
 
+/* A record whose vest and AED disagree loads agreeing: no AED running
+ * without a vest, no worn vest whose AED never runs. */
+static void test_vest_defib_agree(void)
+{
+    health *back = mem_alloc(sizeof *back);
+    health *h = battered(6u, 0, 0, 1.0);
+    health_vest_wear(h);
+    h->vest.worn = 0;
+    CHECK(trip(h, back) == 0 && !back->vest.worn && back->defib.phase == DEFIB_OFF);
+    health_vest(h, 0);
+    h->vest.worn = 1;
+    CHECK(trip(h, back) == 0 && back->vest.worn && back->defib.phase != DEFIB_OFF);
+    mem_free(h);
+    mem_free(back);
+}
+
 /* Item ids moved when the defibrillator item went: an inventory saved
  * under the old section is left out, not read with every item shifted. */
 static void test_old_inventory_skipped(void)
@@ -489,6 +505,7 @@ void test_save_body_all(void)
     TEST_PART(test_body_round_trip);
     TEST_PART(test_body_vest_round_trip);
     TEST_PART(test_old_inventory_skipped);
+    TEST_PART(test_vest_defib_agree);
     TEST_PART(test_body_steps_on);
     TEST_PART(test_body_dead_stays_dead);
     TEST_PART(test_body_refuses_damage);

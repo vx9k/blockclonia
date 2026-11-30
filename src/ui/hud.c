@@ -127,6 +127,7 @@ static void effects(ui *u, const health *h, const hud_state *s)
     health_senses sn = health_get_senses(h);
     if (sn.jaundice > 0.0f) ui_rect(u, 0, 0, u->w, u->h, ui_rgba(200, 170, 20, (int)(45.0f * sn.jaundice)));
     if (h->hurt_flash > 0.0f) vignette(u, 0.6f * h->hurt_flash, ui_rgba(200, 0, 0, 0));
+    if (h->wake_flash > 0.0f) vignette(u, 0.7f * h->wake_flash, ui_rgba(255, 255, 255, 0));
     /* The heart has stopped: a red edge that beats, and plain words. How
      * long is left is never shown; the dark closing in says it. */
     const float alarm = health_arrest_alarm(h);
@@ -341,6 +342,7 @@ static float approach(float cur, float target, float dt, float tau)
 
 void hud_update(hud_state *s, const health *h, float dt)
 {
+    s->clock = fmodf(s->clock + dt, 3600.0f);
     alert cur[HUD_ALERTS] = {0};
     int n = h->dead ? 0 : collect_alerts(h, cur, s->debug ? 3 : 6);
     hud_alert next[HUD_ALERTS] = {0};
@@ -979,9 +981,9 @@ static void death_screen(ui *u, const health *h)
 /* Out cold with the vest on: the vest's screen seen through the dark, the
  * trace narrowing as the brain's reserve goes, and its two keys drifting
  * further from the hand (health_panel_drift). */
-static void arrest_view(ui *u, const health *h)
+static void arrest_view(ui *u, const health *h, const hud_state *s)
 {
-    const float drift = health_panel_drift(h), t = (float)h->t;
+    const float drift = health_panel_drift(h), t = s->clock; /* the frame clock: smooth at any rate */
     const float dx = 6.0f * drift * sinf(1.3f * t), dy = 6.0f * drift * cosf(0.9f * t);
     const float a = 1.0f - 0.5f * drift * (0.5f + 0.5f * sinf(7.0f * t));
     const float w = 300.0f, x = (u->w - w) * 0.5f, y = u->h * 0.35f, rh = 40.0f;
@@ -996,8 +998,8 @@ static void arrest_view(ui *u, const health *h)
     defib_prompt(h, b, sizeof b);
     ui_text(u, (u->w - ui_text_width(b, 1)) * 0.5f + dx, y + rh + 8 + dy, 1, ui_rgba(200, 200, 210, (int)(200.0f * a)),
             b);
-    const char *keys = h->vest.queued ? "..." : "J  shock now      G  vest off";
-    ui_text(u, (u->w - ui_text_width(keys, 1)) * 0.5f - dx, y + rh + 24 - dy, 1,
+    const char *keys = h->vest.queued ? "..." : "J  shock now";
+    ui_text(u, (u->w - ui_text_width(keys, 1)) * 0.5f - dx, y + rh + 24 + dy, 1,
             ui_rgba(150, 150, 165, (int)(170.0f * a)), keys);
 }
 
@@ -1012,7 +1014,7 @@ void hud_draw(ui *u, const health *h, hud_state *s)
     /* Out cold, only what the senses still reach: the vest's screen if it
      * is worn, else nothing but the depth word effects() drew. */
     if (!health_awake(h)) {
-        if (health_can_operate(h)) arrest_view(u, h);
+        if (health_can_operate(h)) arrest_view(u, h, s);
     } else if (s->panel) panel(u, h, s);
     else hud(u, h, s);
 }

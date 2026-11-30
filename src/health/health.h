@@ -344,8 +344,9 @@ typedef struct health {
     float glimpse; /* s left of an unresponsive body's eyes opening on the world */
 
     int dead, cause;
-    float hurt_flash;                 /* 0..1, for the screen */
-    double t;                         /* s since spawn */
+    float hurt_flash; /* 0..1, for the screen */
+    float wake_flash; /* 0..1, white: coming round after a shock */
+    double t; /* s since spawn */
     uint32_t rng;
 
     health_baseline base; /* this body's constitution */
