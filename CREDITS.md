@@ -139,3 +139,12 @@ The sound overhaul adds the next entries
   system with and without accompanying picture", 2022.
   <https://www.itu.int/rec/R-REC-BS.775>. The speaker angles of the
   stereo, 5.1 and 7.1 layouts. `src/audio/ambi_decode.c`.
+- ITU-R, Recommendation BS.1770-5, "Algorithms to measure audio
+  programme loudness and true-peak audio level", 2023.
+  <https://www.itu.int/rec/R-REC-BS.1770>. K-weighting, the 400 ms
+  blocks and the absolute and relative gates that level every sound
+  family and that `--sound-render` reports. `src/audio/loudness.c`.
+- EBU, Tech 3341, "Loudness metering: 'EBU mode' metering to supplement
+  EBU R 128 loudness normalisation", version 4.0, 2023.
+  <https://tech.ebu.ch/publications/tech3341>. The test signal the
+  loudness test reads -23 LUFS from. `tests/test_ambi.c`.

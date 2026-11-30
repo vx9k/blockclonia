@@ -181,6 +181,7 @@ set(MC_CORE_SOURCES
   src/audio/ambi.c
   src/audio/ambi_decode.c
   src/audio/hrtf.c
+  src/audio/loudness.c
   src/audio/sound.c
   src/audio/sound_synth.c
   src/health/survival.c

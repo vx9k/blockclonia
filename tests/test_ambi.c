@@ -4,6 +4,7 @@
 #include "ambi.h"
 #include "ambi_decode.h"
 #include "hrtf.h"
+#include "loudness.h"
 #include "mem.h"
 #include "test_util.h"
 
@@ -371,6 +372,66 @@ static void test_decoder_denormal_tail(void)
     ambi_decoder_destroy(d);
 }
 
+/* A stereo sine, `db` dBFS peak in both channels, for `sec` seconds. */
+static float *sine_stereo(float hz, float db, float sec, uint32_t rate, uint32_t *frames)
+{
+    uint32_t n = (uint32_t)(sec * (float)rate);
+    float *x = mem_alloc(mem_array_size(2 * (size_t)n, sizeof *x));
+    float a = powf(10.0f, db / 20.0f);
+    for (uint32_t i = 0; i < n; i++) {
+        float v = a * sinf(2.0f * PI_F * hz * (float)i / (float)rate);
+        x[2 * i] = v;
+        x[2 * i + 1] = v;
+    }
+    *frames = n;
+    return x;
+}
+
+/* EBU Tech 3341 case 1: a 1 kHz stereo sine at -23 dBFS reads -23 LUFS. */
+static void test_lufs_tech3341(void)
+{
+    uint32_t n = 0;
+    float *x = sine_stereo(1000.0f, -23.0f, 20.0f, 48000, &n);
+    CHECK(fabsf(loudness_lufs(x, 2, n, 48000) + 23.0f) <= 0.1f);
+    float *z = mem_calloc(1000, sizeof *z);
+    CHECK(loudness_lufs(z, 2, 500, 48000) == -120.0f);
+    mem_free(z);
+    mem_free(x);
+}
+
+/* The relative gate drops the quiet half of a loud-then-quiet signal. */
+static void test_lufs_gate(void)
+{
+    uint32_t n = 0, m = 0;
+    float *a = sine_stereo(1000.0f, -23.0f, 10.0f, 48000, &n);
+    float *b = sine_stereo(1000.0f, -60.0f, 10.0f, 48000, &m);
+    float *x = mem_alloc(mem_array_size(2 * (size_t)(n + m), sizeof *x));
+    for (uint32_t i = 0; i < 2 * n; i++) x[i] = a[i];
+    for (uint32_t i = 0; i < 2 * m; i++) x[2 * n + i] = b[i];
+    CHECK(fabsf(loudness_lufs(x, 2, n + m, 48000) + 23.0f) <= 0.3f);
+    mem_free(x);
+    mem_free(a);
+    mem_free(b);
+}
+
+/* A clip shorter than one 400 ms block is still measured. */
+static void test_lufs_short(void)
+{
+    uint32_t n = 0;
+    float *x = sine_stereo(1000.0f, -23.0f, 0.2f, 48000, &n);
+    float l = loudness_lufs(x, 2, n, 48000);
+    CHECK(isfinite(l) && fabsf(l + 23.0f) <= 1.0f);
+    mem_free(x);
+}
+
+static void test_lufs_rate_44k(void)
+{
+    uint32_t n = 0;
+    float *x = sine_stereo(1000.0f, -23.0f, 20.0f, 44100, &n);
+    CHECK(fabsf(loudness_lufs(x, 2, n, 44100) + 23.0f) <= 0.15f);
+    mem_free(x);
+}
+
 void test_ambi_all(void)
 {
     test_ambi_known_values();
@@ -388,4 +449,8 @@ void test_ambi_all(void)
     test_decode_order_switch();
     test_decode_ambix_identity();
     test_decoder_denormal_tail();
+    test_lufs_tech3341();
+    test_lufs_gate();
+    test_lufs_short();
+    test_lufs_rate_44k();
 }
