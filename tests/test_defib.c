@@ -1024,6 +1024,38 @@ static void test_device_controls(void)
     mem_free(h);
 }
 
+/* The AED says each step of its cycle on fibrillation, in order:
+ * analysing, shock advised and charging, stand clear, delivered (before
+ * it analyses again); on a flat line it advises no shock. */
+static void test_aed_prompts(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(30);
+    health_vest_wear(h);
+    live(h, &e, 1.0);
+    h->rhythm = RHYTHM_VF;
+    h->vf_coarse = 1.0f;
+    static const char *const STEPS[4] = {"analysing", "shock advised", "stand clear", "delivered"};
+    int seen = 0;
+    for (int i = 0; i < 400 && seen < 4; i++) {
+        live(h, &e, 0.1);
+        if (alert_says(h, STEPS[seen])) seen++;
+    }
+    CHECK(seen == 4 && h->defib.shocks == 1);
+
+    health *flat = new_body(31);
+    health_vest_wear(flat);
+    flat->rhythm = RHYTHM_ASYSTOLE;
+    int advised = 0;
+    for (int i = 0; i < 200 && !advised; i++) {
+        live(flat, &e, 0.1);
+        advised = alert_says(flat, "no shock advised");
+    }
+    CHECK(advised && flat->defib.shocks == 0);
+    mem_free(flat);
+    mem_free(h);
+}
+
 static void test_respawn_keeps_bag(void)
 {
     health *h = new_body(75);
@@ -1046,6 +1078,7 @@ void test_defib_all(void)
     TEST_PART(test_vf_fades);
     TEST_PART(test_dial_steps);
     TEST_PART(test_knob_edges);
+    TEST_PART(test_aed_prompts);
     TEST_PART(test_manual_charge);
     TEST_PART(test_sync_shock);
     TEST_PART(test_cardioversion_energy);

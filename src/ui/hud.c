@@ -183,6 +183,12 @@ static int defib_prompt(const health *h, char *buf, size_t n)
 {
     const defib_state *d = &h->defib;
     int arrest = !health_rhythm_perfusing(h->rhythm);
+    /* The AED analyses again straight after a shock; say the shock went
+     * first, or the player never hears that it did. */
+    if (d->shocks && d->since_shock < 2.0f && (d->phase == DEFIB_ANALYSE || d->phase == DEFIB_MONITOR)) {
+        snprintf(buf, n, "Defibrillator: shock %d delivered", d->shocks);
+        return 3;
+    }
     switch (d->phase) {
     case DEFIB_ANALYSE: snprintf(buf, n, "Defibrillator: analysing rhythm"); return arrest ? 3 : 1;
     case DEFIB_CHARGE:
@@ -796,6 +802,10 @@ static void screen_status(const health *h, char *b, size_t n)
 {
     const defib_state *d = &h->defib;
     const int arrest = !health_rhythm_perfusing(h->rhythm);
+    if (d->shocks && d->since_shock < 2.0f && (d->phase == DEFIB_ANALYSE || d->phase == DEFIB_MONITOR)) {
+        snprintf(b, n, "SHOCK %d DELIVERED", d->shocks);
+        return;
+    }
     switch (d->phase) {
     case DEFIB_ANALYSE: snprintf(b, n, "ANALYSING - HANDS OFF"); return;
     case DEFIB_CHARGE:
