@@ -84,7 +84,7 @@ void main()
     // round the centre so it closes up seamlessly, drifts with time so no
     // two faints look alike, and the edge pulls in a little on each beat.
     if (pc.ragged > 0.0) {
-        float a = atan(d.y, d.x);
+        float a = atan(d.y, d.x + 1e-6); // atan(0, 0) is undefined at the centre pixel
         vec2 ring = vec2(cos(a), sin(a)) * 1.7 + vec2(pc.time * 0.11, pc.time * -0.07);
         float n = noise(ring) * 0.65 + noise(ring * 2.3 + 5.0) * 0.35;
         float reach = mix(0.95, 0.03, pc.ragged) * (0.7 + 0.6 * n) * (1.0 - 0.08 * pc.beat);

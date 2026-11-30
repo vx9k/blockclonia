@@ -81,6 +81,7 @@ typedef struct {
     /* Passing out, 0..1 (health_senses): the uneven dark closing in, the
      * beat it pulses with, and the dreams of a starved brain. */
     float ragged, beat, dream;
+    float slow_time; /* s, wraps daily: the post pass's slow noise, which an hourly wrap would make jump */
     int ui_quads;        /* overlay quads written to renderer_ui_buffer() this frame */
 } render_view;
 

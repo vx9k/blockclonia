@@ -226,6 +226,7 @@ typedef struct {
     float weight[BLOOM_TAPS], offset[BLOOM_TAPS];
 } push_bloom;
 _Static_assert(sizeof(push_bloom) == 48, "bloom.frag's BloomPush");
+_Static_assert(sizeof(push_post) == 48, "post.frag's PostPush");
 
 #define PUSH_FRAG_OFFSET 96u
 _Static_assert(sizeof(push_vert) == PUSH_FRAG_OFFSET, "push_vert must end where push_frag starts");
@@ -3731,7 +3732,7 @@ static void draw_post(renderer *r, VkCommandBuffer cmd, frame *f, const render_v
                     clampf(v->ragged, 0.0f, 1.0f),
                     clampf(v->beat, 0.0f, 1.0f),
                     clampf(v->dream, 0.0f, 1.0f),
-                    v->time};
+                    v->slow_time};
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->p_post);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->post_layout, 0, 1, &r->post_dset, 0, NULL);
     vkCmdPushConstants(cmd, r->post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pp, &pp);
