@@ -12,11 +12,18 @@ unless it says otherwise.
 0. **The sound overhaul** (#110, [docs/design/sound.md](docs/design/sound.md)),
    first since 2026-11-23: every sound today is a placeholder that sounds
    artificial. The optimisation series is paused until it is done.
-   - [ ] S0: `--sound-render`, every sound to WAV, dry and in fixed settings
-   - [ ] S1: occlusion, air absorption, propagation delay, under water,
-         reverb from the space around the listener
-   - [ ] S2: sound through openings, a head model, hearing for creatures
-   - [ ] S3: every sound re-synthesized, family by family
+   Redesigned 2026-11-29: hybrid baked and live synthesis, an ambisonic
+   bus, full propagation with wave effects, no music.
+   - [ ] S0: `--sound-render` on the new engine (binaural and AmbiX
+         renders) and the A/B listening page
+   - [ ] S1: engine core: live voices, the processing graph, the
+         ambisonic bus, binaural and speaker decoders, the audio budget
+   - [ ] S2: occlusion, air absorption, delay and Doppler, reverb,
+         openings and diffraction, ground and atmosphere, under water,
+         creature hearing
+   - [ ] S3: every sound re-synthesized, family by family, medical
+         devices first
+   - [ ] S4: hearing damage and subtitles
 1. **The underground series** (see [World generation](#world-generation)):
    - [x] Each block's material class in the block table (#68)
    - [x] 32-bit item ids (#70)

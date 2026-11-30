@@ -162,9 +162,11 @@ clang 21 (Ubuntu 26.04), clang 22 (Alpine 3.24) and macOS's Apple clang.
 - The audio callback runs on the device's thread: **no locks, allocation,
   I/O or logging there.** The game thread talks to it only through the
   lock-free command ring in `sound.c`.
-- Every sound is synthesized at start-up; the project ships no audio or
-  image files. Keep synthesis under ~100 ms total on a desktop CPU
-  (`test_sound` has a benchmark).
+- Every sound is synthesized; the project ships no audio or image files.
+  Impacts are baked at start-up, on worker threads and within ~100 ms
+  total on a desktop CPU (`test_sound` has a benchmark). Continuous
+  sounds are synthesized live on the audio thread, within the audio
+  budget `sys_plan` sets.
 - **Today's sounds are placeholders.** The maintainer finds every one of
   them artificial, and the overhaul in
   [`docs/design/sound.md`](docs/design/sound.md) (issue #110) replaces
