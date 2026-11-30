@@ -27,14 +27,17 @@ void survival_env(const world *w, const player *p, const survival_before *b, int
     e->jumped = b->on_ground && !p->on_ground && p->vel.y > 3.0;
     e->actions = actions;
     e->invulnerable = p->flying || !mode_body(p->mode);
-    e->crouched = p->sneaking && p->on_ground;
+    if (!p->flying) {
+        posture_heights ph = posture_get_heights(&p->posture);
+        e->posture = (health_posture){1, ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded};
+    }
     e->water_temp = SURVIVAL_WATER_TEMP;
     e->air_temp = e->contact_temp = SURVIVAL_AIR_TEMP;
     /* Standing on a burning campfire (or in one) puts the legs in flames. */
     if (!p->flying)
         for (int k = 0; k < 3 && !e->in_fire; k++)
             e->in_fire = block_at(w, dv3(p->pos.x, p->pos.y - 0.05 + 0.5 * k, p->pos.z)) == B_CAMPFIRE;
-    uint8_t eye = block_at(w, dv3(p->pos.x, p->pos.y + PLAYER_EYE, p->pos.z));
+    uint8_t eye = block_at(w, dv3(p->pos.x, p->pos.y + player_eye(p), p->pos.z));
     if (block_fluid(eye)) e->airway = AIRWAY_WATER; /* any liquid drowns */
     else if (block_solid(eye) && block_opaque(eye)) e->airway = AIRWAY_BLOCKED; /* buried */
     else e->airway = AIRWAY_AIR;
@@ -103,9 +106,15 @@ void survival_limit_input(const health *h, const player *p, player_input *in)
     if (p->flying || !mode_body(p->mode)) return; /* flight and creative ignore the body */
     health_limits l = health_get_limits(h);
     if (!l.has_control) {
+        /* A body that has lost control can't get up either: it stays
+         * sitting if it sat. */
+        int sit = in->sit;
         memset(in, 0, sizeof *in);
+        in->sit = sit;
+        in->weak = 1.0f;
         return;
     }
+    in->weak = 1.0f - fminf(fmaxf(l.move_scale, 0.0f), 1.0f);
     /* Cap the direction at full speed before the body slows it. Physics
      * caps it too, but after this scaling that would stretch a hurt
      * player's diagonal (0.8, 0.8) back to full speed. */
@@ -167,9 +176,14 @@ static const tag_field PLAYER_F[] = {
     TAG_F64R(player, fall_speed, -1000.0, 1000.0),
     TAG_F32R(player, height, 0.0, 3.0),
     TAG_F32R(player, half_w, 0.0, 2.0),
+    TAG_I32R(player, posture.kind, 0, POSTURE_KINDS - 1),
+    TAG_I32R(player, posture.from, 0, POSTURE_KINDS - 1),
+    TAG_F32R(player, posture.t, 0.0, 60.0),
+    TAG_F32R(player, posture.dur, 0.0, 60.0),
+    TAG_F32R(player, posture.crouch, 0.0, 1.0),
 };
 static const tag_table PLAYER_TAGS = TAG_TABLE(PLAYER_F);
-_Static_assert(sizeof(player) == 136, "a field changed in player: update PLAYER_F (survival.c)");
+_Static_assert(sizeof(player) == 160, "a field changed in player: update PLAYER_F (survival.c)");
 
 static const uint8_t PLAYER_MAGIC[4] = {'M', 'C', 'P', 'R'};
 
@@ -230,7 +244,7 @@ int survival_decode_player(player *p, inventory *inv, health *h, const uint8_t *
 int survival_water_nearby(const world *w, const player *p, vec3 dir)
 {
     if (p->submerged > 0.1) return 1;
-    dvec3 eye = dv3(p->pos.x, p->pos.y + PLAYER_EYE, p->pos.z);
+    dvec3 eye = dv3(p->pos.x, p->pos.y + player_eye(p), p->pos.z);
     for (int k = 0; k <= 15; k++) { /* 20 cm steps out to 3 m */
         double t = 0.2 * k;
         uint8_t id = block_at(w, dv3(eye.x + (double)dir.x * t, eye.y + (double)dir.y * t, eye.z + (double)dir.z * t));

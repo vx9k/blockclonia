@@ -115,6 +115,11 @@ static const char *const CAMERAS[] = {"first", "back", "front", "free"};
 static int cameras_count(void) { return 4; }
 static const char *cameras_get(int i) { return CAMERAS[i]; }
 
+/* The OPTION_POSE_* order, from 1. */
+static const char *const POSES[] = {"stand", "crouch", "sit"};
+static int poses_count(void) { return 3; }
+static const char *poses_get(int i) { return POSES[i]; }
+
 static const char *const MODES[MODE_COUNT] = {"survival", "creative", "hardcore", "spectator"};
 static int modes_count(void) { return MODE_COUNT; }
 static const char *modes_get(int i) { return MODES[i]; }
@@ -135,12 +140,13 @@ static const value_list L_CREATURES = {"creatures", "creature", "what --mobs tak
 static const value_list L_GAITS = {"gaits", "gait", "what --figures takes", gaits_count, gaits_get};
 static const value_list L_SCREENS = {"screens", "screen", "what --screen opens", screens_count, screens_get};
 static const value_list L_CAMERAS = {"cameras", "camera", "what --camera takes", cameras_count, cameras_get};
+static const value_list L_POSES = {"poses", "pose", "what --pose takes", poses_count, poses_get};
 static const value_list L_MODES = {"modes", "mode", "what --mode takes", modes_count, modes_get};
 static const value_list L_COLORS = {"colors", "colour setting", "what --color takes", colors_count, colors_get};
 static const value_list L_SHELLS = {"shells", "shell", "what --completions writes for", shells_count, shells_get};
 
-static const value_list *const LISTS[] = {&L_ITEMS,   &L_INJURIES, &L_CREATURES, &L_GAITS, &L_SCREENS,
-                                          &L_CAMERAS, &L_MODES,    &L_COLORS,    &L_SHELLS};
+static const value_list *const LISTS[] = {&L_ITEMS,   &L_INJURIES, &L_CREATURES, &L_GAITS,  &L_SCREENS,
+                                          &L_CAMERAS, &L_POSES,    &L_MODES,     &L_COLORS, &L_SHELLS};
 #define LIST_COUNT (int)(sizeof LISTS / sizeof LISTS[0])
 
 static int list_find(const value_list *l, const char *v)
@@ -332,6 +338,8 @@ static const option_def OPTS[] = {
      "start with the F3 overlay on", NULL, NULL, NULL, C_NONE, A_NONE, 0},
     {"camera", "NAME", G_PLAY, OPT_CHOICE, F(camera), 0, 0, &L_CAMERAS, NULL, NULL,
      "start in this view (free: the debug camera)", "first", "back", NULL, C_NONE, A_NONE, 0},
+    {"pose", "NAME", G_PLAY, OPT_CHOICE, F(pose), 0, 0, &L_POSES, NULL, NULL,
+     "start in this posture (crouch: held until the end)", "stand", "sit", NULL, C_NONE, A_NONE, 0},
     {"give", "LIST", G_PLAY, OPT_LIST, F(give), 0, 255, &L_ITEMS, NULL, NULL,
      "start with these items, NAME or NAME:COUNT", NULL, "log:8,sand:4", NULL, C_NONE, A_NONE, 1},
     {"mobs", "LIST", G_PLAY, OPT_LIST, F(mobs), 0, 255, &L_CREATURES, NULL, NULL,

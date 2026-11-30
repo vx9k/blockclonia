@@ -617,8 +617,39 @@ static void test_blood_follows_pose(void)
     mem_free(h);
 }
 
+/* More stains than the frame has room for: the nearest are drawn, and a
+ * figure added before them (main.c adds blood last) is never crowded
+ * out. */
+static void test_blood_nearest_first(void)
+{
+    blood_state b = {0};
+    blood_init(&b, 4096, 9u);
+    /* A line of stains on the floor, every 0.25 m out to 1 km, in an
+     * order unrelated to distance. */
+    for (int i = 0; i < b.max_stains; i++) {
+        int k = (i * 2027) % b.max_stains;
+        b.stain[i] = (blood_stain){.pos = dv3(0.25 * k, 64.0, 0.0), .ml = 40.0f, .face = 3, .live = 1};
+    }
+    enum { ROOM = 400 };
+    entity_instance out[ROOM] = {0};
+    dvec3 eye = dv3(0.0, 65.6, 0.0);
+    int n = blood_build(&b, NULL, NULL, eye, 1.0f, out, ROOM);
+    CHECK(n == ROOM);
+    /* ROOM boxes are ROOM / 4 stains; the farthest drawn is within the
+     * nearest ROOM / 4 + one 2 m band of them (8 stains). */
+    float far = 0.0f;
+    for (int i = 0; i < n; i++) far = fmaxf(far, fabsf(out[i].pos[0]));
+    CHECK(far <= 0.25f * (float)(ROOM / 4 + 8) + 1.0f);
+    /* All of them fit: all are drawn. */
+    entity_instance *all = mem_calloc((size_t)b.max_stains * 4, sizeof *all);
+    CHECK(blood_build(&b, NULL, NULL, eye, 1.0f, all, b.max_stains * 4) == b.max_stains * 4);
+    mem_free(all);
+    blood_free(&b);
+}
+
 void test_blood_all(void)
 {
+    test_blood_nearest_first();
     test_blood_follows_pose();
     test_blood_from_health();
     test_blood_drips();

@@ -581,9 +581,18 @@ static void hud(ui *u, const health *h, const hud_state *s)
     if (s->mode_hint)
         ui_text_shadow(u, (u->w - ui_text_width(s->mode_hint, 1)) * 0.5f, by - 42, 1, C_DIM, s->mode_hint);
     if (!s->hide_hints) {
-        const char *hint = s->chat ? "H: health   Tab: inventory   T: chat" : "H: health   Tab: inventory";
+        const char *hint = hud_key_hint(s);
         ui_text_shadow(u, u->w - ui_text_width(hint, 1) - 4, by, 1, ui_alpha(C_DIM, 0.8f), hint);
     }
+}
+
+const char *hud_key_hint(const hud_state *s)
+{
+    /* Sitting, the way up comes first: nothing else says how. */
+    if (s->sitting)
+        return s->chat ? "C: stand up   H: health   Tab: inventory   T: chat"
+                       : "C: stand up   H: health   Tab: inventory";
+    return s->chat ? "H: health   Tab: inventory   T: chat" : "H: health   Tab: inventory";
 }
 
 /* ----------------------------------------------------------- panel */

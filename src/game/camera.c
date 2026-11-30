@@ -21,7 +21,10 @@ camera_pose camera_update(camera_anim *c, const player *p, float landing, float 
     }
     c->bob = anim_approach(c->bob, walking ? anim_clamp01(hs / (float)SPRINT_SPEED * 1.25f) : 0.0f, 8.0f, dt);
     c->sprint = anim_approach(c->sprint, p->sprinting ? 1.0f : 0.0f, 6.0f, dt);
-    c->crouch = anim_approach(c->crouch, p->sneaking ? 0.3f : 0.0f, 12.0f, dt);
+    /* A body with its own height (an animal) only sneaks; a player's eyes
+     * sit where the posture holds them. */
+    float drop = p->height > 0.0f ? (p->sneaking ? 0.3f : 0.0f) : (float)PLAYER_EYE - posture_eye(&p->posture);
+    c->crouch = anim_approach(c->crouch, drop, 12.0f, dt);
     c->swim = anim_approach(c->swim, p->submerged > 0.6 && !p->flying ? 1.0f : 0.0f, 3.0f, dt);
 
     /* Landing: an impulse into a critically damped spring, bigger for a

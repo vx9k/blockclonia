@@ -61,6 +61,7 @@ void run_steps(test_world *t, player *p, const player_input *in, int n);
 
 health *new_body(uint32_t seed);   /* mem_free it */
 health_env calm_env(void);         /* standing still in mild air */
+health_posture held(float crouch, int sit); /* a settled posture, as the circulation gets it */
 void live(health *h, const health_env *e, double seconds); /* 60 Hz steps */
 
 /* File-system helpers for the tests' scratch files. */
@@ -125,6 +126,7 @@ void test_bloom_all(void);
 void test_thoughts_all(void);
 void test_drugs_all(void);
 void test_faint_all(void);
+void test_posture_all(void);
 void test_fear_all(void);
 void test_conscious_all(void);
 void test_impair_all(void);

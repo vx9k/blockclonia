@@ -266,6 +266,14 @@ typedef struct {
     int vary;
 } health_baseline;
 
+/* How the body is held, as the circulation feels it: m above the heart of
+ * the head, the carotid sinus, the legs' veins and the gut's, and how
+ * folded the legs are (0..1). Unless given is set, the body stands. */
+typedef struct {
+    int given;
+    float h_head, h_neck, h_legs, h_splanch, legs_folded;
+} health_posture;
+
 typedef struct {
     double speed;         /* horizontal speed, m/s */
     double submerged;     /* 0..1 of the body in water */
@@ -281,7 +289,7 @@ typedef struct {
     double contact_temp;  /* degrees C of the surface under the feet */
     int in_fire;          /* the body is standing in flames */
     double wind;          /* m/s of air moving past besides the body's own speed */
-    int crouched;         /* crouching (sneak): the head nearer the heart */
+    health_posture posture; /* how the body is held; left zero, it stands */
     float fear;           /* 0..1: a predator hunting the body nearby (mobs_fear) */
     float dark;           /* 0..1: how dark it is around the eyes (lightfx_dark) */
     float bearing_down;   /* 0..1 straining against a closed throat (Valsalva) */

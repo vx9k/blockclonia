@@ -13,6 +13,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
+/* --pose's values (0: not given). */
+enum { OPTION_POSE_STAND = 1, OPTION_POSE_CROUCH, OPTION_POSE_SIT };
+
 typedef struct {
     uint32_t seed;
     int have_seed;
@@ -35,6 +38,7 @@ typedef struct {
     const char *screen;  /* open this screen at start (screenshots) */
     int debug;           /* start with F3 on */
     int camera;          /* --camera: CAM_* + 1, 0 for first person */
+    int pose;            /* --pose: OPTION_POSE_*, 0 for standing */
     const char *give;    /* items to start with: "stone:32,apple:3" */
     const char *mobs;    /* creatures to stand in front of the player: "wolf,boar" */
     const char *figures; /* players' figures to stand in front: "walk,run" */

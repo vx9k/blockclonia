@@ -3,6 +3,7 @@
  * pace with the ground the same way at any frame rate. */
 #include "avatar.h"
 #include "block.h"
+#include "posture.h"
 #include "test_util.h"
 #include "texgen.h"
 
@@ -304,7 +305,7 @@ static void test_avatar_garbage(void)
     avatar_anim_update(&a, 1.0, 1.0, 0, 0, NAN);
     avatar_anim_update(&a, 1.1, 1.0, 0, 0, -1.0f);
     CHECK(isfinite(a.phase) && isfinite(a.speed) && a.phase >= 0.0f && a.phase < 1.0f);
-    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1};
+    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN};
     entity_instance e[AVATAR_BOXES] = {0};
     CHECK(avatar_build(&bad, FEET, NAN, INFINITY, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
     for (int i = 0; i < AVATAR_BOXES; i++)
@@ -504,7 +505,7 @@ static void test_avatar_self(void)
     /* Limits and garbage. */
     CHECK(avatar_build_self(&a, eye, feet_y, 0.0f, 0.0f, 1.0f, self, 3) == 3);
     CHECK(avatar_build_self(&a, eye, feet_y, 0.0f, 0.0f, 1.0f, NULL, 3) == 0);
-    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1};
+    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN};
     CHECK(avatar_build_self(&bad, eye, feet_y, NAN, INFINITY, 1.0f, self, AVATAR_BOXES) == kept);
     for (int i = 0; i < kept; i++)
         for (int k = 0; k < 4; k++) CHECK(isfinite(self[i].pos[k % 3]) && isfinite(self[i].rot[k]));
@@ -615,8 +616,70 @@ static void test_avatar_pose_map(void)
     CHECK(fabsf(sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) - 1.0f) < 1e-4f);
 }
 
+/* Sat on the ground: the seat and the feet both rest on it, the eyes and
+ * the crown where posture.c says they are, and no box passes into
+ * another anywhere on the way down. */
+static void test_avatar_sits(void)
+{
+    avatar_anim a = {0};
+    avatar_anim_hold(&a, 0.0f, 1.0f);
+    entity_instance e[AVATAR_BOXES] = {0};
+    CHECK(avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
+    float seat = 1e9f, foot = 1e9f, top = -1e9f;
+    for (int i = 0; i < AVATAR_BOXES; i++) {
+        float lo = 0.0f, hi = 0.0f;
+        span_y(&e[i], &lo, &hi);
+        int b = avatar_box_bone(i);
+        if (b == AV_PELVIS) seat = fminf(seat, lo);
+        if (b == AV_HIP_R + 2 || b == AV_HIP_L + 2) foot = fminf(foot, lo);
+        top = fmaxf(top, hi);
+    }
+    CHECK(fabsf(seat - FEET[1]) < 0.06f);
+    CHECK(fabsf(foot - FEET[1]) < 0.02f);
+    posture seated = {.kind = POSTURE_SIT, .from = POSTURE_SIT};
+    CHECK(fabsf(top - FEET[1] - posture_height(&seated)) < 0.05f);
+    avatar_pose p = {0};
+    avatar_pose_get(&a, 0.0f, 0.0f, 0, &p);
+    CHECK(fabsf(p.eyes[1] - posture_eye(&seated)) < 0.03f);
+    /* Crouched, the eyes drop as far as posture.c says, within 5 cm. */
+    posture low = {.crouch = 1.0f};
+    avatar_anim c = {0};
+    avatar_anim_hold(&c, 1.0f, 0.0f);
+    avatar_pose_get(&c, 0.0f, 0.0f, 0, &p);
+    CHECK(fabsf(p.eyes[1] - posture_eye(&low)) < 0.05f);
+    /* Every step of sitting down, as posture.c shapes it. */
+    float worst = 0.0f;
+    int wi = -1, wj = -1, wk = -1;
+    posture s = {0};
+    posture_input in = {.sit = 1, .can_sit = 1, .vigour = 1.0f, .headroom = 3.0f};
+    for (int k = 0; k < 150; k++) {
+        posture_step(&s, &in, 1.0f / 60.0f);
+        posture_shape sh = posture_get_shape(&s);
+        avatar_anim m = {0};
+        avatar_anim_hold(&m, sh.crouch, sh.sit);
+        int bi = -1, bj = -1;
+        float o = worst_overlap(&m, 0.0f, &bi, &bj);
+        if (o > worst) {
+            worst = o;
+            wi = bi;
+            wj = bj;
+            wk = k;
+        }
+    }
+    if (worst > 0.005f)
+        printf("  avatar: boxes %d and %d pass %.1f mm into each other sitting down (step %d)\n", wi, wj,
+               (double)worst * 1e3, wk);
+    CHECK(worst <= 0.005f);
+    /* Holding is not easing: the next update leaves the sit alone. */
+    avatar_anim_update(&a, 0.0, 0.0, 0, 0, 0.1f);
+    CHECK(a.sit == 1.0f);
+    avatar_anim_hold(&a, NAN, INFINITY);
+    CHECK(a.sneak == 0.0f && a.sit == 0.0f);
+}
+
 void test_avatar_all(void)
 {
+    test_avatar_sits();
     test_avatar_pose_bones();
     test_avatar_pose_map();
     test_avatar_symmetry();

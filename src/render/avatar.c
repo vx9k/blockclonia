@@ -241,6 +241,13 @@ static void gait_joints(const gait *g, float phase, joints *j)
  * the feet flat (ankle = knee - hip) and the trunk over the feet. */
 static const joints STAND = {{0, 0}, {2, 2}, {0, 0}, {0, 0}, {10, 10}, 2.0f, 8.0f, 0, 0, 0, 0};
 static const joints CROUCH = {{60, 60}, {75, 75}, {15, 15}, {5, 5}, {40, 40}, 3.0f, 8.0f, 24.0f, 0, 0, 0};
+/* Sitting on the ground with the knees softly up: the hips about 2 cm off
+ * the ground, the thighs rising 25 degrees to knees about 26 cm high and
+ * the feet flat out in front (ankle = knee - hip again), the hands on the
+ * thighs and the trunk tipped 5 degrees back. Higher knees would be truer
+ * to life, but past 115 degrees at the hip a box thigh passes into a box
+ * belly. */
+static const joints SIT = {{115, 115}, {50, 50}, {-65, -65}, {20, 20}, {30, 30}, 4.0f, 10.0f, -5.0f, 0, 0, 0};
 
 static void mix(joints *a, const joints *b, float t)
 {
@@ -280,7 +287,7 @@ float avatar_stride(float speed, float sneak)
 
 void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int flying, float dt)
 {
-    if (!isfinite(a->phase) || !isfinite(a->speed) || !isfinite(a->sneak) || !isfinite(a->time))
+    if (!isfinite(a->phase) || !isfinite(a->speed) || !isfinite(a->sneak) || !isfinite(a->time) || !isfinite(a->sit))
         memset(a, 0, sizeof *a);
     if (!isfinite(dt) || dt < 0.0f) dt = 0.0f;
     if (!isfinite(x) || !isfinite(z)) return;
@@ -306,6 +313,12 @@ void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int fl
      * frame keeps a change of pace from drifting with the frame rate. */
     float per_m = 0.5f * (1.0f / before + 1.0f / avatar_stride(a->speed, a->sneak));
     a->phase = fmodf(a->phase + (float)dist * per_m, 1.0f);
+}
+
+void avatar_anim_hold(avatar_anim *a, float crouch, float sit)
+{
+    a->sneak = isfinite(crouch) ? anim_clamp01(crouch) : 0.0f;
+    a->sit = isfinite(sit) ? anim_clamp01(sit) : 0.0f;
 }
 
 /* ---- posing */
@@ -362,9 +375,11 @@ static void pose_joints(const avatar_anim *a, joints *j)
     gait_joints(&SNEAK, phase, &sneak);
     mix(&walk, &run, run_weight(v));
     mix(&walk, &sneak, s);
+    float sit = isfinite(a->sit) ? anim_clamp01(a->sit) : 0.0f;
     *j = STAND;
     mix(j, &CROUCH, s);
-    mix(j, &walk, smooth(0.05f, 0.6f, v)); /* from standing into the stride as it gets going */
+    mix(j, &walk, smooth(0.05f, 0.6f, v) * (1.0f - sit)); /* from standing into the stride as it gets going */
+    mix(j, &SIT, sit);
 }
 
 /* The eyes, in the head bone's frame: halfway up the head, at the face. */

@@ -930,10 +930,14 @@ static void test_camera(void)
         deepest = fminf(deepest, o.dy);
     }
     CHECK(deepest < -0.1f && fabsf(o.dy) < 0.02f);
-    /* Sneaking lowers the eyes even with bobbing off. */
-    p.sneaking = 1;
+    /* A crouch lowers the eyes as far as the posture says, even with
+     * bobbing off, and sitting lowers them further. */
+    p.posture.crouch = 1.0f;
     for (int i = 0; i < 60; i++) o = camera_update(&c, &p, 0.0f, 0.0f, 0, 0, 1.0f / 60.0f);
-    CHECK(fabsf(o.dy + 0.3f) < 0.01f);
+    CHECK(fabsf(o.dy - (posture_eye(&p.posture) - (float)PLAYER_EYE)) < 0.01f && o.dy < -0.25f);
+    p.posture = (posture){.kind = POSTURE_SIT, .from = POSTURE_SIT};
+    for (int i = 0; i < 60; i++) o = camera_update(&c, &p, 0.0f, 0.0f, 0, 0, 1.0f / 60.0f);
+    CHECK(fabsf(o.dy - (posture_eye(&p.posture) - (float)PLAYER_EYE)) < 0.01f);
 }
 
 static double slide_distance(uint8_t floor_block)
@@ -2592,6 +2596,7 @@ static const test_suite SUITES[] = {
     SUITE(test_fluid_all),
     SUITE(test_liquids_all),
     SUITE(test_faint_all),
+    SUITE(test_posture_all),
     SUITE(test_impair_all),
     SUITE(test_dark_all),
     SUITE(test_lamps_all),

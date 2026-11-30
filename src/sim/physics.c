@@ -107,7 +107,7 @@ aabb player_box(const player *p)
 {
     aabb b = {0};
     double hw = p->half_w > 0.0f ? (double)p->half_w : PLAYER_HALF_W;
-    double ht = p->height > 0.0f ? (double)p->height : PLAYER_HEIGHT;
+    double ht = p->height > 0.0f ? (double)p->height : (double)posture_height(&p->posture);
     b.min = dv3(p->pos.x - hw, p->pos.y, p->pos.z - hw);
     b.max = dv3(p->pos.x + hw, p->pos.y + ht, p->pos.z + hw);
     return b;
@@ -409,6 +409,23 @@ static double ledge_out(const physics *ph, const player *p, double dx, double dz
     return -1.0;
 }
 
+double player_eye(const player *p) { return p->height > 0.0f ? PLAYER_EYE : (double)posture_eye(&p->posture); }
+
+/* m of free space over the feet, up to a standing body's height: the
+ * lowest solid block above them anywhere under the body's footprint. */
+static double headroom(const physics *ph, const player *p)
+{
+    double hw = p->half_w > 0.0f ? (double)p->half_w : PLAYER_HALF_W, feet = p->pos.y, room = PLAYER_HEIGHT;
+    int x0 = (int)floor(p->pos.x - hw + 1e-6), x1 = (int)floor(p->pos.x + hw - 1e-6);
+    int z0 = (int)floor(p->pos.z - hw + 1e-6), z1 = (int)floor(p->pos.z + hw - 1e-6);
+    for (int y = (int)floor(feet + 0.05); y < feet + PLAYER_HEIGHT; y++)
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+                if (y >= 0 && y < WORLD_H && block_solid(world_get(ph->w, x, y, z)) && (double)y - feet < room)
+                    room = fmax((double)y - feet, 0.0);
+    return room;
+}
+
 static void player_step(const physics *ph, player *p, const player_input *in)
 {
     const double dt = PHYS_DT;
@@ -427,6 +444,7 @@ static void player_step(const physics *ph, player *p, const player_input *in)
 
     if (p->flying) {
         p->sneaking = 0;
+        p->posture = (posture){0};
         p->sprinting = in->sprint && in->forward > 0.5f;
         double speed = p->sprinting ? 24.0 : 10.0;
         p->vel = dv3(fx * speed, (in->jump - in->descend) * speed, fz * speed);
@@ -450,9 +468,19 @@ static void player_step(const physics *ph, player *p, const player_input *in)
     /* Sprinting is a state: it starts from the ground or in water, carries
      * through a jump, and ends when forward is let go, a wall stops the
      * player, or they sneak. */
-    p->sneaking = in->sneak && sub <= 0.5;
+    int held = 0; /* sitting, or getting down or up: the legs are busy */
+    if (p->height <= 0.0f) {
+        posture_input pi = {in->sneak && sub <= 0.5, in->sit, p->on_ground && sub <= 0.3,
+                            1.0f - (float)clampd((double)in->weak, 0.0, 1.0), (float)headroom(ph, p)};
+        posture_step(&p->posture, &pi, (float)dt);
+        held = p->posture.kind != POSTURE_STAND || !posture_settled(&p->posture);
+        p->sneaking = !held && p->posture.crouch > 0.5f && sub <= 0.5;
+    } else {
+        p->sneaking = in->sneak && sub <= 0.5;
+    }
+    if (held) fx = fz = len = 0.0;
     int can_start = p->on_ground || sub > 0.3;
-    if (!in->sprint || in->forward <= 0.5f || p->sneaking || p->hit_wall) p->sprinting = 0;
+    if (!in->sprint || in->forward <= 0.5f || p->sneaking || held || p->hit_wall) p->sprinting = 0;
     else if (can_start) p->sprinting = 1;
 
     /* Gravity and Archimedes: a human is slightly less dense than water. */
@@ -493,7 +521,7 @@ static void player_step(const physics *ph, player *p, const player_input *in)
     p->vel.x += dvx;
     p->vel.z += dvz;
 
-    if (in->jump) {
+    if (in->jump && !held) {
         if (sub > 0.3) {
             p->vel.y += 14.0 * dt; /* swim stroke */
             if (p->vel.y > 2.0) p->vel.y = 2.0;
