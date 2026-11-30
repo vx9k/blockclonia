@@ -729,6 +729,7 @@ typedef struct {
     float aim;                /* 0 rifle at the hip .. 1 down its sights */
     float flash;              /* the last muzzle flash's light, 1 when fired, fading */
     recoil rc;                /* the muzzle's climb and the hold bringing it back */
+    int want_sit;             /* C: the player wants to sit (posture.c gets there) */
     impair imp;               /* a clouded mind's lag, fumbles and stumbles */
     world_rules rules;        /* the world's mode and whether it may switch */
     float bolt_t;             /* 0..1 through the cycle after a shot, 1 when done */
@@ -739,7 +740,6 @@ typedef struct {
     menu mn;
     camera_anim cam;
     camera_mode cam_mode;                 /* F5: first person, behind, in front, or the free camera */
-    int want_sit;                         /* C: the player wants to sit (posture.c gets there) */
     float cam_arm;                        /* m, the third-person arm's eased length */
     float sag;                            /* camera_sag: how far the body has slumped, seen from its head */
     float cam_focus;                      /* m along the look to what it hits, eased (camera_shoulder) */
