@@ -130,10 +130,13 @@ void sys_plan(const sys_info *si, sys_budget *b)
     uint64_t stains = usable / (4 * MIB);
     b->blood_stains = (int)(stains < 256 ? 256 : (stains > 1024 ? 1024 : stains));
 
-    /* The mixer's cost grows with voices x channels, (order + 1)^2 of
-     * them, and it shares a core with the game on a small CPU. The audio
-     * thread sheds load on its own if this was too hopeful (sound.c). */
-    b->audio_order = cores >= 8 ? 3 : cores >= 4 ? 2 : 1;
+    /* On headphones most of the mix is the binaural decode, 26 virtual
+     * speakers' ear filters whatever the order, so a lower order saves
+     * under a tenth and blurs where sounds are: keep the third. The
+     * voices, which share a core with the game on a small CPU, follow the
+     * cores, and the audio thread sheds load on its own if this was too
+     * hopeful (sound.c). */
+    b->audio_order = 3;
     b->audio_voices = cores >= 8 ? 64 : cores >= 4 ? 48 : 32;
 }
 

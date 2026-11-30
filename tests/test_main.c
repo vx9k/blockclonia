@@ -1995,16 +1995,16 @@ static void test_sysinfo(void)
     sys_plan(&desk, &b);
     CHECK(b.workers == 15 && b.render_distance == 16 && b.arena_mb == 256);
     CHECK(b.sqlite_cache_kb == 49152);
-    /* The mixer's order and voices follow the cores: third order on a
-     * desktop, second on a mid-range CPU, first on a small one. */
+    /* The mixer's voices follow the cores; the order stays third, since
+     * a lower one blurs the image and saves little on headphones. */
     CHECK(b.audio_order == 3 && b.audio_voices == 64);
     sys_info mid = desk, small = desk;
     mid.cores = 6;
     small.cores = 2;
     sys_plan(&mid, &b);
-    CHECK(b.audio_order == 2 && b.audio_voices == 48);
+    CHECK(b.audio_order == 3 && b.audio_voices == 48);
     sys_plan(&small, &b);
-    CHECK(b.audio_order == 1 && b.audio_voices == 32);
+    CHECK(b.audio_order == 3 && b.audio_voices == 32);
     /* Little free memory caps the workers even with many cores. */
     sys_info tight = {.ram = 2ull * 1024ull * 1024ull * 1024ull, .ram_avail = 256ull * 1024ull * 1024ull, .cores = 32};
     sys_plan(&tight, &b);
