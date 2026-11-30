@@ -15,11 +15,15 @@ with touch controls in place of the keyboard and mouse.
 **Requirements.**
 - Android NDK (r27 or newer) and the Android SDK, with the CMake and
   Ninja packages from the SDK manager. Target API 26 or newer for
-  AAudio, so the audio path matches what miniaudio uses on desktop.
-- A device with a Vulkan 1.2 driver, the renderer's minimum. Older
-  phones (1.0 and 1.1) are refused; test the bare path (`MC_VK_API=1.2
-  MC_VK_DISABLE=all`)
-  on one before claiming it works.
+  AAudio, which SDL3 uses for audio on Android.
+- SDL3 3.4.20 or newer, built for Android from the same pinned release
+  the desktop build fetches (`MC_SDL3_VERSION`), with its Java glue
+  (`SDLActivity`) in the APK.
+- A device with a Vulkan 1.2 driver, the renderer's minimum today.
+  Older phones (1.0 and 1.1) are refused until #140 lowers the floor to
+  1.0; Google's baseline profiles are 2021 = 1.0.68, 2022 = 1.1.106 and
+  2025 = 1.1.128, so most phones need #140 first. Test the bare path
+  (`MC_VK_API=1.2 MC_VK_DISABLE=all`) on one before claiming it works.
 - Gradle with the Android Gradle Plugin for the package, plus a signing
   key kept outside the repository.
 - A device or emulator for testing. The emulator's Vulkan goes through
@@ -28,15 +32,22 @@ with touch controls in place of the keyboard and mouse.
 
 **Caveats found in the code, and the way through each.**
 
-1. **Window and input come from GLFW.** GLFW has no Android backend.
-   GLFW is used only in `main.c` (window, keys, mouse, text) and in
-   `renderer.c` (the Vulkan surface, through
-   `glfwGetRequiredInstanceExtensions`). Solution: put a small platform
-   layer behind those calls, with a desktop implementation (GLFW) and an
-   Android one (`android_native_app_glue`, `ANativeWindow`,
-   `VK_KHR_android_surface`, `AInputEvent`). Keep `main.c` and
-   `renderer.c` talking to the layer, not to GLFW. The headless modules
-   already build without a window, so this is the only seam.
+1. **Window and input come from SDL3, which has an Android backend.**
+   SDL3 is used only in `main.c` (window, events, keys, mouse, text,
+   fullscreen) and `renderer.c` (`SDL_Vulkan_GetInstanceExtensions`,
+   `SDL_Vulkan_CreateSurface`, `SDL_GetWindowSizeInPixels`), plus
+   `audio_device.c` for the sound output. On Android the same calls give
+   `VK_KHR_android_surface` over the activity's `ANativeWindow`, and
+   touch, pen, gamepad and sensor events arrive as SDL events. So no
+   separate platform layer is needed. What remains: build `main` as the
+   `SDL_main` entry the Java activity calls (include `SDL_main.h` in
+   `main.c` on Android only), and handle `SDL_EVENT_WILL_ENTER_BACKGROUND`
+   / `SDL_EVENT_DID_ENTER_FOREGROUND` (save, drop and rebuild the
+   swapchain; the surface is lost while the app is in the background).
+   SDL 3.4.x also fixed relative mouse mode, pen, controller and
+   background handling on Android, which is why the pinned release is
+   3.4.20. Keep SDL types out of every module except those three files:
+   the headless modules already build without a window.
 
 2. **No keyboard, mouse or cursor capture.** `main.c` maps keys to
    movement and the UI, and captures the mouse for look. Solution: touch
@@ -73,11 +84,15 @@ with touch controls in place of the keyboard and mouse.
    should pause and resume rather than drop, which the session code
    does not do yet.
 
-7. **Audio.** miniaudio supports AAudio and OpenSL ES on Android, and
-   `audio_device.c` already calls it through one entry point, so this
-   should need only the build flags. Solution: test latency on a real
-   device, and drop the audio thread's priority only where the platform
-   allows it (`os_thread_lower_priority` is Linux-only today).
+7. **Audio.** `audio_device.c` opens an SDL3 audio stream (float, the
+   mixer's rate and channel count), and SDL plays it through AAudio,
+   or OpenSL ES on old devices. The synthesis, the third-order AmbiX
+   bus, the binaural and speaker decoders, loudness metering and reverb
+   all stay the game's own; neither SDL3_mixer nor any file playback
+   is involved. Solution: test latency on a real device (the ~10 ms
+   period comes from `SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES`), and pause
+   the stream with the app. SDL opens at most 8 channels, so the
+   16-channel AmbiX output stays a file-only path (`--sound-render`).
 
 8. **Lifecycle.** Android pauses and destroys the activity at any time.
    The game saves on close and autosaves every minute, but nothing saves
@@ -117,8 +132,9 @@ with touch controls in place of the keyboard and mouse.
 
 - [ ] Toolchain file and an `android` CMake preset; the core library and
       `mc_tests` build for `arm64-v8a` and run under qemu
-- [ ] Platform layer behind `main.c`/`renderer.c` (window, surface, input,
-      text), GLFW kept for desktop
+- [x] Window, surface, input, text and audio output through SDL3, the
+      same code on desktop and Android
+- [ ] `SDL_main` entry and the background/foreground events on Android
 - [ ] Touch controls and the controls screen's Android column
 - [ ] File paths from the app's private directory; no desktop-only
       code paths on Android

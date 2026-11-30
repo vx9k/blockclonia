@@ -1,7 +1,7 @@
 /* Memory: every heap allocation in the game goes through mimalloc.
  *
  * Game code uses these wrappers (mi_* underneath) so allocation policy
- * lives in one place. Third-party code (GLFW, the Vulkan loader and
+ * lives in one place. Third-party code (SDL3, the Vulkan loader and
  * driver) gets mimalloc through the shared library's malloc override,
  * which is why mimalloc is linked first. The renderer can also hand these
  * to the driver explicitly as VkAllocationCallbacks (MC_VK_ALLOC=1), for

@@ -53,7 +53,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang lld llvm dpkg-dev \
-            ninja-build glslc libvulkan-dev libglfw3-dev libmimalloc-dev libsqlite3-dev libsodium-dev libenet-dev libminiupnpc-dev zlib1g-dev \
+            ninja-build glslc libvulkan-dev libsdl3-dev libmimalloc-dev libsqlite3-dev libsodium-dev libenet-dev libminiupnpc-dev zlib1g-dev \
             mesa-vulkan-drivers vulkan-validationlayers xvfb xauth
           # dpkg-dev is for dpkg-shlibdeps, which writes the package's exact
           # Depends: from the binary.
@@ -89,7 +89,7 @@ jobs:
           - { arch: x86_64, runner: ubuntu-26.04, cpu: x86-64-v2 }
           - { arch: aarch64, runner: ubuntu-26.04-arm, cpu: "" }
     runs-on: ${{ matrix.runner }}
-    # mimalloc and GLFW build from source before the game.
+    # mimalloc and SDL3 build from source before the game.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -107,9 +107,11 @@ jobs:
           if [ -z "$RELEASE" ]; then
             echo "MC_PACKAGE_VERSION_SUFFIX=+git.$(date -u +%Y%m%d).$(echo "$GITHUB_SHA" | cut -c1-7)" >> "$GITHUB_ENV"
           fi
-      # Alpine's mimalloc 2.2 and GLFW 3.4 are older than the pinned
-      # releases, so MC_DEPS=AUTO builds both from source (GLFW needs the X11
-      # and Wayland headers). Alpine's clang links with gcc's crtbegin and
+      # Alpine's mimalloc 2.2 is older than the pinned release, and the
+      # tarball carries SDL3 statically, so MC_DEPS=AUTO builds both from
+      # source. SDL3 needs the X11 and Wayland headers, and the audio
+      # servers' headers: it only builds the backends it finds, and loads
+      # their libraries at run time. Alpine's clang links with gcc's crtbegin and
       # libgcc, so gcc is installed for those files only; nothing compiles
       # with it. The container runs as root on the checkout, so git is told
       # the mounted tree is safe.
@@ -123,7 +125,8 @@ jobs:
               apk add --no-cache \
                 clang22 lld22 llvm compiler-rt gcc musl-dev linux-headers cmake samurai pkgconf git ca-certificates \
                 shaderc vulkan-loader-dev vulkan-headers sqlite-dev libsodium-dev enet-dev miniupnpc-dev zlib-ng-dev \
-                libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev wayland-dev libxkbcommon-dev \
+                libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev wayland-dev libxkbcommon-dev \
+                alsa-lib-dev pulseaudio-dev pipewire-dev libdecor-dev dbus-dev \
                 mesa-vulkan-swrast vulkan-validation-layers xvfb-run xauth
               git config --global --add safe.directory /src
               cmake --preset release -DMC_DEPS=AUTO -DMC_WERROR=ON -DMC_CPU="$MC_CPU" -DMC_PGO=ON -DMC_BOLT=OFF \

@@ -78,8 +78,8 @@ Out of scope:
 
 - anything that already needs write access to your home directory or the
   game binary;
-- bugs in GPU drivers, the Vulkan loader or validation layers, GLFW,
-  miniaudio or mimalloc themselves (report them upstream; do tell us if
+- bugs in GPU drivers, the Vulkan loader or validation layers, SDL3
+  or mimalloc themselves (report them upstream; do tell us if
   the game triggers them from untrusted input);
 - running out of memory or VRAM with extreme but valid settings (such as
   render distance 32 on a small device);
@@ -167,7 +167,7 @@ Out of scope:
 
 ## Supply chain
 
-The build downloads pinned releases of mimalloc, GLFW, miniaudio, SQLite,
+The build downloads pinned releases of mimalloc, SDL3, SQLite,
 ENet and zlib-ng when the system copies are missing or too old
 (`cmake/Dependencies.cmake`). SQLite, ENet and zlib-ng archives are checked
 against a SHA-256 in the build files; for the others the version is
@@ -176,7 +176,7 @@ never downloaded: it comes from the system, like Vulkan. For a
 reproducible or packaged build, either:
 
 - build with `-DMC_DEPS=SYSTEM` against your distribution's packages; or
-- set `MC_MIMALLOC_SHA256`, `MC_GLFW_SHA256` and `MC_MINIAUDIO_SHA256` to
+- set `MC_MIMALLOC_SHA256` (`MC_SDL3_SHA256` is set already) to
   the archives' SHA-256 so a changed download fails the build.
 
 Shaders are compiled from `shaders/` at build time and embedded in the

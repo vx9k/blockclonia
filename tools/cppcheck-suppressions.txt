@@ -4,7 +4,7 @@
 # Right shift of a negative int is implementation-defined (not undefined);
 # world.h pins the behaviour with a _Static_assert.
 shiftNegativeLHS:*src/world/world.h
-# miniaudio.h and mimalloc.h come from the dependency include paths, which
+# mimalloc.h comes from the dependency include paths, which
 # cppcheck does not search the same way; with a fetched mimalloc 3.x it also
 # reports that header's inline mi_*_csize functions against whichever test
 # file happens to be built next to it (test_sound.c, test_health_debug.c).

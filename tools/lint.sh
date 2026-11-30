@@ -47,7 +47,7 @@ if grep -E 'warning:|error:' "$tidy_log"; then fail=1; else echo "clean"; fi
 
 step "cppcheck"
 mkdir -p "$out/cppcheck"
-# The project file also lists GLFW and mimalloc when MC_DEPS=AUTO builds
+# The project file also lists SDL3 and mimalloc when MC_DEPS=AUTO builds
 # them from source; only the project's own files are checked. The file
 # filter only selects sources, so findings in fetched headers (mimalloc.h's
 # inline functions) are suppressed separately.

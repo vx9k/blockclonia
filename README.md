@@ -537,9 +537,10 @@ sand hisses, water splashes. Wind, running water and fire are seamless
 loops. A software mixer plays up to 48 voices with distance attenuation,
 stereo panning, and a low-pass filter that muffles everything under water.
 It runs on the audio thread with no locks or allocation, and the game
-talks to it through a lock-free queue. Output goes through
-[miniaudio](https://miniaud.io), which picks PipeWire, PulseAudio, ALSA
-or CoreAudio at run time. `--no-sound` skips the audio device
+talks to it through a lock-free queue. Output goes through an
+[SDL3](https://libsdl.org) audio stream, which picks PipeWire,
+PulseAudio, ALSA or CoreAudio at run time and follows the default device
+when headphones are plugged in. `--no-sound` skips the audio device
 entirely.
 
 The sounds are being redesigned (#110): sound that travels through
@@ -606,7 +607,7 @@ and BOLT for release builds when they are installed). In short, on Debian or Ubu
 
 ```sh
 sudo apt install clang lld llvm cmake ninja-build glslc libvulkan-dev \
-                 libglfw3-dev libmimalloc-dev libsqlite3-dev libsodium-dev libenet-dev \
+                 libmimalloc-dev libsqlite3-dev libsodium-dev libenet-dev \
                  mesa-vulkan-drivers
 cmake --preset native && cmake --build --preset native
 ./build/native/blockclonia
@@ -791,8 +792,8 @@ finds its own copy.
 
 Game code allocates through `src/core/mem.h`, which wraps mimalloc's `mi_*` API
 and aborts cleanly on out-of-memory. mimalloc is linked first, so on Linux
-its shared library also overrides `malloc` for GLFW, the Vulkan loader, the
-GPU driver and miniaudio (`LD_DEBUG=bindings` confirms they bind to
+its shared library also overrides `malloc` for SDL3, the Vulkan loader and
+the GPU driver (`LD_DEBUG=bindings` confirms they bind to
 `libmimalloc.so`). Explicit `VkAllocationCallbacks` backed by mimalloc are
 available with `MC_VK_ALLOC=1` for platforms without the override. They
 are off by default because some drivers (Mesa lavapipe) free memory they
@@ -870,7 +871,7 @@ src/              one folder per subsystem, each header beside its source
                   survival glue, the inner voice
   render/         Vulkan renderer and feature choice, greedy mesher, vertex
                   pool, sky, shadows, bloom, procedural textures, models
-  audio/          mixer and voices, the synthesized bank, miniaudio output
+  audio/          mixer and voices, the synthesized bank, SDL3 audio output
   ui/             2D batch and font, HUD, menus, inventory screen, F3 overlay
   net/            multiplayer, encryption, message encoding, UPnP, Discord
   save/           world.db, column codec and file access, settings, backups,

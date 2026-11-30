@@ -29,7 +29,7 @@ ambi_decoder *ambi_decoder_create(ambi_out out, int max_order, uint32_t rate);
 void ambi_decoder_destroy(ambi_decoder *d);
 
 /* Output channels: 2 (headphones, stereo), 6 (5.1), 8 (7.1) or 16
- * (AmbiX), in miniaudio's default channel order. */
+ * (AmbiX), in SDL3's (and WAVE's) channel order. */
 int ambi_decoder_channels(const ambi_decoder *d);
 
 /* Decodes at a lower (or the full) order from now on; channels above it

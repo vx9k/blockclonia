@@ -22,7 +22,7 @@
 #include "world.h"
 #include <stdint.h>
 
-typedef struct GLFWwindow GLFWwindow;
+typedef struct SDL_Window SDL_Window;
 
 typedef struct {
     int vsync;
@@ -103,7 +103,7 @@ typedef struct renderer renderer;
 /* Creates the instance, device, swapchain, pipelines and GPU resources for
  * win. There is no error return: a Vulkan failure at start-up is fatal
  * (log_fatal), since the game cannot run without a device. */
-renderer *renderer_create(GLFWwindow *win, const render_opts *o);
+renderer *renderer_create(SDL_Window *win, const render_opts *o);
 /* Waits for the GPU and frees everything; NULL is ignored. */
 void renderer_destroy(renderer *r);
 

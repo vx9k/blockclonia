@@ -18,14 +18,14 @@ detail for its module; this page is the map.
                  block, noise, texgen, treetex, mathlib, mem, log  (shared basics)
 ```
 
-- **`main.c`** is the only file that knows about GLFW input and ties the
+- **`main.c`** is the only file that knows about SDL3 events and ties the
   systems together. The `game` struct in it owns every piece of state.
   Each frame step is a function: `frame_menus`, `frame_input`,
   `frame_simulate`, `frame_interact`, `frame_render`, `frame_bookkeeping`.
 - **`renderer.c`** is the only file that includes Vulkan. `gpucaps.c`
   decides which Vulkan features to use, from numbers alone, so it is
   unit-tested without a GPU.
-- **`audio_device.c`** is the only file that includes miniaudio.
+- **`audio_device.c`** is the only file that opens SDL3 audio.
   `audio_null.c` replaces it in silent builds.
 - Everything else is plain C with no window, GPU or audio device. It goes
   into the `mccore` library that both the game and `mc_tests` link against.
@@ -33,7 +33,7 @@ detail for its module; this page is the map.
 ## One frame
 
 ```
-glfwPollEvents                    keys, mouse, resize, focus -> g_in
+SDL_PollEvent (pump_events)      keys, mouse, resize, focus -> g_in
 frame_menus                       title/pause/settings open? freeze input, stop the clock
 frame_input                       mouse look, hotbar, movement keys -> player_input,
                                   limited by what the body can do (survival_limit_input)
@@ -69,7 +69,7 @@ accumulator stays at zero, so the world stands still.
 | Main | everything in the frame above | all game state |
 | Workers (`jobs.c`, cores − 1 while memory allows; `sys_plan`) | terrain generation (decoding a saved column first), lighting a column, meshing | only the job's own data: a column being generated, a snapshot of the 3 x 3 columns being lit, or a snapshot of a section and its neighbours with their light |
 | Save writer (`save_db.c`, one per open world) | committing the batches of saved rows the main thread encoded | the database connection, under its lock, and the queue of batches |
-| Audio (miniaudio's device thread) | `sound_render`: mixing voices | the mixer's own voices, fed by a lock-free single-producer ring |
+| Audio (SDL3's device thread) | `sound_render`: mixing voices | the mixer's own voices, fed by a lock-free single-producer ring |
 | Driver threads | whatever the Vulkan driver does | nothing of ours |
 
 Job results come back to the main thread through `jobs_poll`, which runs

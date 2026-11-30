@@ -38,7 +38,7 @@ Checks: >
   readability-simplify-boolean-expr
 
 # Headers under src/ are checked when a .c file includes them; system, Vulkan,
-# GLFW and generated shader headers are not.
+# SDL3 and generated shader headers are not.
 HeaderFilterRegex: '.*/(src/[a-z]+|tests)/[^/]*\.h$'
 FormatStyle: file
 WarningsAsErrors: ''
@@ -73,7 +73,7 @@ CheckOptions:
   readability-identifier-naming.UnionCase: lower_case
   readability-identifier-naming.EnumCase: lower_case
   readability-identifier-naming.TypedefCase: lower_case
-  readability-identifier-naming.TypedefIgnoredRegexp: '^GLFWwindow$'
+  readability-identifier-naming.TypedefIgnoredRegexp: '^SDL_Window$'
   readability-identifier-naming.EnumConstantCase: UPPER_CASE
   readability-identifier-naming.GlobalVariableCase: lower_case
   readability-identifier-naming.GlobalVariablePrefix: g_

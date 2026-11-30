@@ -33,13 +33,14 @@ message saying so.
 - the Vulkan headers and loader, and `glslc` (from shaderc) to compile
   the shaders;
 - libsodium 1.0.18 or newer (multiplayer encryption);
-- GLFW 3.5, mimalloc 3.6, miniaudio 0.11, SQLite 3.37, ENet 1.3 and
-  zlib-ng 2.0 (PNG screenshots) or newer.
+- SDL3 3.4.20 (window, input, Vulkan surface and sound output),
+  mimalloc 3.6, SQLite 3.37, ENet 1.3 and zlib-ng 2.0 (PNG
+  screenshots) or newer.
 
-You don't have to install the last six yourself: when a system copy is
+You don't have to install the last five yourself: when a system copy is
 missing or older than the build wants, the build downloads and compiles
-a pinned release (GLFW 3.5.1, mimalloc 3.6.1, miniaudio 0.11.25, SQLite
-3.53.4, ENet 1.3.18, zlib-ng 2.3.3). Debian and Ubuntu don't package
+a pinned release (SDL3 3.4.20, mimalloc 3.6.1, SQLite 3.53.4, ENet
+1.3.18, zlib-ng 2.3.3). Debian and Ubuntu don't package
 zlib-ng, so there it is always built. See [Dependencies](#dependencies)
 to control that.
 
@@ -49,7 +50,7 @@ to control that.
 
 ```sh
 sudo apt install clang lld llvm cmake ninja-build glslc libvulkan-dev \
-                 libglfw3-dev libmimalloc-dev libsqlite3-dev libsodium-dev libenet-dev libminiupnpc-dev \
+                 libmimalloc-dev libsqlite3-dev libsodium-dev libenet-dev libminiupnpc-dev \
                  mesa-vulkan-drivers
 v=$(clang --version | sed -n 's/.*clang version \([0-9]*\).*/\1/p')
 sudo apt install bolt-$v libclang-rt-$v-dev   # optional: BOLT and PGO
@@ -58,19 +59,21 @@ cmake --build --preset native
 ./build/native/blockclonia
 ```
 
-Most distributions still ship GLFW and mimalloc older than 3.5, so the
-build downloads those. Compiling GLFW needs the X11 and Wayland
-development files:
+Most distributions still ship an SDL3 older than 3.4.20 and a mimalloc
+older than 3.6, so the build downloads those. Compiling SDL3 needs the
+X11, Wayland and audio development files (SDL builds only the back ends
+whose headers it finds, and loads their libraries at run time):
 
 ```sh
-sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
-                 libxi-dev libwayland-dev libwayland-bin libxkbcommon-dev
+sudo apt install libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+                 libxfixes-dev libwayland-dev libwayland-bin libxkbcommon-dev \
+                 libdecor-0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev
 ```
 
 ### Alpine Linux
 
-Alpine's GLFW and mimalloc are older than 3.5, so the build downloads
-them, which needs the X11 and Wayland headers. Alpine's clang links with
+Alpine's SDL3 and mimalloc are older than the pinned releases, so the
+build downloads them, which needs the X11, Wayland and audio headers. Alpine's clang links with
 gcc's start-up files and `libgcc`, so `gcc` has to be installed too,
 though nothing is compiled with it. Alpine has no BOLT, so release builds
 get PGO only.
@@ -78,8 +81,9 @@ get PGO only.
 ```sh
 doas apk add clang22 lld22 llvm compiler-rt gcc musl-dev linux-headers cmake samurai pkgconf \
              shaderc vulkan-loader-dev vulkan-headers sqlite-dev libsodium-dev enet-dev \
-             miniupnpc-dev zlib-ng-dev libx11-dev libxrandr-dev libxinerama-dev \
-             libxcursor-dev libxi-dev wayland-dev libxkbcommon-dev mesa-vulkan-swrast
+             miniupnpc-dev zlib-ng-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+             libxi-dev libxfixes-dev wayland-dev libxkbcommon-dev libdecor-dev alsa-lib-dev \
+             pulseaudio-dev pipewire-dev dbus-dev mesa-vulkan-swrast
 cmake --preset native
 cmake --build --preset native
 ./build/native/blockclonia
@@ -94,7 +98,7 @@ Arch packages are recent enough that nothing has to be downloaded:
 
 ```sh
 sudo pacman -S --needed clang lld llvm cmake ninja shaderc vulkan-icd-loader \
-                        vulkan-headers glfw mimalloc sqlite miniaudio libsodium enet miniupnpc zlib-ng
+                        vulkan-headers sdl3 mimalloc sqlite libsodium enet miniupnpc zlib-ng
 cmake --preset native
 cmake --build --preset native
 ./build/native/blockclonia
@@ -110,7 +114,7 @@ translates it to Metal, Apple's graphics API. Install the tools with
 [Homebrew](https://brew.sh):
 
 ```sh
-brew install cmake ninja libsodium mimalloc glfw vulkan-headers vulkan-loader molten-vk shaderc
+brew install cmake ninja libsodium mimalloc sdl3 vulkan-headers vulkan-loader molten-vk shaderc
 cmake --preset macos -DCMAKE_PREFIX_PATH="$(brew --prefix)"
 cmake --build --preset macos
 ./build/macos/blockclonia
@@ -131,7 +135,7 @@ working or not. A native Metal renderer is deferred;
 | `release` | Packages: -O3, ThinLTO, PGO and BOLT, runs on any CPU of the architecture |
 | `dev` | Working on the code: debug build |
 | `macos` | macOS with MoltenVK |
-| `core` | Everything except the game itself; needs no Vulkan, GLFW or audio |
+| `core` | Everything except the game itself; needs no Vulkan, SDL3 or audio |
 | `asan` | AddressSanitizer and UBSan |
 | `profile` | Profiling |
 | `fuzz` | libFuzzer targets for the file decoders |
@@ -140,7 +144,7 @@ working or not. A native Metal renderer is deferred;
 Options you can add when configuring, with `-D`:
 
 - `MC_CPU=native|x86-64-v2|x86-64-v3` picks the CPU to tune for.
-- `MC_SOUND=OFF` builds without sound, so miniaudio isn't needed.
+- `MC_SOUND=OFF` builds without sound output (SDL3 then only opens the window).
 - `MC_WERROR=ON` turns compiler warnings into errors.
 - `MC_PGO=AUTO|ON|OFF` compiles the game from a `--bench` profile
   (see [Toolchain](#toolchain)), in the same way as `MC_BOLT`.
@@ -184,28 +188,27 @@ BOLT, which has no 32-bit ARM support.
 
 ## Dependencies
 
-`MC_DEPS` decides where GLFW, mimalloc, miniaudio, SQLite, ENet, miniupnpc and zlib-ng come from:
+`MC_DEPS` decides where SDL3, mimalloc, SQLite, ENet, miniupnpc and zlib-ng come from:
 
 - `AUTO` (the default) uses the system's copy when it is new enough and
   downloads the pinned release otherwise. On macOS it always builds the
   pinned SQLite: Apple's own libsqlite3 is a modified build that cannot
   read worlds the way the game needs.
-- `SYSTEM` never downloads. It also accepts GLFW 3.3 and mimalloc 2.1,
-  for distribution packages, builds a silent game when miniaudio is
-  missing, and writes screenshots with the stock zlib (the same PNGs,
+- `SYSTEM` never downloads. It also accepts SDL3 3.2 and mimalloc 2.1,
+  for distribution packages, and writes screenshots with the stock zlib (the same PNGs,
   two or three times slower) when zlib-ng is.
 - `FETCH` always uses the pinned releases.
 
-For a reproducible build, set `MC_MIMALLOC_SHA256`, `MC_GLFW_SHA256`,
-`MC_MINIAUDIO_SHA256`, `MC_SQLITE_SHA256` and `MC_ENET_SHA256`
-(`MC_ZLIBNG_SHA256` is set already); see
+For a reproducible build, set `MC_MIMALLOC_SHA256`, `MC_SQLITE_SHA256`
+and `MC_ENET_SHA256` (`MC_SDL3_SHA256` and `MC_ZLIBNG_SHA256` are set
+already); see
 [SECURITY.md](SECURITY.md#supply-chain). `MC_SQLITE_VERSION` and
 `MC_SQLITE_YEAR` select a different pinned SQLite release.
 
-**Offline:** point `FETCHCONTENT_SOURCE_DIR_MIMALLOC`, `..._GLFW`,
-`..._MINIAUDIO`, `..._SQLITE` and `..._ZLIBNG` at the `_deps/*-src` folders of an
+**Offline:** point `FETCHCONTENT_SOURCE_DIR_MIMALLOC`, `..._SDL3`,
+`..._SQLITE` and `..._ZLIBNG` at the `_deps/*-src` folders of an
 earlier build, e.g.
-`-DFETCHCONTENT_SOURCE_DIR_GLFW=$PWD/build/native/_deps/glfw-src`.
+`-DFETCHCONTENT_SOURCE_DIR_SDL3=$PWD/build/native/_deps/sdl3-src`.
 
 ## Packages
 
@@ -256,8 +259,9 @@ with `vulkaninfo --summary` (from `vulkan-tools`). If it lists no GPU,
 install your GPU's Vulkan driver, or use lavapipe as in
 [No GPU](#no-gpu). With more than one GPU, `--gpu N` picks one.
 
-**`glfwInit failed`.** There is no display: run it from a desktop
-session, or under `xvfb-run`.
+**`SDL_Init failed`.** There is no display: run it from a desktop
+session, or under `xvfb-run` (with `WAYLAND_DISPLAY` unset, so SDL
+picks X11).
 
 **Graphical glitches or crashes.** Run with `--validate` (needs the
 Khronos validation layers: `vulkan-validationlayers` on Debian,

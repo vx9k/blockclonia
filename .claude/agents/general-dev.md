@@ -16,7 +16,7 @@ Follow the project rules in AGENTS.md (loaded through CLAUDE.md). The ones
 that catch people most often: allocate only through `mem.h`; SI units and
 `double` world positions; physics and health stay deterministic; modules
 other than `main.c`, `renderer.c` and `audio_device.c` never include
-GLFW, Vulkan or miniaudio; files read from disk are untrusted.
+SDL3 or Vulkan; files read from disk are untrusted.
 
 How to work:
 
