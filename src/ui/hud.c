@@ -1041,7 +1041,7 @@ static void device(ui *u, const health *h, hud_state *s, float x, float y, float
 static void device_slot(ui *u, const health *h, hud_state *s, float x, float y, float w, float hh)
 {
     ui_frame(u, x, y, w, hh, 1, ui_alpha(C_BORDER, 0.5f));
-    const char *a = "No defibrillator", *b = "G puts the vest on", *c = "U straps the compressor on";
+    const char *a = "No defibrillator", *b = "G puts the vest on";
     ui_text(u, x + (w - ui_text_width(a, 1)) * 0.5f, y + hh * 0.5f - 10, 1, C_DIM, a);
     ui_text(u, x + (w - ui_text_width(b, 1)) * 0.5f, y + hh * 0.5f + 2, 1, C_HINT, b);
     if (h->cpr.worn || h->cpr.fitting > 0.0f) {
@@ -1049,6 +1049,7 @@ static void device_slot(ui *u, const health *h, hud_state *s, float x, float y, 
         bevel(u, x + 4, y + hh - 32, w - 8, 28, 1);
         compressor(u, h, s, x + 10, y + hh - 28, w - 20);
     } else {
+        const char *c = "U straps the compressor on";
         ui_text(u, x + (w - ui_text_width(c, 1)) * 0.5f, y + hh * 0.5f + 14, 1, C_HINT, c);
     }
 }
