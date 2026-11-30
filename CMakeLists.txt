@@ -320,6 +320,10 @@ if(MC_BUILD_TESTS)
   # it gets room to grow.
   if(CMAKE_CROSSCOMPILING_EMULATOR)
     set(_mc_unit_timeout 600)
+  elseif(MC_SANITIZE STREQUAL "thread")
+    # TSan slows the health and physics suites 5 to 15 times, more than
+    # ASan; on GitHub's runners the unit run already takes about 355 s.
+    set(_mc_unit_timeout 900)
   elseif(MC_SANITIZE)
     set(_mc_unit_timeout 360)
   else()
