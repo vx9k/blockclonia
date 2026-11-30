@@ -202,7 +202,10 @@ static int defib_prompt(const health *h, char *buf, size_t n)
     case DEFIB_SYNC: snprintf(buf, n, "Defibrillator: SYNC, shocking on the next R wave"); return 3;
     default: break;
     }
+    const int left = (int)ceilf(h->cpr.interval);
     if (d->shocks && d->since_shock < 5.0f) snprintf(buf, n, "Defibrillator: shock %d delivered", d->shocks);
+    else if (left > 0 && d->knob == DEFIB_KNOB_AED)
+        snprintf(buf, n, "Defibrillator: continue CPR, analysing in %d:%02d", left / 60, left % 60);
     else if (d->knob == DEFIB_KNOB_MANUAL) snprintf(buf, n, "Defibrillator: manual, %.0f J", (double)d->dial);
     else if (d->knob == DEFIB_KNOB_MONITOR) snprintf(buf, n, "Defibrillator: monitor only");
     else if (d->knob == DEFIB_KNOB_OFF) snprintf(buf, n, "Defibrillator off");
@@ -226,6 +229,13 @@ static void alerts_vital(const health *h, alert_list *l)
         int sev = defib_prompt(h, t, sizeof t);
         add_alert(l, KEY, sev, "%s", t);
     }
+    if (h->cpr.worn) {
+        const float cm = health_cpr_depth_cm(h->cpr.depth);
+        if (health_cpr_pumping(h)) add_alert(l, KEY, 1, "Compressions %.0f cm", (double)cm);
+        else if (h->cpr.running) add_alert(l, KEY, 2, "Compressions held for the AED");
+        else if (arrest) add_alert(l, KEY, 3, "Compression device off: Z starts it");
+    }
+    if (!arrest && h->rosc > 0.1f && health_awake(h)) add_alert(l, KEY, 2, "After the arrest: rest, keep warm, drink");
     if (h->in_fire) add_alert(l, KEY, 3, "ON FIRE");
     float pinned = 0.0f;
     for (int i = 0; i < BP_COUNT; i++) pinned += h->part[i].crush_load;
@@ -526,7 +536,10 @@ static void hud(ui *u, const health *h, const hud_state *s)
 {
     /* With the F3 overlay up, the vitals move below its left column. */
     const float x = 4, y = s->debug ? DEBUG_LEFT_BOTTOM : 4;
-    if (!s->no_body) vitals(u, h, x, y);
+    /* A memory gap after a code: what the vitals and the event log said is
+     * gone for a few seconds. */
+    const int gap = health_memory_gap(h);
+    if (!s->no_body && !gap) vitals(u, h, x, y);
     float ay = y + 60;
     if (s->animated) {
         /* Slide in with an ease-out, fade when cleared. */
@@ -550,7 +563,7 @@ static void hud(ui *u, const health *h, const hud_state *s)
     /* Fresh events fade out. */
     for (int i = HEALTH_LOG - 1; i >= 0; i--) {
         float age = h->log_age[i];
-        if (!h->log[i][0] || age > 6.0f) continue;
+        if (!h->log[i][0] || age > 6.0f || gap) continue;
         float a = age < 5.0f ? 1.0f : 6.0f - age;
         ui_rect(u, x, ay - 1, ui_text_width(h->log[i], 1) + 6, 10, ui_rgba(0, 0, 0, (int)(110.0f * a)));
         ui_text(u, x + 3, ay, 1, ui_alpha(C_HEAD, a), h->log[i]);
@@ -816,7 +829,9 @@ static void screen_status(const health *h, char *b, size_t n)
     case DEFIB_SYNC: snprintf(b, n, "SYNC - WAITING FOR R"); return;
     default: break;
     }
+    const int left = (int)ceilf(h->cpr.interval);
     if (d->shocks && d->since_shock < 5.0f) snprintf(b, n, "SHOCK %d DELIVERED", d->shocks);
+    else if (left > 0 && d->knob == DEFIB_KNOB_AED) snprintf(b, n, "CPR - ANALYSE IN %d:%02d", left / 60, left % 60);
     else if (d->knob == DEFIB_KNOB_MANUAL) snprintf(b, n, "MANUAL %.0f J - K CHARGES", (double)d->dial);
     else if (d->knob == DEFIB_KNOB_MONITOR) snprintf(b, n, "MONITOR ONLY");
     else if (arrest) snprintf(b, n, "NO SHOCK ADVISED");
@@ -945,6 +960,32 @@ static void device_knob(ui *u, const health *h, hud_state *s, float cx, float cy
     else if (s->click && in_rect(s, cx, cy - r, r, 2 * r)) s->pick_treat = TREAT_DEFIB_UP;
 }
 
+/* The compression device's strip, 20 px high: Z runs it (lit green while
+ * it pushes, amber while it holds for the AED), - and + set the depth
+ * either side of its readout. Being strapped on, just a note. */
+static void compressor(ui *u, const health *h, hud_state *s, float x, float y, float w)
+{
+    if (!h->cpr.worn) {
+        ui_text(u, x, y + 6, 1, D_DIM, "Strapping the compressor on...");
+        return;
+    }
+    const int pumping = health_cpr_pumping(h);
+    const char *name = pumping ? "CPR on" : (h->cpr.running ? "CPR held" : "CPR off");
+    if (device_key(u, s, x, y, w - 86, 20, NULL, 0, name, "Z", 1, h->cpr.running ? 1.0f : 0.0f,
+                   ui_alpha(pumping ? D_PHOS : D_AMBER, 0.35f)))
+        s->pick_treat = TREAT_CPR_RUN;
+    const float dx = x + w - 80;
+    if (device_key(u, s, dx, y, 18, 20, NULL, 0, "-", NULL, h->cpr.depth > CPR_SHALLOW, 0.0f, 0))
+        s->pick_treat = TREAT_CPR_SHALLOWER;
+    char cm[16] = {0};
+    snprintf(cm, sizeof cm, "%.0f cm", (double)health_cpr_depth_cm(h->cpr.depth));
+    ui_rect(u, dx + 21, y, 38, 20, D_SUNK);
+    bevel(u, dx + 21, y, 38, 20, 0);
+    ui_text(u, dx + 21 + (38 - ui_text_width(cm, 1)) * 0.5f, y + 6.5f, 1, D_PHOS, cm);
+    if (device_key(u, s, dx + 62, y, 18, 20, NULL, 0, "+", NULL, h->cpr.depth < CPR_DEEP, 0.0f, 0))
+        s->pick_treat = TREAT_CPR_DEEPER;
+}
+
 /* The whole device, w x hh at x, y. */
 static void device(ui *u, const health *h, hud_state *s, float x, float y, float w, float hh)
 {
@@ -984,6 +1025,10 @@ static void device(ui *u, const health *h, hud_state *s, float x, float y, float
     if (device_key(u, s, bx, cy + 72, bw, 18, NULL, 0, "Disarm", NULL, manual && (ready || d->phase == DEFIB_CHARGE),
                    0.0f, 0))
         s->pick_treat = TREAT_DEFIB_DISARM;
+    if (h->cpr.worn || h->cpr.fitting > 0.0f) {
+        compressor(u, h, s, x + 10, y + hh - 28, w - 20);
+        return;
+    }
     ui_text_wrap(u, x + 10, y + hh - 26, w - 20, 2, 1, D_DIM,
                  manual                          ? "Read the trace, charge, shock. Sync: rhythms with a pulse."
                  : aed                           ? "AED: it analyses and shocks by itself. J shocks now."
@@ -991,13 +1036,21 @@ static void device(ui *u, const health *h, hud_state *s, float x, float y, float
                                                  : "Off: the screen is dark.");
 }
 
-/* Without the vest the column is free: a note where the device goes. */
-static void device_slot(ui *u, float x, float y, float w, float hh)
+/* Without the vest the column is free: a note where the device goes,
+ * and the compressor's strip at its foot once that is on. */
+static void device_slot(ui *u, const health *h, hud_state *s, float x, float y, float w, float hh)
 {
     ui_frame(u, x, y, w, hh, 1, ui_alpha(C_BORDER, 0.5f));
-    const char *a = "No defibrillator", *b = "G puts the vest on";
+    const char *a = "No defibrillator", *b = "G puts the vest on", *c = "U straps the compressor on";
     ui_text(u, x + (w - ui_text_width(a, 1)) * 0.5f, y + hh * 0.5f - 10, 1, C_DIM, a);
     ui_text(u, x + (w - ui_text_width(b, 1)) * 0.5f, y + hh * 0.5f + 2, 1, C_HINT, b);
+    if (h->cpr.worn || h->cpr.fitting > 0.0f) {
+        ui_rect(u, x + 4, y + hh - 32, w - 8, 28, D_PLATE);
+        bevel(u, x + 4, y + hh - 32, w - 8, 28, 1);
+        compressor(u, h, s, x + 10, y + hh - 28, w - 20);
+    } else {
+        ui_text(u, x + (w - ui_text_width(c, 1)) * 0.5f, y + hh * 0.5f + 14, 1, C_HINT, c);
+    }
 }
 
 /* The panel on a grid: 8 px margins and gutters. Column 1 is the body,
@@ -1115,7 +1168,7 @@ static void panel(ui *u, const health *h, hud_state *s)
 
     /* Column 3: the vest's defibrillator, only while it is worn. */
     if (h->defib.phase != DEFIB_OFF) device(u, h, s, c3, top, COL3_W, foot - 5 - top);
-    else device_slot(u, c3, top, COL3_W, foot - 5 - top);
+    else device_slot(u, h, s, c3, top, COL3_W, foot - 5 - top);
 
     /* Under columns 1 and 2: supplies, events, the last result. */
     const float bw2 = COL1_W + 8 + COL2_W;
@@ -1210,17 +1263,26 @@ static void arrest_view(ui *u, const health *h, const hud_state *s)
     const float a = 1.0f - 0.5f * drift * (0.5f + 0.5f * sinf(7.0f * t));
     const float w = 300.0f, x = (u->w - w) * 0.5f, y = u->h * 0.35f, rh = 40.0f;
     ui_rect(u, x, y, w, rh, ui_rgba(0, 0, 0, 200));
-    trace_sweep(u, h->ecg, h->wave_pos, x + 4, y + 4, w - 8, rh - 8, -0.6f, 1.6f, ui_alpha(C_ECG, 0.8f));
+    /* Without the vest's pads there is no trace to see. */
+    if (h->vest.worn)
+        trace_sweep(u, h->ecg, h->wave_pos, x + 4, y + 4, w - 8, rh - 8, -0.6f, 1.6f, ui_alpha(C_ECG, 0.8f));
     /* The tunnel closes in from both sides as the brain starves or dies
      * (open as consciousness goes, nearly shut near the end). */
     const float side = 0.45f * w * drift;
     ui_rect(u, x, y, side, rh, ui_rgba(0, 0, 0, 255));
     ui_rect(u, x + w - side, y, side, rh, ui_rgba(0, 0, 0, 255));
     char b[64] = {0};
-    defib_prompt(h, b, sizeof b);
+    if (h->vest.worn) defib_prompt(h, b, sizeof b);
+    else if (health_cpr_pumping(h))
+        snprintf(b, sizeof b, "Compressions %.0f cm", (double)health_cpr_depth_cm(h->cpr.depth));
+    else snprintf(b, sizeof b, "Compressor off");
     ui_text(u, (u->w - ui_text_width(b, 1)) * 0.5f + dx, y + rh + 8 + dy, 1, ui_rgba(200, 200, 210, (int)(200.0f * a)),
             b);
-    const char *keys = h->vest.queued ? "..." : "J  shock now";
+    const char *keys = h->vest.queued ? "..."
+                       : h->vest.worn && h->cpr.worn
+                           ? (h->cpr.running ? "J  shock now     Z  stop CPR" : "J  shock now     Z  start CPR")
+                       : h->cpr.worn ? (h->cpr.running ? "Z  stop CPR" : "Z  start CPR")
+                                     : "J  shock now";
     ui_text(u, (u->w - ui_text_width(keys, 1)) * 0.5f - dx, y + rh + 24 + dy, 1,
             ui_rgba(150, 150, 165, (int)(170.0f * a)), keys);
 }

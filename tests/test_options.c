@@ -309,7 +309,7 @@ static void test_list(void)
         CHECK(count > 0);
     }
     CHECK(RUN("--list", "items") == OPTIONS_DONE && HAS(g_run.out, "\nlog\n") && HAS(g_run.out, "\nplant_fibre\n"));
-    CHECK(RUN("--list", "injuries") == OPTIONS_DONE && HAS(g_run.out, "\nvest\n"));
+    CHECK(RUN("--list", "injuries") == OPTIONS_DONE && HAS(g_run.out, "\nvest\ncpr\n"));
 
     CHECK(RUN("--list") == OPTIONS_DONE);
     for (size_t k = 0; k < sizeof LISTS / sizeof LISTS[0]; k++) CHECK(HAS(g_run.out, LISTS[k]));
@@ -503,6 +503,7 @@ static const opt_case CASES[] = {
     {{"--figures", "swim"}, OPTIONS_BAD, "It takes stand, walk, jog, run, sneak, crouch, dead."},
     {{"--hurt", "vest"}, OPTIONS_RUN, NULL},
     {{"--hurt", "bleed,fracture,vest"}, OPTIONS_RUN, NULL},
+    {{"--hurt", "vest,cpr"}, OPTIONS_RUN, NULL},
     {{"--hurt", "bleeding"}, OPTIONS_BAD, "--hurt: no injury called 'bleeding'"},
     {{"--hurt", "bleeding"}, OPTIONS_BAD, "blockclonia --list injuries shows all"},
     {{"--health-panel"}, OPTIONS_RUN, NULL},
@@ -748,9 +749,10 @@ static void test_help_lines(void)
     CHECK(RUN("--list", "injuries") == OPTIONS_DONE);
     int injuries = 0;
     for (const char *s = g_run.out; *s; s++) injuries += *s == '\n';
-    CHECK(injuries == HEALTH_DEBUG_COUNT + 1);
+    CHECK(injuries == HEALTH_DEBUG_COUNT + 2);
     CHECK(RUN("--help") == OPTIONS_DONE);
-    snprintf(want, sizeof want, "(vest: put the defibrillator vest on);\n%26s%d names, see --list injuries", "",
+    snprintf(want, sizeof want,
+             "(vest, cpr: put the defibrillator vest\n%26sor the compressor on); %d names, see --list injuries", "",
              injuries);
     CHECK(HAS(g_run.out, want));
 }
