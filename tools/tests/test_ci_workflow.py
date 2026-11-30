@@ -106,7 +106,7 @@ class CiPassed(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('jq') and shutil.which('bash'), 'needs jq and bash')
     def test_it_passes_only_when_every_job_succeeded(self):
-        ok = {'sanitize': 'success', 'lint': 'success', 'package': 'success', 'macos': 'success'}
+        ok = {'sanitize': 'success', 'tsan': 'success', 'lint': 'success', 'package': 'success', 'macos': 'success'}
         for event in ('push', 'pull_request', 'schedule', 'workflow_dispatch'):
             self.assertTrue(gate(ok, event), event)
             for name in ok:
@@ -134,6 +134,8 @@ class UnitTests(unittest.TestCase):
 
     def test_sanitize_and_macos_still_run_them(self):
         self.assertIn('      - run: ctest --preset asan\n', job(CI, 'sanitize'))
+        self.assertIn('      - run: ctest --preset tsan\n', job(CI, 'tsan'))
+        self.assertIn('tsan', needs(CI, 'ci-passed'))
         self.assertIn('      - run: ctest --test-dir build/macos', job(CI, 'macos'))
         self.assertTrue({'sanitize', 'macos'} <= needs(CI, 'ci-passed'))
 
