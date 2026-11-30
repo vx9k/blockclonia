@@ -162,6 +162,8 @@ static void fft(float *re, float *im, uint32_t n)
     }
 }
 
+/* CI's cppcheck passes a zero peak to log10 without seeing the guard. */
+/* cppcheck-suppress invalidFunctionArg */
 static float to_db(double x) { return x > 1e-6 ? (float)(20.0 * log10(x)) : AUDITION_SILENT_DB; }
 
 void audition_measure(const float *x, int channels, uint32_t frames, uint32_t rate, audition_stats *st)
