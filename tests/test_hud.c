@@ -181,7 +181,8 @@ static void test_debug_long_versions(void)
     memset(&frames, 0, sizeof frames);
     char versions[128] = {0};
     memset(versions, 'v', sizeof versions - 1);
-    memcpy(versions, "mimalloc 3.6.1  SDL 3.4.20  Vulkan 1.4.341", 42);
+    const char *head = "mimalloc 3.6.1  SDL 3.4.20  Vulkan 1.4.341";
+    for (size_t i = 0; head[i] != '\0'; i++) versions[i] = head[i];
     debug_info d;
     memset(&d, 0, sizeof d);
     d.frames = &frames;
