@@ -146,6 +146,7 @@ texture and sound is generated at start-up, and all memory comes from
 | Tab or I | Inventory and crafting |
 | H | Health panel |
 | G / J | Put the defibrillator vest on or take it off / shock now (with the panel closed only once the heart has stopped; also out cold, with the vest on) |
+| U / Z | Strap the compression device on or take it off / start or stop compressions (with the panel closed only once the heart has stopped; also out cold, with the device on) |
 | E / R | Eat an apple / drink (standing in or facing water, or holding a water bucket) |
 | F2 | Screenshot (`screenshot.png`) |
 | F11 | Fullscreen on or off |
@@ -173,8 +174,12 @@ panel's right-hand column: its screen shows the pads' ECG, pressure,
 oximetry and capnography. [ and ] turn its knob through off, monitor,
 AED and the manual energies (50, 70, 100, 150, 200, 300, 360 J), or click
 a label on the dial. On an energy, K charges, J shocks, Y synchronises
-the shock to the R wave and Disarm dumps the charge. G also works with the panel closed, J once the heart has stopped, and J out cold while
-the vest is on, only slower the longer the brain goes without oxygen. Hovering a button says what it does and what it
+the shock to the R wave and Disarm dumps the charge. U straps the
+compression device on (or off) and Z starts or stops it; - and = set its
+depth, shown on its strip at the foot of the right-hand column. G and U
+also work with the panel closed, J and Z once the heart has stopped, and
+J and Z out cold while the vest or device is on, only slower the longer
+the brain goes without oxygen. Hovering a button says what it does and what it
 risks: some treatments harm when they are the wrong thing. More than 4
 painkillers a day damage the liver a day later; antibiotics with no
 infection upset the gut; adrenaline on a beating heart races it and can
@@ -343,6 +348,24 @@ thirst, hunger) run on the survival clock.
   fine (old) fibrillation, after a long pause in compressions, with
   potassium or acidity out of range or a cold heart, and burns the skin
   more the more energy it carries.
+- **The compression device** (U, from the medical bag) straps round the
+  chest in about 4 seconds and, started (Z), pushes 102 times a minute.
+  Each push squeezes the heart in the simulated circulation, so the flow
+  is its own: about a quarter of normal output at 5 cm, a fifth at 4 cm,
+  nearly a third at 6 cm, enough to keep fibrillation coarse and slow the
+  brain's oxygen running out. Deeper cracks more ribs (about a third of
+  chests in ten minutes at 5 cm, two in three at 6), and a broken rib can
+  collapse a lung. With the vest's AED it holds still while the AED
+  analyses or counts down, and after each shock the AED lets it run two
+  minutes before analysing again.
+- **A code costs something.** Shocks (more at higher energy) and minutes
+  without flow stun the heart, which pumps weakly and tops out lower for
+  hours, and leave a little scar for good. Minutes of poor brain flow
+  bring confusion, gaps where the HUD forgets what it showed, slow hands
+  and weak legs, healing over days. Once the pulse is back, a spell of
+  low pressure follows: rest, keep warm and drink, because hard work,
+  cold or thirst make another arrest likelier. All of it resets with a
+  new body.
 - **When the heart stops** the screen's edge beats red and says so. The
   brain's own oxygen keeps you awake for about 10 to 15 seconds at rest,
   less after hard work: time to get the vest on. Passing out is no black
@@ -639,8 +662,9 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
 - `--hurt` starts you injured, to try treatments or take screenshots: a
   comma list of names (`--help` lists them all: bleeds, fractures, burns
   of each degree, frostbite, dislocation, crush, infection, hypothermia,
-  hyperthermia, pain, shock, sepsis and cardiac arrest, plus `vest` to
-  start with the defibrillator vest on). The injury names, as buttons, are
+  hyperthermia, pain, shock, sepsis and cardiac arrest, plus `vest` and
+  `cpr` to start with the defibrillator vest or the compression device
+  on). The injury names, as buttons, are
   what the debug health menu (F3, then K) picks from, to trigger any of
   them on a live body and to heal.
 - For very weak devices start with `--radius 4`. `--demo` builds a tower

@@ -633,8 +633,48 @@ static void test_device_charge_fill(void)
     mem_free(mem);
 }
 
+/* The compressor's strip sits at the foot of the right-hand column, with
+ * the vest or without: its run key, then - and + either side of the
+ * depth. Only a depth it can still reach takes a click. Not worn, the
+ * column only says how to put it on. */
+static void test_compressor_strip(void)
+{
+    enum { MAXQ = 8192 };
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * MAXQ);
+    const device_at d = device_where(mem);
+    const float sx = d.x + 10, sy = d.y + d.hh - 28 + 10, sw = d.w - 20;
+    ui u;
+    for (int vest = 0; vest < 2; vest++) {
+        health *h = new_body(73);
+        if (vest) {
+            health_vest_wear(h);
+            health_defib_turn(h, 1); /* monitor only: the AED would hold it */
+        }
+        CHECK(panel_click(&u, mem, MAXQ, h, sx + 20, sy, 1) == -1);
+        health_cpr_wear(h);
+        CHECK(panel_click(&u, mem, MAXQ, h, sx + 20, sy, 1) == TREAT_CPR_RUN);
+        CHECK(u.overflow == 0);
+        CHECK(panel_click(&u, mem, MAXQ, h, sx + sw - 71, sy, 1) == TREAT_CPR_SHALLOWER);
+        CHECK(panel_click(&u, mem, MAXQ, h, sx + sw - 9, sy, 1) == TREAT_CPR_DEEPER);
+        CHECK(panel_click(&u, mem, MAXQ, h, sx + 20, sy, 0) == -1);
+        health_cpr_depth(h, CPR_DEEP);
+        CHECK(panel_click(&u, mem, MAXQ, h, sx + sw - 9, sy, 1) == -1);
+        health_cpr_depth(h, CPR_SHALLOW);
+        CHECK(panel_click(&u, mem, MAXQ, h, sx + sw - 71, sy, 1) == -1);
+        /* Running, the key lights green. */
+        const int idle = fills_in(&u, T_PHOS);
+        health_arrest(h, RHYTHM_VF);
+        health_cpr_run(h, 1);
+        panel_click(&u, mem, MAXQ, h, 0, 0, 0);
+        CHECK(health_cpr_pumping(h) && fills_in(&u, T_PHOS) > idle);
+        mem_free(h);
+    }
+    mem_free(mem);
+}
+
 void test_hud_all(void)
 {
+    test_compressor_strip();
     test_device_only_with_vest();
     test_device_clicks();
     test_device_pointer();

@@ -67,6 +67,13 @@ static double bed_height(const circ_input *in, int b)
     }
 }
 
+double circ_squeeze(const circ_input *in, double t)
+{
+    if (in->cpr_p <= 0.0f || in->cpr_rate <= 0.0f || t < in->cpr_t0) return 0.0;
+    double ph = fmod((t - in->cpr_t0) * (double)in->cpr_rate, 1.0);
+    return ph < 0.5 ? (double)in->cpr_p * sin(PI_D * ph / 0.5) : 0.0;
+}
+
 /* Pressure outside each compartment. */
 static double outside(const circ_input *in, int i)
 {
@@ -116,6 +123,7 @@ static void derive(const circ *c, const circ_input *in, const double *v, double 
     const double scale[4] = {(double)in->emax_r, (double)in->emax_r, (double)in->emax_l, (double)in->emax_l};
     double vent_on = (double)in->vent_on;
     double drained[CC_COUNT] = {0};
+    const double push = circ_squeeze(in, t);
 
     double v_heart = v[CC_RA] + v[CC_RV] + v[CC_LA] + v[CC_LV];
     double peri = fmax(0.0, 0.4 * expm1((v_heart - 500.0) / 80.0));
@@ -125,7 +133,7 @@ static void derive(const circ *c, const circ_input *in, const double *v, double 
         double peak = fmax(0.0, c->emax0[k] * scale[k] - c->emin0[k]);
         double e = c->emin0[k] + peak * f;
         int i = CHAMBER[k];
-        p[i] = e * (v[i] - c->v0[i]) + peri + outside(in, i);
+        p[i] = e * (v[i] - c->v0[i]) + peri + outside(in, i) + (i == CC_RV || i == CC_LV ? push : 0.0);
     }
     for (int i = CC_PA; i < CC_COUNT; i++) {
         if (i == CC_LA || i == CC_LV) continue;

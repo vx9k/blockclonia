@@ -87,7 +87,7 @@ typedef struct {
     int panel;          /* health panel open */
     int sel_part;       /* body part selected in the panel */
     int treat;          /* treatment requested, -1 none */
-    int vest_key;       /* the vest's G or J outside the panel, -1 none */
+    int vest_key;       /* the vest's G or J, the compressor's U or Z, outside the panel; -1 none */
     int respawn;
     int give_up;        /* Space held long enough while dying */
     int screen;         /* menu screen, SCREEN_NONE while playing */
@@ -260,6 +260,10 @@ static void key_cb(SDL_Window *win, int key, int sc, int action, int mods)
         else if (key == SDL_SCANCODE_K) g_in.treat = TREAT_DEFIB_CHARGE;
         else if (key == SDL_SCANCODE_Y) g_in.treat = TREAT_DEFIB_SYNC;
         else if (key == SDL_SCANCODE_G) g_in.treat = TREAT_VEST;
+        else if (key == SDL_SCANCODE_U) g_in.treat = TREAT_CPR;
+        else if (key == SDL_SCANCODE_Z) g_in.treat = TREAT_CPR_RUN;
+        else if (key == SDL_SCANCODE_MINUS) g_in.treat = TREAT_CPR_SHALLOWER;
+        else if (key == SDL_SCANCODE_EQUALS) g_in.treat = TREAT_CPR_DEEPER;
         else if (key == SDL_SCANCODE_M) g_in.treat = TREAT_MORPHINE;
         else if (key == SDL_SCANCODE_O) g_in.treat = TREAT_NALOXONE;
         else if (key == SDL_SCANCODE_L) g_in.treat = TREAT_SPIRITS;
@@ -267,6 +271,10 @@ static void key_cb(SDL_Window *win, int key, int sc, int action, int mods)
         g_in.vest_key = TREAT_VEST;
     } else if (key == SDL_SCANCODE_J) {
         g_in.vest_key = TREAT_SHOCK;
+    } else if (key == SDL_SCANCODE_U) {
+        g_in.vest_key = TREAT_CPR;
+    } else if (key == SDL_SCANCODE_Z) {
+        g_in.vest_key = TREAT_CPR_RUN;
     } else if (key == SDL_SCANCODE_T && g_in.mp_active) {
         g_in.chat_open = 2; /* 2: the T itself must not be typed */
         g_in.chat_len = 0;
@@ -594,10 +602,15 @@ static void apply_hurt(health *h, const char *list)
     snprintf(buf, sizeof buf, "%s", list);
     char *save = NULL;
     for (const char *t = strtok_r(buf, ",", &save); t; t = strtok_r(NULL, ",", &save)) {
-        /* "vest" puts the defibrillator vest on rather than causing an
-         * injury, so it isn't in HEALTH_DEBUG_KINDS with the rest. */
+        /* "vest" and "cpr" put the defibrillator vest and the
+         * compression device on rather than causing an injury, so they
+         * aren't in HEALTH_DEBUG_KINDS with the rest. */
         if (!strcmp(t, "vest")) {
             health_vest_wear(h);
+            continue;
+        }
+        if (!strcmp(t, "cpr")) {
+            health_cpr_wear(h);
             continue;
         }
         int kind = health_debug_find(t);

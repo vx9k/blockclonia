@@ -101,6 +101,28 @@ implements the method, not for work that was only read.
   <https://doi.org/10.1097/01.ccm.0000134353.55378.88>. Coarse VF shocks
   far better than fine: why VF's fading amplitude (`vf_coarse`) sets a
   shock's odds. `src/health/health.c`, `tests/test_defib.c`.
+- Heidi Hellevuo, Marko Sainio, Riikka Nevalainen, Heini Huhtala,
+  Klaus T. Olkkola, Jyrki Tenhunen and Sanna Hoppu, "Deeper chest
+  compression – more complications for cardiac arrest patients?",
+  *Resuscitation* 84(6):760–765, 2013.
+  <https://doi.org/10.1016/j.resuscitation.2013.02.015>. Compression
+  injuries, rib fractures most of all, grow more common past 6 cm: the
+  compression device's rib-fracture rate rising with depth. `src/health/health.c`,
+  `tests/test_cpr.c`.
+- Jianlin Xie, Max Harry Weil, Shijie Sun, Wanchun Tang, Yoji Sato,
+  Xiaohua Jin and Joe Bisera, "High-energy defibrillation increases the
+  severity of postresuscitation myocardial dysfunction", *Circulation*
+  96(2):683–688, 1997. <https://doi.org/10.1161/01.cir.96.2.683>. More
+  energy per shock, more stunning afterwards: the stun each shock adds,
+  scaled by its joules. `src/health/health.c`, `tests/test_cpr.c`.
+- Karl B. Kern, Ronald W. Hilwig, Kyoo H. Rhee and Robert A. Berg,
+  "Myocardial dysfunction after resuscitation from cardiac arrest: an
+  example of global myocardial stunning", *Journal of the American
+  College of Cardiology* 28(1):232–240, 1996.
+  <https://doi.org/10.1016/0735-1097(96)00130-1>. Weak pumping after a
+  code that grows with the minutes of arrest and recovers within a day
+  or two: the stun from arrest time and its recovery.
+  `src/health/health.c`, `tests/test_cpr.c`.
 - Myron L. Weisfeldt and Lance B. Becker, "Resuscitation after cardiac
   arrest: a 3-phase time-sensitive model", *JAMA* 288(23):3035–3038,
   2002. <https://doi.org/10.1001/jama.288.23.3035>. After the first

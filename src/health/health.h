@@ -134,6 +134,10 @@ typedef enum {
     TREAT_DEFIB_CHARGE,   /* manual: charge to the dial */
     TREAT_DEFIB_SYNC,     /* manual: synchronise shocks to the R wave, or not */
     TREAT_DEFIB_DISARM,   /* manual: dump the charge */
+    TREAT_CPR,            /* the compression device strapped on (a few seconds), or off again */
+    TREAT_CPR_RUN,        /* the compression device started, or stopped */
+    TREAT_CPR_DEEPER,     /* its depth one step deeper */
+    TREAT_CPR_SHALLOWER,  /* and one step shallower */
     TREAT_DEFIB_SET       /* + a knob position (0..DEFIB_POSITIONS-1): turn the knob straight there */
 } treatment;
 #define TREAT_COUNT ((int)TREAT_DEFIB_SET + DEFIB_POSITIONS)
@@ -224,6 +228,21 @@ typedef struct {
     float wait;    /* s until it happens */
 } vest_state;
 
+/* The compression device: a strap-on chest unit that pushes the sternum
+ * down 102 times a minute (resuscitation.md). Running, it moves about a
+ * quarter of the heart's normal output; deeper pushes more blood and
+ * cracks more ribs. It holds still while the AED analyses or warns to
+ * stand clear, as a rescuer's hands come off the chest. */
+enum { CPR_SHALLOW, CPR_GUIDE, CPR_DEEP, CPR_DEPTHS }; /* 4, 5 and 6 cm */
+typedef struct {
+    int worn;
+    float fitting; /* s left of strapping it on, 0 when not */
+    int running;   /* switched on */
+    int depth;      /* CPR_SHALLOW..CPR_DEEP */
+    float interval; /* s of compressions the AED waits out before it analyses again */
+    double t0;      /* s, when it last started: the strokes' phase */
+} cpr_state;
+
 /* What the rest of the game tells the body each step. */
 /* Individual constitution, drawn once per body (health_init_varied) from
  * the seed, within a healthy adult's normal range; health_init leaves it
@@ -297,7 +316,12 @@ typedef struct health {
     double last_r, prev_r, next_r; /* s, ventricular activations: last, before it, expected next */
     defib_state defib;
     vest_state vest;
+    cpr_state cpr;
     medbag bag; /* what was taken from the medical bag (medbag.h) */
+    /* What a code leaves behind. */
+    float stun; /* 0..1 of the myocardium stunned by arrest and shocks: recovers over hours */
+    float scar; /* 0..1 of it scarred for good (until death) */
+    float rosc; /* 0..1, the unsteady spell after the pulse returns: low pressure, re-arrest */
     /* The simulated heart and vessels, its timing and its nerves. */
     float brain_flow; /* the brain's blood flow over its resting flow */
     float plasma_deficit; /* mL the circulating volume is short of this body's normal */
@@ -341,6 +365,7 @@ typedef struct health {
     float icp;                        /* mmHg */
     float concussion;                 /* s of unconsciousness left */
     float confusion;                  /* s of confusion left */
+    float anoxic; /* 0..1 brain hurt by poor flow: confusion, lapses, slow, weak; heals over days */
     float pain;                       /* 0..10 perceived */
     float painkiller, antibiotic;     /* game hours of effect left */
     float pk_load; /* painkiller doses (1 g) still in the liver's daily budget */
@@ -649,8 +674,9 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
  * never shocks a rhythm it did not find shockable. While it can still
  * shock, the arrest is not called after a minute. It comes off in water. */
 int health_vest(health *h, int on);
-/* A treatment key with the health panel closed (G, J) does something
- * now: the vest whenever its controls answer, a shock only once the heart
+/* A treatment key with the health panel closed (G, J, U, Z) does
+ * something now: the vest and the compression device whenever their
+ * controls answer, a shock or starting compressions only once the heart
  * has stopped or the body is out cold. */
 int health_quick_key(const health *h, int what);
 /* A new body after death, varied by seed; what the medical bag has
@@ -659,14 +685,42 @@ void health_respawn(health *h, uint32_t seed);
 /* Already on, with no fitting: for tests and --hurt vest. */
 void health_vest_wear(health *h);
 
+/* The compression device, from the medical bag. on = 1 starts strapping
+ * it on (about 4 s; it fails if the body passes out first) and returns 1,
+ * or 0 once dead; on = 0 takes it off at once. health_cpr_run starts it
+ * (returns 0 unless it is on) or stops it; health_cpr_depth sets
+ * CPR_SHALLOW..CPR_DEEP. Pumping: on, running, and not held for the
+ * AED. */
+int health_cpr(health *h, int on);
+void health_cpr_wear(health *h); /* on at once: tests and --hurt */
+int health_cpr_run(health *h, int on);
+void health_cpr_depth(health *h, int depth);
+int health_cpr_pumping(const health *h);
+/* cm the device pushes at a depth setting (4, 5, 6), and the chance per
+ * minute of it cracking a rib there. */
+float health_cpr_depth_cm(int depth);
+float health_cpr_rib_rate(int depth);
+/* After a code, the brain's after-effects: 1 while the HUD forgets what
+ * it showed (a memory gap of a few seconds now and then), else 0; and s
+ * the hands answer late. */
+int health_memory_gap(const health *h);
+float health_reaction_lag(const health *h);
+/* A pulse has just come back: starts the unsteady spell, longer and
+ * deeper the longer the arrest lasted (health_shock calls it). */
+void health_rosc(health *h);
+/* Chance per second of the heart stopping again during the spell, at
+ * exertion `ex` (0 rest .. 1 all-out); higher when cold or dry. */
+float health_rearrest_rate(const health *h, float ex);
+
 /* The heart's rhythm moves no blood (VF, pulseless VT, PEA, asystole). */
 int health_heart_stopped(const health *h);
 /* The warning that the heart has stopped, 0..1: 0 while it pumps or once
  * the body is out; while it doesn't and the body is still awake it beats
  * at 1 Hz, about the rate the heart last had, between 0.2 and 1. */
 float health_arrest_alarm(const health *h);
-/* The vest's controls answer: awake, or out cold with the vest on (its
- * shock and the vest itself, nothing else). Giving up is separate. */
+/* The vest's controls answer: awake, or out cold with the vest or the
+ * compression device on (the shock, starting or stopping compressions,
+ * nothing else). Giving up is separate. */
 int health_can_operate(const health *h);
 /* Seconds an action taken out cold waits before it happens: 0 awake,
  * about 0.4 s as consciousness goes, up to 2.5 s as the brain starves or

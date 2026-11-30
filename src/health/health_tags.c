@@ -9,11 +9,12 @@
 #include "health.h"
 #include "tagged.h"
 
-_Static_assert(sizeof(health) == 30592, "a field changed in health: update HEALTH_F (health_tags.c)");
+_Static_assert(sizeof(health) == 30648, "a field changed in health: update HEALTH_F (health_tags.c)");
 _Static_assert(sizeof(body_part) == 80, "a field changed in body_part: update PART_F");
 _Static_assert(sizeof(wound) == 40, "a field changed in wound: update WOUND_F");
 _Static_assert(sizeof(defib_state) == 40, "a field changed in defib_state: update DEFIB_F");
 _Static_assert(sizeof(vest_state) == 20, "a field changed in vest_state: update VEST_F");
+_Static_assert(sizeof(cpr_state) == 32, "a field changed in cpr_state: update CPR_F");
 _Static_assert(sizeof(medbag) == 4 * MB_COUNT, "a field changed in medbag: update BAG_F");
 _Static_assert(sizeof(health_baseline) == 56, "a field changed in health_baseline: update BASE_F");
 _Static_assert(sizeof(circ) == 1968, "a field changed in circ (circulation.h): update CIRC_F");
@@ -85,6 +86,13 @@ static const tag_field VEST_F[] = {
     TAG_F32R(vest_state, wait, 0.0, 10.0),
 };
 static const tag_table VEST = TAG_TABLE(VEST_F);
+
+static const tag_field CPR_F[] = {
+    TAG_I32R(cpr_state, worn, 0, 1),           TAG_F32R(cpr_state, fitting, 0.0, 10.0),
+    TAG_I32R(cpr_state, running, 0, 1),        TAG_I32R(cpr_state, depth, CPR_SHALLOW, CPR_DEEP),
+    TAG_F32R(cpr_state, interval, 0.0, 600.0), TAG_F64(cpr_state, t0),
+};
+static const tag_table CPR = TAG_TABLE(CPR_F);
 
 static const tag_field BAG_F[] = {
     TAG_U32(medbag, used),
@@ -239,6 +247,10 @@ static const tag_field HEALTH_F[] = {
     TAG_F64(health, next_r),
     TAG_SUB(health, defib, defib_state, DEFIB),
     TAG_SUB(health, vest, vest_state, VEST),
+    TAG_SUB(health, cpr, cpr_state, CPR),
+    TAG_F32R(health, stun, 0.0, 1.0),
+    TAG_F32R(health, scar, 0.0, 1.0),
+    TAG_F32R(health, rosc, 0.0, 1.0),
     TAG_SUB(health, bag, medbag, BAG),
     TAG_F32(health, brain_flow),
     TAG_F32(health, plasma_deficit),
@@ -280,6 +292,7 @@ static const tag_field HEALTH_F[] = {
     TAG_F32(health, icp),
     TAG_F32(health, concussion),
     TAG_F32(health, confusion),
+    TAG_F32R(health, anoxic, 0.0, 1.0),
     TAG_F32(health, pain),
     TAG_F32(health, painkiller),
     TAG_F32(health, antibiotic),
@@ -341,6 +354,8 @@ void health_loaded(health *h)
      * in a worn one. */
     if (!h->vest.worn && h->defib.phase != DEFIB_OFF) health_vest(h, 0);
     if (h->vest.worn && h->defib.phase == DEFIB_OFF) health_vest_wear(h);
+    /* A device that isn't on doesn't run. */
+    if (!h->cpr.worn) h->cpr.running = 0;
     /* The event log is printed on the HUD: every line ends inside its
      * buffer and holds no control characters. */
     for (int i = 0; i < HEALTH_LOG; i++) {

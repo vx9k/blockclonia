@@ -33,6 +33,12 @@
 #define DEFIB_MANUAL_S 5.0f  /* a manual device charges to 200 J in about 5 s */
 #define DEFIB_HOLD_S 30.0f   /* a charge left unused this long is dumped internally */
 #define DEFIB_SYNC_S 3.0f    /* a synchronised press waits this long for an R wave */
+#define CPR_FIT_S 4.0f       /* s to strap the compression device on */
+#define CPR_RATE 1.7f        /* compressions per second: 102 a minute, a mechanical device's rate */
+#define CPR_INTERVAL_S 120.0f /* s of compressions between an AED's analyses (ERC 2021) */
+/* mmHg the device's push adds around the ventricles per cm of depth: this
+ * model's fit, for about a quarter of normal output at 5 cm. */
+#define CPR_MMHG_PER_CM 3.6f
 #define VEST_FIT_S 3.0f      /* s to throw the vest on and close it */
 
 /* Rhythms and the circulating catecholamines. */
@@ -335,6 +341,7 @@ void health_init(health *h, uint32_t seed)
     h->rhythm = RHYTHM_SINUS;
     h->last_r = h->prev_r = h->next_r = h->atria_prev = -1.0;
     h->cpr_since = 1e6f;
+    h->cpr.depth = CPR_GUIDE;
     h->brain_flow = 1.0f;
 
     h->rr = 14.0f;
@@ -931,9 +938,70 @@ static int treat_vest(health *h, char *msg, size_t msg_size)
     return 1;
 }
 
+static int treat_cpr(health *h, char *msg, size_t msg_size)
+{
+    if (h->cpr.worn || h->cpr.fitting > 0.0f) {
+        health_cpr(h, 0);
+        snprintf(msg, msg_size, "Took the compression device off");
+        return 1;
+    }
+    health_cpr(h, 1);
+    snprintf(msg, msg_size, "Strapping the compression device on...");
+    return 1;
+}
+
+static int treat_cpr_run(health *h, char *msg, size_t msg_size)
+{
+    if (!h->cpr.worn) {
+        snprintf(msg, msg_size,
+                 h->cpr.fitting > 0.0f ? "The compression device isn't on yet"
+                                       : "Strap the compression device on first (U)");
+        return 0;
+    }
+    health_cpr_run(h, !h->cpr.running);
+    if (h->cpr.running)
+        snprintf(msg, msg_size, "Compressions started (%.0f cm)", (double)health_cpr_depth_cm(h->cpr.depth));
+    else snprintf(msg, msg_size, "Compressions stopped");
+    return 1;
+}
+
+static int treat_cpr_depth(health *h, int dir, char *msg, size_t msg_size)
+{
+    if (!h->cpr.worn) {
+        snprintf(msg, msg_size, "No compression device on");
+        return 0;
+    }
+    const int to = h->cpr.depth + dir;
+    if (to < CPR_SHALLOW || to > CPR_DEEP) {
+        snprintf(msg, msg_size, "Already at its %s (%.0f cm)", dir > 0 ? "deepest" : "shallowest",
+                 (double)health_cpr_depth_cm(h->cpr.depth));
+        return 0;
+    }
+    health_cpr_depth(h, to);
+    snprintf(msg, msg_size, "Compression depth %.0f cm", (double)health_cpr_depth_cm(to));
+    return 1;
+}
+
 /* Doses of the painkiller (1 g each) the liver takes in a day: 4, down to
  * 2 after days of heavy drinking. */
 static float pk_limit(const health *h) { return 4.0f - 2.0f * ramp(h->drink_load, 60.0f, 200.0f); }
+
+/* Out cold, the worn devices' own controls are all that still answer
+ * (the vest's shock, the compressor's run key), one at a time and as
+ * slowly as the starving brain allows (step_vest carries it out). Held
+ * here, so the panel and a host wait too. */
+static int treat_out_cold(health *h, int what, char *msg, size_t msg_size)
+{
+    if (!((h->vest.worn && what == TREAT_SHOCK) || (h->cpr.worn && what == TREAT_CPR_RUN))) {
+        snprintf(msg, msg_size, "You are unconscious");
+        return 0;
+    }
+    snprintf(msg, msg_size, "...");
+    if (h->vest.queued) return 0;
+    h->vest.queued = what + 1;
+    h->vest.wait = health_action_delay(h);
+    return 1;
+}
 
 int health_treat(health *h, inventory *inv, int part, int what, int water_nearby, char *msg, size_t msg_size)
 {
@@ -941,20 +1009,7 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
         snprintf(msg, msg_size, "You are dead");
         return 0;
     }
-    /* Out cold, a worn vest's own controls are all that still answer, one
-     * at a time and as slowly as the starving brain allows (step_vest
-     * carries it out). Held here, so the panel and a host wait too. */
-    if (!health_awake(h)) {
-        if (!h->vest.worn || what != TREAT_SHOCK) {
-            snprintf(msg, msg_size, "You are unconscious");
-            return 0;
-        }
-        snprintf(msg, msg_size, "...");
-        if (h->vest.queued) return 0;
-        h->vest.queued = what + 1;
-        h->vest.wait = health_action_delay(h);
-        return 1;
-    }
+    if (!health_awake(h)) return treat_out_cold(h, what, msg, msg_size);
     if (part < 0 || part >= BP_COUNT) part = BP_CHEST;
     const char *pn = PART_NAMES_LC[part];
 
@@ -1178,6 +1233,10 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
         return 1;
     }
     case TREAT_VEST: return treat_vest(h, msg, msg_size);
+    case TREAT_CPR: return treat_cpr(h, msg, msg_size);
+    case TREAT_CPR_RUN: return treat_cpr_run(h, msg, msg_size);
+    case TREAT_CPR_DEEPER:
+    case TREAT_CPR_SHALLOWER: return treat_cpr_depth(h, what == TREAT_CPR_DEEPER ? 1 : -1, msg, msg_size);
     case TREAT_ADRENALINE: return treat_adrenaline(h, inv, msg, msg_size);
     case TREAT_SHOCK: return treat_shock(h, msg, msg_size);
     case TREAT_MORPHINE:
@@ -1952,7 +2011,8 @@ static void step_parts(health *h, const health_env *e, double dt, float gh, int 
     }
     /* Angina from an ischaemic myocardium; the pounding headache of a
      * hypertensive crisis. */
-    h->part[BP_CHEST].pain += 3.0f * h->pneumothorax + 6.0f * ramp(h->ischemia, 0.8f, 2.5f);
+    h->part[BP_CHEST].pain += 3.0f * h->pneumothorax + 6.0f * ramp(h->ischemia, 0.8f, 2.5f) +
+                              (health_cpr_pumping(h) ? 5.0f : 0.0f);
     h->part[BP_HEAD].pain += minf(4.0f, h->ich * 0.15f) + (h->confusion > 0.0f ? 1.5f : 0.0f) +
                              3.0f * ramp(h->sbp, 180.0f, 230.0f);
     float sum2 = 0.0f;
@@ -2063,8 +2123,10 @@ int health_heart_stopped(const health *h) { return !h->dead && !health_rhythm_pe
 int health_quick_key(const health *h, int what)
 {
     if (!health_can_operate(h)) return 0;
-    if (what == TREAT_VEST) return health_awake(h); /* off out cold, it could never go back on */
-    return what == TREAT_SHOCK && h->vest.worn && (health_heart_stopped(h) || !health_awake(h));
+    if (what == TREAT_VEST || what == TREAT_CPR) return health_awake(h); /* off out cold, never back on */
+    const int crisis = health_heart_stopped(h) || !health_awake(h);
+    if (what == TREAT_CPR_RUN) return h->cpr.worn && crisis;
+    return what == TREAT_SHOCK && h->vest.worn && crisis;
 }
 
 void health_respawn(health *h, uint32_t seed)
@@ -2074,7 +2136,7 @@ void health_respawn(health *h, uint32_t seed)
     h->bag = bag;
 }
 
-int health_can_operate(const health *h) { return !h->dead && (health_awake(h) || h->vest.worn); }
+int health_can_operate(const health *h) { return !h->dead && (health_awake(h) || h->vest.worn || h->cpr.worn); }
 
 /* How far gone the brain is, out cold: 0 as consciousness goes (the
  * oxygen store near 0.35 at rest), 1 with it all but spent at 0.05 or with
@@ -2120,8 +2182,10 @@ static void step_vest(health *h, const health_env *e, float fdt)
             const int what = h->vest.queued - 1;
             h->vest.queued = 0;
             h->vest.wait = 0.0f;
-            if (h->vest.worn) {
-                char msg[64] = {0};
+            char msg[64] = {0};
+            if (what == TREAT_CPR_RUN) {
+                if (treat_cpr_run(h, msg, sizeof msg)) health_log(h, "%s", msg);
+            } else if (h->vest.worn) {
                 if (what == TREAT_SHOCK) treat_shock(h, msg, sizeof msg);
                 else treat_vest(h, msg, sizeof msg);
                 health_log(h, "%s", msg);
@@ -2139,6 +2203,111 @@ static void step_vest(health *h, const health_env *e, float fdt)
         health_log(h, "Vest on: it shocks by itself if the heart fibrillates");
     }
 }
+
+int health_cpr(health *h, int on)
+{
+    if (!on) {
+        memset(&h->cpr, 0, sizeof h->cpr);
+        h->cpr.depth = CPR_GUIDE;
+        return 1;
+    }
+    if (h->dead) return 0;
+    if (h->cpr.worn || h->cpr.fitting > 0.0f) return 1;
+    medbag_take(&h->bag, MB_COMPRESSOR);
+    h->cpr.fitting = CPR_FIT_S;
+    return 1;
+}
+
+void health_cpr_wear(health *h)
+{
+    if (h->dead) return;
+    h->cpr.worn = 1;
+    h->cpr.fitting = 0.0f;
+}
+
+int health_cpr_run(health *h, int on)
+{
+    if (!on) {
+        h->cpr.running = 0;
+        h->cpr.interval = 0.0f;
+        return 1;
+    }
+    if (!h->cpr.worn || h->dead) return 0;
+    if (!h->cpr.running) h->cpr.t0 = h->t;
+    h->cpr.running = 1;
+    return 1;
+}
+
+void health_cpr_depth(health *h, int depth)
+{
+    h->cpr.depth = depth < CPR_SHALLOW ? CPR_SHALLOW : depth > CPR_DEEP ? CPR_DEEP : depth;
+}
+
+int health_cpr_pumping(const health *h)
+{
+    if (h->dead || !h->cpr.worn || !h->cpr.running) return 0;
+    const defib_state *d = &h->defib;
+    const int hold = h->vest.worn && d->knob == DEFIB_KNOB_AED &&
+                     (d->phase == DEFIB_ANALYSE || d->phase == DEFIB_CLEAR);
+    return !hold;
+}
+
+float health_cpr_depth_cm(int depth)
+{
+    return 4.0f + (float)(depth < CPR_SHALLOW ? CPR_SHALLOW : depth > CPR_DEEP ? CPR_DEEP : depth);
+}
+
+/* Chance per minute of compressions cracking a rib: about a third of
+ * chests after ten minutes at 5 cm, nearly two in three at 6 cm, about
+ * 2.5 times the rate per extra cm, since injuries climb steeply past
+ * 6 cm (Hellevuo et al. 2013, CREDITS.md). */
+float health_cpr_rib_rate(int depth) { return 0.04f * powf(2.5f, health_cpr_depth_cm(depth) - 5.0f); }
+
+/* Strapping on, and what each push does to the chest. */
+static void step_cpr(health *h, float fdt)
+{
+    if (h->cpr.fitting > 0.0f) {
+        h->cpr.fitting -= fdt;
+        if (!health_awake(h)) {
+            h->cpr.fitting = 0.0f; /* hands that go slack drop it */
+        } else if (h->cpr.fitting <= 0.0f) {
+            health_cpr_wear(h);
+            health_log(h, "Compression device on: Z starts it");
+        }
+    }
+    if (!health_cpr_pumping(h)) return;
+    h->cpr_since = 0.0f;
+    if (frand(h) < health_cpr_rib_rate(h->cpr.depth) / 60.0f * fdt) {
+        if (h->part[BP_CHEST].fracture == FX_NONE) {
+            break_bone(h, BP_CHEST, 0);
+            health_log(h, "Compressions cracked a rib");
+        }
+        /* A broken rib's end can puncture the lung. */
+        if (frand(h) < 0.1f) {
+            h->pneumothorax = minf(1.0f, h->pneumothorax + 0.1f + 0.3f * frand(h));
+            health_log(h, "Collapsed lung (pneumothorax)");
+        }
+    }
+}
+
+/* Re-arrest after the pulse returns: the spell's instability, raised by
+ * exertion and by cold (this model's fit). */
+float health_rearrest_rate(const health *h, float ex)
+{
+    return 2e-4f * h->rosc * (1.0f + 4.0f * fclamp(ex, 0.0f, 1.0f)) * (1.0f + 3.0f * ramp(36.5f - h->temp, 0.0f, 2.5f));
+}
+
+void health_rosc(health *h) { h->rosc = maxf(h->rosc, fclamp(0.15f + h->arrest_time / 600.0f, 0.0f, 1.0f)); }
+
+int health_memory_gap(const health *h)
+{
+    if (h->anoxic < 0.05f || h->dead) return 0;
+    /* Every 40 s or so a few seconds go missing, more the worse the
+     * injury: the gaps fall on the body's own clock. */
+    return fmod(h->t, 40.0) < 10.0 * (double)fminf(h->anoxic, 1.0f);
+}
+
+float health_reaction_lag(const health *h) { return h->anoxic < 0.02f ? 0.0f : 0.4f * minf(h->anoxic, 1.0f); }
 
 void health_arrest(health *h, int rhythm)
 {
@@ -2200,6 +2369,10 @@ void health_shock(health *h, float joules)
     chest->burn_omega = minf(1e6f, chest->burn_omega + (0.12f + 0.12f * frand(h)) * joules / 150.0f);
     burn_degree(h, BP_CHEST);
     chest->pain_spike = PAIN_SCALE; /* every chest muscle jerks */
+    /* Each shock stuns the myocardium, more at higher energy (Xie et al.
+     * 1997, CREDITS.md), and a little of the damage stays. */
+    h->stun = minf(1.0f, h->stun + 0.04f * joules / 200.0f);
+    h->scar = minf(1.0f, h->scar + 0.002f * joules / 200.0f);
     if (health_rhythm_shockable(h->rhythm)) {
         float u = frand(h), p = shock_success(h, joules);
         const char *what = h->rhythm == RHYTHM_VF ? "fibrillation" : "tachycardia";
@@ -2210,6 +2383,7 @@ void health_shock(health *h, float joules)
         if (u < p - asys) {
             h->rhythm = RHYTHM_SINUS;
             h->hr = HR_REST; /* the sinus node restarts; the baroreflex takes it from there */
+            health_rosc(h);
             health_log(h, "Shock restored a heartbeat (%.0f J)", (double)joules);
         } else if (u < p) {
             h->rhythm = RHYTHM_ASYSTOLE;
@@ -2400,7 +2574,18 @@ static void step_defib(health *h, float fdt)
         return;
     }
     const float dose = d->shocks > 0 ? DEFIB_J_NEXT : DEFIB_J;
-    if (d->phase == DEFIB_MONITOR) {
+    if (!h->cpr.running) h->cpr.interval = 0.0f;
+    if (d->phase == DEFIB_MONITOR && h->cpr.interval > 0.0f) {
+        /* Two minutes of compressions between analyses, as a rescuer
+         * would give them; a pulse ends them early. */
+        h->cpr.interval -= fdt;
+        if (!health_heart_stopped(h)) h->cpr.interval = 0.0f;
+        else if (h->cpr.interval <= 0.0f) {
+            h->cpr.interval = 0.0f;
+            d->phase = DEFIB_ANALYSE;
+            d->timer = DEFIB_ANALYSE_S;
+        }
+    } else if (d->phase == DEFIB_MONITOR) {
         if (h->rhythm != RHYTHM_SINUS && h->rhythm != d->seen) {
             d->phase = DEFIB_ANALYSE;
             d->timer = DEFIB_ANALYSE_S;
@@ -2411,6 +2596,7 @@ static void step_defib(health *h, float fdt)
         d->advice = shockable;
         d->phase = shockable ? DEFIB_CHARGE : DEFIB_MONITOR;
         d->timer = DEFIB_CHARGE_S;
+        if (!shockable && health_heart_stopped(h) && h->cpr.running) h->cpr.interval = CPR_INTERVAL_S;
     } else if (!shockable) {
         d->phase = DEFIB_MONITOR;
         d->seen = h->rhythm;
@@ -2426,6 +2612,11 @@ static void step_defib(health *h, float fdt)
         defib_fire(h);
         d->phase = DEFIB_ANALYSE;
         d->timer = DEFIB_ANALYSE_S;
+        if (h->cpr.running) {
+            d->phase = DEFIB_MONITOR;
+            d->seen = h->rhythm;
+            h->cpr.interval = CPR_INTERVAL_S;
+        }
     }
 }
 
@@ -2726,6 +2917,12 @@ static void step_brain(health *h, float cao2_rel, float dehyd, double dt)
     h->organ[ORG_BRAIN] = maxf(0.0f, h->organ[ORG_BRAIN]);
     h->concussion = maxf(0.0f, h->concussion - fdt);
     h->confusion = maxf(0.0f, h->confusion - fdt);
+    /* Minutes of poor flow leave a brain that heals over days: ten with
+     * almost none fill the load. Past a quarter it keeps the mind
+     * confused while awake. */
+    h->anoxic = minf(1.0f, h->anoxic + ramp(0.5f - h->brain_o2, 0.0f, 0.4f) * fdt / 600.0f);
+    if (h->brain_o2 > 0.6f) h->anoxic *= expf(-fdt * (float)(HEALTH_CLOCK / 3600.0) / 24.0f);
+    if (h->anoxic > 0.25f && health_awake(h)) h->confusion = maxf(h->confusion, 5.0f);
 
     /* The brain extracts more oxygen as delivery falls, so function holds
      * until delivery is roughly halved: confusion near 55%, the eyes
@@ -2822,6 +3019,7 @@ void health_step(health *h, const health_env *e, double dt)
             h->vest.queued = 0;
             h->vest.wait = 0.0f;
         }
+        if (h->cpr.worn || h->cpr.fitting > 0.0f) health_cpr(h, 0);
         h->hr = h->rr = 0.0f;
         h->breathing = 0;
         h->map = lag(h->map, 0.0f, dt, 20.0);
@@ -2833,6 +3031,7 @@ void health_step(health *h, const health_env *e, double dt)
     }
     step_vest(h, e, (float)dt);
     h->cpr_since = minf(h->cpr_since + (float)dt, 1e6f);
+    step_cpr(h, (float)dt);
     step_defib(h, (float)dt);
     const float gh = (float)(dt * HEALTH_CLOCK / 3600.0); /* survival-clock hours this step */
     const float fdt = (float)dt;
@@ -2992,7 +3191,7 @@ void health_step(health *h, const health_env *e, double dt)
     if (h->temp < 35.0f) sa *= fclamp(1.0f - (35.0f - h->temp) * 0.08f, 0.3f, 1.0f);
     if (cushing) sa = minf(sa, 50.0f);
     if (h->sao2 < 0.5f) sa *= 0.35f + 0.65f * h->sao2 / 0.5f;
-    sa = minf(sa, h->base.hr_max * (0.55f + 0.45f * h->organ[ORG_HEART]));
+    sa = minf(sa, h->base.hr_max * (0.55f + 0.45f * h->organ[ORG_HEART]) * (1.0f - 0.2f * h->stun - 0.3f * h->scar));
 
     /* Ectopic beats a minute: a healthy heart throws a few an hour; an
      * ischaemic, hyperkalaemic, adrenaline-soaked, acidotic, cold or
@@ -3000,7 +3199,7 @@ void health_step(health *h, const health_env *e, double dt)
     float irr = 0.05f + 8.0f * maxf(0.0f, h->ischemia - 1.0f) + 2.0f * maxf(0.0f, h->potassium - 5.5f) +
                 1.5f * beta * beta + (h->lactate > 10.0f ? 3.5f : 0.0f) +
                 (h->organ[ORG_KIDNEYS] < 0.15f ? 4.0f : 0.0f) + (h->temp < 32.0f ? 3.5f : 0.0f) +
-                minf(1.4f * h->strain, 14.0f);
+                minf(1.4f * h->strain, 14.0f) + 2.0f * h->stun + 6.0f * h->scar;
     conduction_input ki = {sa, ao.av_delay, irr, h->rhythm};
     double ta_old = h->cond.t_atria;
     /* Ectopic timing is beat-to-beat variability: on its own stream, so a
@@ -3029,6 +3228,9 @@ void health_step(health *h, const health_env *e, double dt)
                  (1.0f + 0.25f * h->shock_debt * h->shock_debt);
     if (h->rhythm == RHYTHM_VT) emax *= 0.55f;
     else if (h->rhythm == RHYTHM_PVT) emax *= 0.15f;
+    /* A stunned myocardium squeezes weakly for hours after a code (Kern et
+     * al. 1996, CREDITS.md); scar not at all. */
+    emax *= (1.0f - 0.45f * h->stun) * (1.0f - h->scar);
     ci.emax_l = ci.emax_r = emax;
     /* Resistance: the nerves; adrenaline (alpha tightens at pressor
      * levels, beta-2 opens vessels, mostly the muscles', so a fright's
@@ -3036,7 +3238,7 @@ void health_step(health *h, const health_env *e, double dt)
      * skin opens its vessels (against its resting state, vaso 0.2). */
     float r_scale = (1.0f + 1.5f * alpha) * (1.0f - 0.1f * beta * (1.0f - alpha)) * (1.0f - 0.5f * h->sepsis) /
                     (1.0f + 0.15f * h->shock_debt * h->shock_debt) * (cushing ? 1.3f : 1.0f) *
-                    (1.0f + 0.3f * h->pressor);
+                    (1.0f + 0.3f * h->pressor) * (1.0f - 0.5f * h->rosc);
     float skin = (1.0f + 1.5f * 0.2f) / (1.0f + 1.5f * h->vaso);
     for (int b = 0; b < CB_COUNT; b++) ci.r_bed[b] = ao.r_bed[b] * (b == CB_BRAIN ? 1.0f / brain_want : r_scale);
     float beta2 = 1.0f - 0.35f * beta * (1.0f - alpha);
@@ -3048,7 +3250,7 @@ void health_step(health *h, const health_env *e, double dt)
      * squeezes the gut's veins empty, moving about a litre toward the
      * heart. */
     ci.v0_scale = ao.v0_scale * h->base.venous_tone * (1.0f + 0.12f * h->sepsis) * (1.0f - 0.07f * alpha) *
-                  (1.0f + 0.12f * (h->vaso - 0.2f)) * (1.0f - 0.2f * ex);
+                  (1.0f + 0.12f * (h->vaso - 0.2f)) * (1.0f - 0.2f * ex) * (1.0f + 0.15f * h->rosc);
     /* Standing, the head sits 30 cm above the heart and the legs' veins
      * 60 cm below it. */
     if (!lying) {
@@ -3074,6 +3276,11 @@ void health_step(health *h, const health_env *e, double dt)
     float insp = h->breathing && h->breath_phase < 0.4f ? sinf(3.1415927f * h->breath_phase / 0.4f) : 0.0f;
     ci.p_thorax = -4.0f - 4.0f * insp + 40.0f * e->bearing_down + 12.0f * h->pneumothorax * h->pneumothorax;
     ci.p_abdomen = 40.0f * e->bearing_down;
+    if (health_cpr_pumping(h)) {
+        ci.cpr_p = CPR_MMHG_PER_CM * health_cpr_depth_cm(h->cpr.depth);
+        ci.cpr_rate = CPR_RATE;
+        ci.cpr_t0 = h->cpr.t0;
+    }
 
     /* Blood volume changed from outside (a burn's plasma, a debug shock):
      * every compartment takes its share. */
@@ -3185,8 +3392,16 @@ void health_step(health *h, const health_env *e, double dt)
         if (h->ischemia > 1.5f)
             h->organ[ORG_HEART] = maxf(0.0f, h->organ[ORG_HEART] - 0.0015f * (h->ischemia - 1.5f) * fdt);
         float vf = (h->ischemia > 3.0f ? 0.1f * (h->ischemia - 3.0f) : 0.0f) + (h->temp < 28.0f ? 0.05f : 0.0f) +
-                   (h->organ[ORG_KIDNEYS] < 0.05f ? 0.01f : 0.0f) + 0.01f * maxf(0.0f, h->potassium - 7.5f);
+                   (h->organ[ORG_KIDNEYS] < 0.05f ? 0.01f : 0.0f) + 0.01f * maxf(0.0f, h->potassium - 7.5f) +
+                   health_rearrest_rate(h, ex) + 0.001f * h->scar;
         step_strain(h, ex, fdt);
+        /* Stunning wears off over a day or two (Kern et al. 1996). The
+         * spell after a code passes in a couple of game hours of rest,
+         * warmth and water, and lasts while any of them is missing. */
+        h->stun *= expf(-gh / 8.0f);
+        const float unrest = 1.0f + 3.0f * ex + 2.0f * ramp(36.5f - h->temp, 0.0f, 2.5f) +
+                             2.0f * ramp(dehyd, 0.03f, 0.1f);
+        h->rosc *= expf(-gh / (1.5f * unrest));
         /* The heart muscle feeds on the pressure it makes: some seconds
          * with next to none starve it, and an empty heart's firing stops
          * making a pulse. A faint's brief dip doesn't. */
@@ -3200,6 +3415,11 @@ void health_step(health *h, const health_env *e, double dt)
     } else {
         h->arrest_time += fdt;
         h->hr = 0.0f;
+        /* Every minute without flow stuns the myocardium and scars a
+         * little of it; compressions' coronary flow spares most of that. */
+        const float starve = health_cpr_pumping(h) ? 0.4f : 1.0f;
+        h->stun = minf(1.0f, h->stun + 0.05f * starve * fdt / 60.0f);
+        h->scar = minf(1.0f, h->scar + 0.003f * starve * fdt / 60.0f);
         if (h->rhythm == RHYTHM_VF) step_vf(h, fdt);
         /* Pulseless VT degenerates into VF within a minute or two. */
         else if (h->rhythm == RHYTHM_PVT && frand(h) < 0.02f * fdt) {
@@ -3347,10 +3567,13 @@ health_limits health_get_limits(const health *h)
     sys *= (1.0f - 0.3f * ramp(h->bac, 0.8f, 3.0f)) * (1.0f - 0.3f * ramp(opioid_free(h), 15.0f, 40.0f));
     sys *= 1.0f + 0.12f * beta * fclamp(2.0f * h->wbal / WPRIME - 1.0f, 0.0f, 1.0f) -
            0.2f * h->crash * (1.0f - fclamp(beta / 0.4f, 0.0f, 1.0f));
+    sys *= 1.0f - 0.4f * h->anoxic;
     l.move_scale = mob * sys;
     if (h->vest.worn) l.move_scale *= 0.97f; /* about 2 kg on the chest */
+    if (h->cpr.worn) l.move_scale *= 0.9f;   /* about 8 kg strapped round the chest */
     l.can_jump = leg[0] >= 0.6f && leg[1] >= 0.6f && h->wbal > 1500.0f && l.move_scale > 0.5f;
-    l.can_sprint = mob > 0.85f && sys > 0.8f && h->wbal > 0.1f * WPRIME && h->pain < 7.0f && heart > 0.5f;
+    l.can_sprint = mob > 0.85f && sys > 0.8f && h->wbal > 0.1f * WPRIME && h->pain < 7.0f && heart > 0.5f &&
+                   h->anoxic < 0.4f;
     int arms_ok = 0;
     for (int k = BP_LARM; k <= BP_RARM; k++) {
         const body_part *p = &h->part[k];
@@ -3869,6 +4092,15 @@ static const wire_field HEALTH_FIELDS[] = {
     H(vest.fitting),
     WIRE_I32R(health, vest.queued, 0, TREAT_COUNT),
     H(vest.wait),
+    WIRE_I32R(health, cpr.worn, 0, 1),
+    H(cpr.fitting),
+    WIRE_I32R(health, cpr.running, 0, 1),
+    WIRE_I32R(health, cpr.depth, CPR_SHALLOW, CPR_DEEP),
+    H(cpr.interval),
+    HD(cpr.t0),
+    H(stun),
+    H(scar),
+    H(rosc),
     H(brain_flow),
     H(plasma_deficit),
     H(rr),
@@ -3909,6 +4141,7 @@ static const wire_field HEALTH_FIELDS[] = {
     H(icp),
     H(concussion),
     H(confusion),
+    H(anoxic),
     H(pain),
     H(painkiller),
     H(pk_load),
