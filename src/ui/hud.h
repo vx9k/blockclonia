@@ -41,7 +41,8 @@ typedef struct {
     thoughts voice;         /* the inner voice, stepped by hud_update */
     int chat;               /* in a multiplayer game: T opens the chat */
     int sitting;            /* sat on the ground: C or Space gets up */
-    int lying;              /* lying by choice: Space sits up, Alt+A/D rolls */
+    int lying;              /* lying by choice: Space gets up a step, Alt+A/D rolls */
+    int low;                /* kneeling, on hands and knees or prone: Space up a step, X down */
     int dying;              /* health_dying: the player may give up */
     float give_up;          /* s Space has been held towards giving up */
     /* The panel takes the mouse: where it is and a click this frame in,

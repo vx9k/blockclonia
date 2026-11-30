@@ -10,6 +10,7 @@
 #define MC_AVATAR_H
 
 #include "entity.h"
+#include "posture.h"
 
 /* The bones, parents before children; arms and legs run right then left. */
 enum {
@@ -38,6 +39,9 @@ typedef struct {
     float sit;     /* 0..1 sat down on the ground (avatar_anim_hold) */
     float lie;     /* 0 upright .. 1 lying flat, the head toward the facing yaw */
     float roll;    /* radians about the body's length: 0 face down, pi on the back */
+    float kneel;   /* 0..1 down on the knees */
+    float crawl;   /* 0..1 the trunk tipped level onto the hands, on top of kneel */
+    float prop;    /* 0..1 lying face down, raised onto the forearms */
 } avatar_anim;
 
 /* Moves the stride on by how far the feet went since the last call (a jump
@@ -45,11 +49,11 @@ typedef struct {
  * keep pace with the ground at any frame rate. Flying figures stand. */
 void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int flying, float dt);
 
-/* Holds the figure in a posture after avatar_anim_update: crouched, sat
- * and lying, 0..1 each, and rolled (posture_get_shape), for a body whose
- * posture is known rather than guessed from it sneaking. Lying, the yaw
- * the figure is built with is the way its head points. */
-void avatar_anim_hold(avatar_anim *a, float crouch, float sit, float lie, float roll);
+/* Holds the figure in a posture after avatar_anim_update, shaped as
+ * posture_get_shape says, for a body whose posture is known rather than
+ * guessed from it sneaking. Lying or on its hands, the yaw the figure is
+ * built with is the way its head points. */
+void avatar_anim_hold(avatar_anim *a, const posture_shape *s);
 
 /* The figure with its feet at feet (relative to the camera), facing yaw
  * (radians; 0 looks toward -z, turning toward +x) with the head pitched up

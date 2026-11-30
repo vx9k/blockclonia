@@ -306,7 +306,7 @@ static void test_avatar_garbage(void)
     avatar_anim_update(&a, 1.0, 1.0, 0, 0, NAN);
     avatar_anim_update(&a, 1.1, 1.0, 0, 0, -1.0f);
     CHECK(isfinite(a.phase) && isfinite(a.speed) && a.phase >= 0.0f && a.phase < 1.0f);
-    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN};
+    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN};
     entity_instance e[AVATAR_BOXES] = {0};
     CHECK(avatar_build(&bad, FEET, NAN, INFINITY, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
     for (int i = 0; i < AVATAR_BOXES; i++)
@@ -506,7 +506,7 @@ static void test_avatar_self(void)
     /* Limits and garbage. */
     CHECK(avatar_build_self(&a, eye, feet_y, 0.0f, 0.0f, 1.0f, self, 3) == 3);
     CHECK(avatar_build_self(&a, eye, feet_y, 0.0f, 0.0f, 1.0f, NULL, 3) == 0);
-    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN};
+    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN};
     CHECK(avatar_build_self(&bad, eye, feet_y, NAN, INFINITY, 1.0f, self, AVATAR_BOXES) == kept);
     for (int i = 0; i < kept; i++)
         for (int k = 0; k < 4; k++) CHECK(isfinite(self[i].pos[k % 3]) && isfinite(self[i].rot[k]));
@@ -623,7 +623,7 @@ static void test_avatar_pose_map(void)
 static void test_avatar_sits(void)
 {
     avatar_anim a = {0};
-    avatar_anim_hold(&a, 0.0f, 1.0f, 0.0f, 0.0f);
+    avatar_anim_hold(&a, &(posture_shape){.sit = 1.0f});
     entity_instance e[AVATAR_BOXES] = {0};
     CHECK(avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
     float seat = 1e9f, foot = 1e9f, top = -1e9f;
@@ -645,19 +645,19 @@ static void test_avatar_sits(void)
     /* Crouched, the eyes drop as far as posture.c says, within 5 cm. */
     posture low = {.crouch = 1.0f};
     avatar_anim c = {0};
-    avatar_anim_hold(&c, 1.0f, 0.0f, 0.0f, 0.0f);
+    avatar_anim_hold(&c, &(posture_shape){.crouch = 1.0f});
     avatar_pose_get(&c, 0.0f, 0.0f, 0, &p);
     CHECK(fabsf(p.eyes[1] - posture_eye(&low)) < 0.05f);
     /* Every step of sitting down, as posture.c shapes it. */
     float worst = 0.0f;
     int wi = -1, wj = -1, wk = -1;
     posture s = {0};
-    posture_input in = {.want = POSTURE_SIT, .can_sit = 1, .vigour = 1.0f, .headroom = 3.0f};
+    posture_input in = {.want = POSTURE_SIT, .can_sit = 1, .vigour = 1.0f, .headroom = 3.0f, .length_room = 3.0f};
     for (int k = 0; k < 150; k++) {
         posture_step(&s, &in, 1.0f / 60.0f);
         posture_shape sh = posture_get_shape(&s);
         avatar_anim m = {0};
-        avatar_anim_hold(&m, sh.crouch, sh.sit, sh.lie, sh.roll);
+        avatar_anim_hold(&m, &sh);
         int bi = -1, bj = -1;
         float o = worst_overlap(&m, 0.0f, &bi, &bj);
         if (o > worst) {
@@ -674,8 +674,9 @@ static void test_avatar_sits(void)
     /* Holding is not easing: the next update leaves the sit alone. */
     avatar_anim_update(&a, 0.0, 0.0, 0, 0, 0.1f);
     CHECK(a.sit == 1.0f);
-    avatar_anim_hold(&a, NAN, INFINITY, NAN, INFINITY);
+    avatar_anim_hold(&a, &(posture_shape){NAN, INFINITY, NAN, INFINITY, NAN, -INFINITY, NAN});
     CHECK(a.sneak == 0.0f && a.sit == 0.0f && a.lie == 0.0f && a.roll == 0.0f);
+    CHECK(a.kneel == 0.0f && a.crawl == 0.0f && a.prop == 0.0f);
 }
 
 /* The worst overlap over every step of a posture move, printed if it is
@@ -688,7 +689,7 @@ static float move_overlap(posture *s, const posture_input *in, int steps, const 
         posture_step(s, in, 1.0f / 60.0f);
         posture_shape sh = posture_get_shape(s);
         avatar_anim m = {0};
-        avatar_anim_hold(&m, sh.crouch, sh.sit, sh.lie, sh.roll);
+        avatar_anim_hold(&m, &sh);
         int bi = -1, bj = -1;
         float o = worst_overlap(&m, 0.0f, &bi, &bj);
         if (o > worst) {
@@ -704,6 +705,48 @@ static float move_overlap(posture *s, const posture_input *in, int steps, const 
     return worst;
 }
 
+/* Kneeling, on hands and knees and prone on the forearms: the eyes and
+ * the top where posture.c puts them, the knees (and the hands, down on
+ * them) on the ground, the head ahead of the hips, and nothing passing into
+ * anything on the way down from standing to flat on the front. */
+static void test_avatar_low(void)
+{
+    static const int KIND[3] = {POSTURE_KNEEL, POSTURE_CRAWL, POSTURE_PRONE};
+    for (int k = 0; k < 3; k++) {
+        posture ps = {.kind = KIND[k], .from = KIND[k]};
+        posture_shape sh = posture_get_shape(&ps);
+        avatar_anim a = {0};
+        avatar_anim_hold(&a, &sh);
+        entity_instance e[AVATAR_BOXES] = {0};
+        CHECK(avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
+        float top = -1e9f, knee = 1e9f, hand = 1e9f;
+        for (int i = 0; i < AVATAR_BOXES; i++) {
+            float lo = 0.0f, hi = 0.0f;
+            span_y(&e[i], &lo, &hi);
+            top = fmaxf(top, hi);
+            int b = avatar_box_bone(i);
+            if (b == AV_HIP_R + 1 || b == AV_HIP_L + 1) knee = fminf(knee, lo);
+            if ((b >= AV_SHOULDER_R + 2 && b <= AV_SHOULDER_R + 4) ||
+                (b >= AV_SHOULDER_L + 2 && b <= AV_SHOULDER_L + 4))
+                hand = fminf(hand, lo);
+        }
+        avatar_pose p = {0};
+        avatar_pose_get(&a, 0.0f, 0.0f, 0, &p);
+        CHECK(fabsf(p.eyes[1] - posture_eye(&ps)) < 0.05f);
+        CHECK(fabsf(top - FEET[1] - posture_height(&ps)) < 0.06f);
+        CHECK(knee - FEET[1] < (k == 2 ? 0.08f : 0.03f));
+        CHECK(k == 0 || hand - FEET[1] < 0.03f);
+        if (k > 0) CHECK(p.eyes[2] < -0.3f);
+    }
+    posture s = {0};
+    posture_input in = {.want = POSTURE_LIE_FRONT, .can_sit = 1, .vigour = 1.0f, .headroom = 3.0f, .length_room = 3.0f};
+    CHECK(move_overlap(&s, &in, 60 * 6, "going down onto the front") <= 0.005f);
+    CHECK(s.kind == POSTURE_LIE_FRONT && posture_settled(&s));
+    in.want = POSTURE_STAND;
+    CHECK(move_overlap(&s, &in, 60 * 6, "getting up off the front") <= 0.005f);
+    CHECK(s.kind == POSTURE_STAND);
+}
+
 /* Lying: flat and low, its head toward the yaw it is built with; looking
  * at the sky on its back, at the ground on its front, the left shoulder
  * under the right on its left side. Its eyes are where posture.c puts
@@ -713,7 +756,7 @@ static void test_avatar_lies(void)
     static const float ROLLS[4] = {3.14159265f, -1.5707963f, 0.0f, 1.5707963f}; /* back, left, front, right */
     for (int r = 0; r < 4; r++) {
         avatar_anim a = {0};
-        avatar_anim_hold(&a, 0.0f, r == 0 ? 1.0f : 0.0f, 1.0f, ROLLS[r]);
+        avatar_anim_hold(&a, &(posture_shape){.sit = r == 0 ? 1.0f : 0.0f, .lie = 1.0f, .roll = ROLLS[r]});
         entity_instance e[AVATAR_BOXES] = {0};
         CHECK(avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
         float top = -1e9f;
@@ -743,7 +786,7 @@ static void test_avatar_lies(void)
     CHECK(dp.eyes[1] < 0.3f && dp.eyes[2] < -0.5f);
     /* Sitting down, lying back and rolling over; then falling each way. */
     posture s = {0};
-    posture_input in = {.want = POSTURE_LIE_BACK, .can_sit = 1, .vigour = 1.0f, .headroom = 3.0f};
+    posture_input in = {.want = POSTURE_LIE_BACK, .can_sit = 1, .vigour = 1.0f, .headroom = 3.0f, .length_room = 3.0f};
     CHECK(move_overlap(&s, &in, 240, "lying back") <= 0.005f);
     in.want = POSTURE_LIE_FRONT;
     CHECK(move_overlap(&s, &in, 240, "rolling over") <= 0.005f);
@@ -759,6 +802,7 @@ void test_avatar_all(void)
 {
     test_avatar_sits();
     test_avatar_lies();
+    test_avatar_low();
     test_avatar_pose_bones();
     test_avatar_pose_map();
     test_avatar_symmetry();

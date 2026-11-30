@@ -211,6 +211,8 @@ static float sample(const key *k, int n, float x)
 typedef struct {
     float hip[2], knee[2], ankle[2], shoulder[2], elbow[2];
     float stance, abduct, lean, twist, drop, chest_twist;
+    float neck; /* the head raised, degrees: looking ahead down on the hands */
+    float wrist; /* the hands turned forward, degrees: flat on the ground under the shoulders */
 } joints;
 
 static void gait_joints(const gait *g, float phase, joints *j)
@@ -239,15 +241,31 @@ static void gait_joints(const gait *g, float phase, joints *j)
 /* Standing: knees just off locked, feet a little apart, arms hanging clear
  * of the thighs. Crouched (sneaking in place): hips and knees bent with
  * the feet flat (ankle = knee - hip) and the trunk over the feet. */
-static const joints STAND = {{0, 0}, {2, 2}, {0, 0}, {0, 0}, {10, 10}, 2.0f, 8.0f, 0, 0, 0, 0};
-static const joints CROUCH = {{60, 60}, {75, 75}, {15, 15}, {5, 5}, {40, 40}, 3.0f, 8.0f, 24.0f, 0, 0, 0};
+static const joints STAND = {{0, 0}, {2, 2}, {0, 0}, {0, 0}, {10, 10}, 2.0f, 8.0f, 0, 0, 0, 0, 0, 0};
+static const joints CROUCH = {{60, 60}, {75, 75}, {15, 15}, {5, 5}, {40, 40}, 3.0f, 8.0f, 24.0f, 0, 0, 0, 0, 0};
 /* Sitting on the ground with the knees softly up: the hips about 2 cm off
  * the ground, the thighs rising 25 degrees to knees about 26 cm high and
  * the feet flat out in front (ankle = knee - hip again), the hands on the
  * thighs and the trunk tipped 5 degrees back. Higher knees would be truer
  * to life, but past 115 degrees at the hip a box thigh passes into a box
  * belly. */
-static const joints SIT = {{115, 115}, {50, 50}, {-65, -65}, {20, 20}, {30, 30}, 4.0f, 10.0f, -5.0f, 0, 0, 0};
+static const joints SIT = {{115, 115}, {50, 50}, {-65, -65}, {20, 20}, {30, 30}, 4.0f, 10.0f, -5.0f, 0, 0, 0, 0, 0};
+/* Kneeling upright: the thighs straight down from the hips, the shins
+ * flat on the ground behind and the feet on their tops (pointed back),
+ * the hands at the sides. */
+static const joints KNEEL = {{0, 0}, {90, 90}, {-85, -85}, {5, 5}, {15, 15}, 4.0f, 8.0f, 0, 0, 0, 0, 0, 0};
+/* On hands and knees the arms are longer than the thighs, so the trunk
+ * tips CRAWL_TIP of the way to level, the shoulders above the hips: the
+ * thighs and arms hang straight down (flexed as far as the trunk tips),
+ * the shins lie flat behind and the head is raised to look ahead. */
+#define CRAWL_TIP 0.8f
+static const joints CRAWL = {{72, 72}, {90, 90}, {-85, -85}, {72, 72}, {5, 5}, 4.0f, 6.0f, 0, 0, 0, 0, 15.0f, 70.0f};
+/* Prone on the forearms the trunk rises PRONE_LIFT off flat about the
+ * hips, onto upper arms that hang straight down to the elbows, the
+ * forearms ahead on the ground; the legs lie straight out behind (the hips
+ * extended as far as the trunk rose) with the feet pointed. */
+#define PRONE_LIFT 0.33f
+static const joints PRONE = {{-30, -30}, {0, 0}, {-85, -85}, {60, 60}, {90, 90}, 4.0f, 12.0f, 0, 0, 0, 0, 10.0f, 0};
 
 static void mix(joints *a, const joints *b, float t)
 {
@@ -288,7 +306,7 @@ float avatar_stride(float speed, float sneak)
 void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int flying, float dt)
 {
     if (!isfinite(a->phase) || !isfinite(a->speed) || !isfinite(a->sneak) || !isfinite(a->time) || !isfinite(a->sit) ||
-        !isfinite(a->lie) || !isfinite(a->roll))
+        !isfinite(a->lie) || !isfinite(a->roll) || !isfinite(a->kneel) || !isfinite(a->crawl) || !isfinite(a->prop))
         memset(a, 0, sizeof *a);
     if (!isfinite(dt) || dt < 0.0f) dt = 0.0f;
     if (!isfinite(x) || !isfinite(z)) return;
@@ -316,12 +334,17 @@ void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int fl
     a->phase = fmodf(a->phase + (float)dist * per_m, 1.0f);
 }
 
-void avatar_anim_hold(avatar_anim *a, float crouch, float sit, float lie, float roll)
+static float unit(float v) { return isfinite(v) ? anim_clamp01(v) : 0.0f; }
+
+void avatar_anim_hold(avatar_anim *a, const posture_shape *s)
 {
-    a->sneak = isfinite(crouch) ? anim_clamp01(crouch) : 0.0f;
-    a->sit = isfinite(sit) ? anim_clamp01(sit) : 0.0f;
-    a->lie = isfinite(lie) ? anim_clamp01(lie) : 0.0f;
-    a->roll = isfinite(roll) ? roll : 0.0f;
+    a->sneak = unit(s->crouch);
+    a->sit = unit(s->sit);
+    a->lie = unit(s->lie);
+    a->roll = isfinite(s->roll) ? s->roll : 0.0f;
+    a->kneel = unit(s->kneel);
+    a->crawl = unit(s->crawl);
+    a->prop = unit(s->prop);
 }
 
 /* ---- posing */
@@ -351,15 +374,16 @@ static void bone_turns(const joints *j, float pitch, float breath, quat *r)
      * counting what it already tips over a lean; the eyes do the rest.
      * Further, a box chin or skull would sink into the chest or shoulders
      * where a real one only meets them. */
-    float up = 0.75f - 0.8f * j->lean * DEG;
+    float up = 0.75f - (0.8f * j->lean + j->neck) * DEG;
     float look = fminf(fmaxf(pitch, -0.65f), up);
-    r[AV_NECK] = euler(0.8f * j->lean * DEG + 0.6f * look, 0.0f, 0.0f);
+    r[AV_NECK] = euler((0.8f * j->lean + j->neck) * DEG + 0.6f * look, 0.0f, 0.0f);
     r[AV_HEAD] = euler(0.4f * look, 0.0f, 0.0f);
     for (int s = 0; s < 2; s++) {
         float sx = s ? -1.0f : 1.0f;
         int arm = s ? AV_SHOULDER_L : AV_SHOULDER_R, leg = s ? AV_HIP_L : AV_HIP_R;
         r[arm] = euler(j->shoulder[s] * DEG, 0.0f, sx * j->abduct * DEG);
         r[arm + 1] = euler(j->elbow[s] * DEG, 0.0f, 0.0f);
+        r[arm + 2] = euler(j->wrist * DEG, 0.0f, 0.0f);
         r[arm + 3] = euler(0.0f, 0.0f, -sx * 25.0f * DEG); /* fingers curled toward the thigh */
         r[arm + 4] = euler(-0.35f, 0.0f, 0.0f);
         r[leg] = euler(j->hip[s] * DEG, 0.0f, sx * j->stance * DEG);
@@ -378,13 +402,24 @@ static void pose_joints(const avatar_anim *a, joints *j)
     gait_joints(&SNEAK, phase, &sneak);
     mix(&walk, &run, run_weight(v));
     mix(&walk, &sneak, s);
-    /* Lying back from sitting, the hips open as the trunk goes down. */
-    float lie = isfinite(a->lie) ? anim_clamp01(a->lie) : 0.0f;
-    float sit = (isfinite(a->sit) ? anim_clamp01(a->sit) : 0.0f) * (1.0f - lie);
+    /* Lying back from sitting, the hips open as the trunk goes down; lying
+     * down from the hands, the knees straighten. */
+    float lie = unit(a->lie), up = 1.0f - lie;
+    float sit = unit(a->sit) * up, kneel = unit(a->kneel) * up, crawl = unit(a->crawl) * up, prop = unit(a->prop);
     *j = STAND;
     mix(j, &CROUCH, s);
     mix(j, &walk, smooth(0.05f, 0.6f, v) * (1.0f - sit)); /* from standing into the stride as it gets going */
     mix(j, &SIT, sit);
+    mix(j, &KNEEL, kneel);
+    mix(j, &CRAWL, crawl);
+    mix(j, &PRONE, prop);
+    /* Crawling, each knee comes forward with the opposite hand; prone, the
+     * elbows drag the body on the same beat. */
+    float swing = 20.0f * smooth(0.05f, 0.3f, v) * fminf(crawl + prop, 1.0f) * sinf(2.0f * PI_F * phase);
+    j->hip[0] += swing;
+    j->hip[1] -= swing;
+    j->shoulder[0] -= swing;
+    j->shoulder[1] += swing;
 }
 
 /* The eyes, in the head bone's frame: halfway up the head, at the face. */
@@ -408,8 +443,9 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
      * the yaw, turned about its own length by the roll; dead and not held
      * lying, it lies on its front. */
     quat root = quat_axis(0.0f, 1.0f, 0.0f, isfinite(yaw) ? -yaw : 0.0f);
-    float lie = isfinite(a->lie) ? anim_clamp01(a->lie) : 0.0f, roll = isfinite(a->roll) ? a->roll : 0.0f;
+    float lie = unit(a->lie), roll = isfinite(a->roll) ? a->roll : 0.0f;
     if (dead && lie <= 0.0f) lie = 1.0f;
+    lie += CRAWL_TIP * unit(a->crawl) * (1.0f - lie) - PRONE_LIFT * unit(a->prop); /* down on the hands or arms */
     root = quat_mul(root, quat_mul(quat_axis(1.0f, 0.0f, 0.0f, -0.5f * PI_F * lie), quat_axis(0.0f, 1.0f, 0.0f, roll)));
     xform w[AVATAR_BONES] = {0};
     /* The pelvis stays over the feet whatever the tip: a body lies across

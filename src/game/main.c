@@ -1514,8 +1514,8 @@ static void refresh_worlds(game *g);
 static void refresh_backups(game *g, const world_entry *sel);
 
 /* The posture each --pose starts in (OPTION_POSE_*; crouch is a held key). */
-static const int POSE_OPTION[] = {POSTURE_STAND,    POSTURE_STAND,      POSTURE_STAND,    POSTURE_SIT,
-                                  POSTURE_LIE_BACK, POSTURE_LIE_SIDE_L, POSTURE_LIE_FRONT};
+static const int POSE_OPTION[] = {POSTURE_STAND,      POSTURE_STAND,     POSTURE_STAND, POSTURE_SIT,   POSTURE_LIE_BACK,
+                                  POSTURE_LIE_SIDE_L, POSTURE_LIE_FRONT, POSTURE_KNEEL, POSTURE_CRAWL, POSTURE_PRONE};
 
 static void game_init(game *g)
 {
@@ -1552,7 +1552,7 @@ static void game_init(game *g)
     g_in.panel = g->o.open_panel;
     g_in.debug = g->o.debug;
     g->cam_mode = g->o.camera ? (camera_mode)(g->o.camera - 1) : CAM_FIRST;
-    g->want_pose = POSE_OPTION[g->o.pose < 0 || g->o.pose > OPTION_POSE_FRONT ? 0 : g->o.pose];
+    g->want_pose = POSE_OPTION[g->o.pose < 0 || g->o.pose > OPTION_POSE_PRONE ? 0 : g->o.pose];
     open_start_screen(g);
     refresh_worlds(g); /* --screen worlds opens the list without asking for it */
     if (g->mn.screen == SCREEN_BACKUPS) refresh_backups(g, g->world_count ? &g->world_list[0] : NULL);
@@ -1741,12 +1741,21 @@ static player_input frame_input(game *g, double now, double dt)
         g_in.toggle_fly = 0;
     }
 
-    /* C sits down or gets up, X goes a step further down, Space a step
-     * back up, and Alt with A or D rolls over while lying. Nobody sits or
-     * lies in the air, in the water or in flight. */
+    /* C sits down or gets up, X goes a step further down (onto the knees,
+     * the hands, the forearms and flat on the front, or from sitting onto
+     * the back), Space a step back up the quickest way, and Alt with A or
+     * D rolls over while lying. Nobody sits or lies in the air, in the
+     * water or in flight. */
+    static const int STEP_DOWN[POSTURE_KINDS] = {
+        [POSTURE_STAND] = POSTURE_KNEEL,           [POSTURE_SIT] = POSTURE_LIE_BACK,
+        [POSTURE_LIE_BACK] = POSTURE_LIE_BACK,     [POSTURE_LIE_SIDE_L] = POSTURE_LIE_SIDE_L,
+        [POSTURE_LIE_SIDE_R] = POSTURE_LIE_SIDE_R, [POSTURE_LIE_FRONT] = POSTURE_LIE_FRONT,
+        [POSTURE_KNEEL] = POSTURE_CRAWL,           [POSTURE_CRAWL] = POSTURE_PRONE,
+        [POSTURE_PRONE] = POSTURE_LIE_FRONT,
+    };
     const int at = pl->posture.kind;
     if (g_in.toggle_sit) g->want_pose = g->want_pose == POSTURE_STAND ? POSTURE_SIT : POSTURE_STAND;
-    if (g_in.step_down) g->want_pose = at == POSTURE_STAND ? POSTURE_SIT : (at == POSTURE_SIT ? POSTURE_LIE_BACK : at);
+    if (g_in.step_down && at >= 0 && at < POSTURE_KINDS) g->want_pose = STEP_DOWN[at];
     if (g_in.roll && posture_lying(at)) g->want_pose = posture_roll(at, g_in.roll);
     if (at != POSTURE_STAND && posture_settled(&pl->posture) && g_in.keys[SDL_SCANCODE_SPACE] && !g->frozen)
         g->want_pose = posture_next(at, POSTURE_STAND);
@@ -2126,7 +2135,7 @@ static void self_anim_update(game *g, dvec3 ip, float dt)
     avatar_anim_update(&g->self_anim, ip.x, ip.z, pl->sneaking, pl->flying, dt);
     if (!pl->flying) {
         posture_shape sh = posture_get_shape(&pl->posture);
-        avatar_anim_hold(&g->self_anim, sh.crouch, sh.sit, sh.lie, sh.roll);
+        avatar_anim_hold(&g->self_anim, &sh);
     }
 }
 
@@ -2915,6 +2924,7 @@ static int draw_overlay(game *g, double dt, double alpha)
     hs->chat = g->mp != NULL;
     hs->sitting = g->pl.posture.kind == POSTURE_SIT && !g->pl.flying;
     hs->lying = posture_lying(g->pl.posture.kind) && !g->pl.flying && !body_down(g);
+    hs->low = g->pl.posture.kind >= POSTURE_KNEEL && !g->pl.flying && !body_down(g);
     hud_update(hs, &g->hl, g->in_menu ? 0.0f : (float)dt);
     float mx = 0.0f, my = 0.0f;
     cursor_ui(g, &u, fb_w, fb_h, &mx, &my);
