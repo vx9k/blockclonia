@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-enum { MB_VEST, MB_COUNT };
+enum { MB_VEST, MB_COMPRESSOR, MB_COUNT };
 
 typedef struct {
     uint32_t used[MB_COUNT]; /* times each was taken */

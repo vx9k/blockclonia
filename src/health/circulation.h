@@ -61,7 +61,17 @@ typedef struct {
     float leg_squeeze;           /* mmHg of muscle squeezing the leg veins now */
     float drain[CC_COUNT];       /* mL/s/mmHg out of a compartment through a wound (veins) */
     float drain_art[CB_COUNT];   /* mL/s/mmHg out of a bed's artery, at the bed's height */
+    /* Chest compressions: the sternum pressed onto the heart, squeezing
+     * the ventricles against the spine (the cardiac pump). */
+    float cpr_p;                 /* mmHg the push adds outside the ventricles at its deepest, 0 none */
+    float cpr_rate;              /* compressions per second */
+    double cpr_t0;               /* s, the first compression: sets the strokes' phase */
 } circ_input;
+
+/* mmHg a compression adds outside the ventricles at time t: a half-sine
+ * push for half of each stroke and a free recoil for the rest (the 50 %
+ * duty cycle guidelines and mechanical devices use). */
+double circ_squeeze(const circ_input *in, double t);
 
 typedef struct {
     double v[CC_COUNT];          /* mL; double so 10^6 sub-steps don't leak blood to rounding */
