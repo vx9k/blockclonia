@@ -2,6 +2,7 @@
 #include "anim.h"
 #include "atmos.h"
 #include "audio_device.h"
+#include "audition.h"
 #include "avatar.h"
 #include "backups.h"
 #include "bench.h"
@@ -2945,6 +2946,7 @@ int main(int argc, char **argv)
     if (!g->o.no_vsync) g->o.vsync = g->st.vsync;
     else g->st.vsync = 0;
 
+    if (g->o.sound_render) return audition_render(g->o.sound_render, g->o.have_seed ? g->o.seed : 1337u) < 0;
     if (g->o.bench) {
         int r = bench_run(g->o.have_seed ? g->o.seed : 1337u);
         if (g->o.mem_stats) mem_print_stats();

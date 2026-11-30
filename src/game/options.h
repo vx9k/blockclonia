@@ -22,6 +22,7 @@ typedef struct {
     int frames;
     const char *screenshot;
     int bench, demo, mem_stats;
+    const char *sound_render; /* --sound-render: write every sound as WAVs here, then exit */
     int open_panel;      /* start with the health panel open (screenshots) */
     const char *hurt;    /* injuries to start with (screenshots, testing) */
     int have_look, have_spawn;

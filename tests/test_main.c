@@ -2491,6 +2491,7 @@ static void test_stack_scratch(void)
 #define SPLIT(f, n) {#f, f, n}
 static const test_suite SUITES[] = {
     SPLIT(test_cardio_all, 6),
+    SPLIT(test_audition_all, 10),
     SPLIT(test_health2_all, 15),
     SPLIT(test_circulation_all, 27),
     SPLIT(test_defib_all, 8),

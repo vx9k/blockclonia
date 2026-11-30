@@ -527,6 +527,8 @@ static const opt_case CASES[] = {
     {{"--frames", "2147483648"}, OPTIONS_BAD, "--frames 2147483648: must be a whole number from 1"},
     {{"--screenshot", "out.png"}, OPTIONS_RUN, NULL},
     {{"--screenshot", ""}, OPTIONS_BAD, "--screenshot: must be 1-399 characters long"},
+    {{"--sound-render", "build/s1"}, OPTIONS_RUN, NULL},
+    {{"--sound-render", ""}, OPTIONS_BAD, "--sound-render: must be 1-899 characters long"},
     {{"--bench"}, OPTIONS_RUN, NULL},
     {{"--mem-stats"}, OPTIONS_RUN, NULL},
     /* Information */
@@ -581,6 +583,7 @@ static void test_stored_fields(void)
     CHECK(g_run.o.gpu == 3 && g_run.o.threads == 0 && g_run.o.frames == 9);
     CHECK(RUN("--validate", "--no-sound", "--bench", "--mem-stats") == OPTIONS_RUN);
     CHECK(g_run.o.validate && g_run.o.no_sound && g_run.o.bench && g_run.o.mem_stats);
+    CHECK(RUN("--sound-render", "out") == OPTIONS_RUN && !strcmp(g_run.o.sound_render, "out"));
     CHECK(RUN("--health-panel", "--demo", "--host", "--client-server") == OPTIONS_RUN);
     CHECK(g_run.o.open_panel && g_run.o.demo && g_run.o.host && g_run.o.client_server);
     CHECK(RUN("--config", "c.cfg", "--screenshot", "s.png", "--join", "h:1") == OPTIONS_RUN);

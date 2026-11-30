@@ -611,7 +611,7 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
             [--play] [--screen title|worlds|backups|create|multiplayer|pause|settings|controls|debug-health|inventory]
             [--debug] [--camera first|back|front|free] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--figures LIST] [--hurt LIST]
             [--frames N] [--screenshot F] [--look YAW,PITCH] [--spawn X,Z]
-            [--demo] [--health-panel] [--bench] [--mem-stats]
+            [--demo] [--health-panel] [--bench] [--sound-render DIR] [--mem-stats]
             [--host [--port N] [--client-server] | --join ADDR[:PORT]] [--name NAME]
             [--help] [--version] [--list NAME] [--completions SHELL] [--color WHEN]
 ```
@@ -635,6 +635,14 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
 - For very weak devices start with `--radius 4`. `--demo` builds a tower
   with a timber cantilever in front of you and knocks out its middle.
   `--bench` runs CPU benchmarks without opening a window.
+- `--sound-render DIR` plays every sound through the mixer in fixed
+  scenes (dry, in front, to the left, behind, above, far, distant, under
+  water) and writes them as WAV files without opening a window or an
+  audio device: `DIR/binaural`, `DIR/stereo` and `DIR/ambix` (16-channel
+  third-order AmbiX, 32-bit float, for an ambisonic player), with
+  `DIR/index.csv` listing each take's length, peak, loudness (LUFS),
+  brightness and level difference between the ears. It is how a change
+  to a sound is heard before and after.
 - `--world` and `--config` default to the XDG paths described in "Where
   files live" below, instead of a fixed name in the working directory.
 - `--host` opens the world you play to other players, and `--join` plays
