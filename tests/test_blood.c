@@ -637,9 +637,10 @@ static void test_blood_nearest_first(void)
     CHECK(n == ROOM);
     /* ROOM boxes are ROOM / 4 stains; the farthest drawn is within the
      * nearest ROOM / 4 + one 2 m band of them (8 stains). */
+    const int kept = ROOM / 4 + 8;
     float far = 0.0f;
     for (int i = 0; i < n; i++) far = fmaxf(far, fabsf(out[i].pos[0]));
-    CHECK(far <= 0.25f * (float)(ROOM / 4 + 8) + 1.0f);
+    CHECK(far <= 0.25f * (float)kept + 1.0f);
     /* All of them fit: all are drawn. */
     entity_instance *all = mem_calloc((size_t)b.max_stains * 4, sizeof *all);
     CHECK(blood_build(&b, NULL, NULL, eye, 1.0f, all, b.max_stains * 4) == b.max_stains * 4);

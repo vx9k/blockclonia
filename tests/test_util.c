@@ -93,7 +93,7 @@ void live(health *h, const health_env *e, double seconds)
     for (int i = 0, n = (int)(seconds * 60.0); i < n; i++) health_step(h, e, 1.0 / 60.0);
 }
 
-health_posture held(float crouch, int sit)
+health_posture settled_posture(float crouch, int sit)
 {
     posture p = {.kind = sit ? POSTURE_SIT : POSTURE_STAND,
                  .from = sit ? POSTURE_SIT : POSTURE_STAND,

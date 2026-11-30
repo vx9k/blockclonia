@@ -47,7 +47,7 @@ static void test_faint_crouched(void)
 {
     health *h = new_body(90);
     health_env e = calm_env();
-    e.posture = held(1.0f, 0);
+    e.posture = settled_posture(1.0f, 0);
     health_injure(h, health_debug_find("faint"), -1);
     float low_map = 1e3f;
     for (int s = 0; s < 40; s++) {
@@ -192,7 +192,7 @@ static void test_faint_env(void)
     survival_before b = survival_capture(&p);
     health_env e = {0};
     survival_env(&t.w, &p, &b, 0, &e);
-    health_posture c = held(1.0f, 0);
+    health_posture c = settled_posture(1.0f, 0);
     CHECK(e.posture.given && e.posture.h_legs == c.h_legs && e.posture.legs_folded == 1.0f);
     p.posture.crouch = 0.0f;
     survival_env(&t.w, &p, &b, 0, &e);
