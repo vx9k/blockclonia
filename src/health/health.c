@@ -28,7 +28,11 @@
 #define DEFIB_ANALYSE_S 6.0f /* AEDs take 5-15 s to analyse a rhythm */
 #define DEFIB_CHARGE_S 6.0f  /* and under 10 s to charge */
 #define DEFIB_CLEAR_S 3.0f   /* the "stand clear" countdown of a fully automatic AED */
-#define DEFIB_J 150.0f       /* biphasic: the fixed dose of many public-access AEDs */
+#define DEFIB_J 150.0f       /* biphasic: an AED's first shock, then DEFIB_J_NEXT */
+#define DEFIB_J_NEXT 200.0f  /* and every later one, the escalation BIPHASIC favours */
+#define DEFIB_MANUAL_S 5.0f  /* a manual device charges to 200 J in about 5 s */
+#define DEFIB_HOLD_S 30.0f   /* a charge left unused this long is dumped internally */
+#define DEFIB_SYNC_S 3.0f    /* a synchronised press waits this long for an R wave */
 #define VEST_FIT_S 3.0f      /* s to throw the vest on and close it */
 
 /* Rhythms and the circulating catecholamines. */
@@ -330,6 +334,7 @@ void health_init(health *h, uint32_t seed)
     h->symp = 0.15f;
     h->rhythm = RHYTHM_SINUS;
     h->last_r = h->prev_r = h->next_r = h->atria_prev = -1.0;
+    h->cpr_since = 1e6f;
     h->brain_flow = 1.0f;
 
     h->rr = 14.0f;
@@ -521,6 +526,7 @@ static void chest_injury(health *h, float s)
     /* Commotio cordis: a blow over the heart at the wrong moment. */
     if (s > 0.25f && s < 0.7f && frand(h) < 0.03f && h->rhythm == RHYTHM_SINUS) {
         h->rhythm = RHYTHM_VF;
+        h->vf_coarse = 1.0f;
         h->cause = DEATH_CARDIAC;
         health_log(h, "Chest blow stopped the heart (commotio cordis)");
     }
@@ -775,6 +781,7 @@ static int treat_adrenaline(health *h, inventory *inv, char *msg, size_t msg_siz
     if (!health_rhythm_perfusing(h->rhythm)) {
         if ((h->rhythm == RHYTHM_ASYSTOLE || h->rhythm == RHYTHM_PEA) && frand(h) < 0.15f) {
             h->rhythm = RHYTHM_VF;
+            h->vf_coarse = 0.5f; /* a starved heart's VF, never as coarse as a fresh one */
             health_log(h, "Adrenaline: the heart fibrillates again (shockable)");
         }
         snprintf(msg, msg_size, "Injected adrenaline into a stopped heart");
@@ -844,12 +851,68 @@ static int treat_shock(health *h, char *msg, size_t msg_size)
         snprintf(msg, msg_size, "Put the defibrillator vest on first");
         return 0;
     }
+    if (h->defib.knob == DEFIB_KNOB_MANUAL) {
+        const int sync = h->defib.sync;
+        if (!health_defib_shock(h)) {
+            snprintf(msg, msg_size, "Not charged: V charges to %.0f J", (double)h->defib.dial);
+            return 0;
+        }
+        snprintf(msg, msg_size, sync ? "Synchronised: the shock waits for the R wave" : "Shock delivered");
+        return 1;
+    }
+    if (h->defib.knob != DEFIB_KNOB_AED) {
+        snprintf(msg, msg_size, "The knob is on %s: it can't shock",
+                 health_defib_position_name(health_defib_position(h)));
+        return 0;
+    }
     /* The override skips the analysis that keeps an AED from shocking a
      * beating heart. */
-    health_shock(h);
+    health_shock(h, h->defib.shocks > 0 ? DEFIB_J_NEXT : DEFIB_J);
     h->defib.shocks++;
     h->defib.since_shock = 0.0f;
     snprintf(msg, msg_size, health_rhythm_perfusing(h->rhythm) ? "Shocked a beating heart" : "Shock delivered");
+    return 1;
+}
+
+/* The vest's own controls: the knob, and on manual the charge, sync and
+ * disarm buttons. */
+static int treat_device(health *h, int what, char *msg, size_t msg_size)
+{
+    defib_state *d = &h->defib;
+    if (d->phase == DEFIB_OFF) {
+        snprintf(msg, msg_size, "Put the defibrillator vest on first");
+        return 0;
+    }
+    if (what == TREAT_DEFIB_UP || what == TREAT_DEFIB_DOWN || what >= TREAT_DEFIB_SET) {
+        const int at = health_defib_position(h);
+        const int to = what >= TREAT_DEFIB_SET ? what - TREAT_DEFIB_SET : at + (what == TREAT_DEFIB_UP ? 1 : -1);
+        if (to < 0 || to >= DEFIB_POSITIONS) {
+            snprintf(msg, msg_size, "The knob is at its stop");
+            return 0;
+        }
+        health_defib_turn(h, to);
+        if (d->knob == DEFIB_KNOB_AED) snprintf(msg, msg_size, "Knob on AED: it analyses and shocks");
+        else if (d->knob == DEFIB_KNOB_MONITOR) snprintf(msg, msg_size, "Knob on monitor: no shocks");
+        else if (d->knob == DEFIB_KNOB_OFF) snprintf(msg, msg_size, "Defibrillator off");
+        else snprintf(msg, msg_size, "Manual, %.0f J: you read, charge and shock", (double)d->dial);
+        return 1;
+    }
+    if (d->knob != DEFIB_KNOB_MANUAL) {
+        snprintf(msg, msg_size, "Turn the knob ([ ]) to an energy first");
+        return 0;
+    }
+    if (what == TREAT_DEFIB_SYNC) {
+        health_defib_sync(h, !d->sync);
+        snprintf(msg, msg_size, d->sync ? "Sync on: shocks land on the R wave" : "Sync off: shocks go at once");
+    } else if (what == TREAT_DEFIB_CHARGE) {
+        health_defib_charge(h);
+        snprintf(msg, msg_size, "Charging to %.0f J", (double)d->dial);
+    } else if (!health_defib_disarm(h)) {
+        snprintf(msg, msg_size, "Nothing to disarm");
+        return 0;
+    } else {
+        snprintf(msg, msg_size, "Charge dumped");
+    }
     return 1;
 }
 
@@ -1120,7 +1183,15 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
     case TREAT_MORPHINE:
     case TREAT_NALOXONE:
     case TREAT_SPIRITS: return treat_drug(h, inv, what, msg, msg_size);
-    default: snprintf(msg, msg_size, "?"); return 0;
+    case TREAT_DEFIB_UP:
+    case TREAT_DEFIB_DOWN:
+    case TREAT_DEFIB_CHARGE:
+    case TREAT_DEFIB_SYNC:
+    case TREAT_DEFIB_DISARM: return treat_device(h, what, msg, msg_size);
+    default:
+        if (what >= TREAT_DEFIB_SET && what < TREAT_COUNT) return treat_device(h, what, msg, msg_size);
+        snprintf(msg, msg_size, "?");
+        return 0;
     }
 }
 
@@ -1181,7 +1252,7 @@ static void write_samples(health *h, const health_env *e, double dt, const float
             if (r == RHYTHM_AF) ecg += 0.05f * sinf(37.7f * s + 0.8f * sinf(2.3f * s)) + 0.03f * sinf(51.0f * s);
         } else if (r == RHYTHM_VF && !h->dead) {
             /* Coarse VF fading to fine VF as the myocardium runs out of energy. */
-            float amp = 0.55f * expf(-h->arrest_time / 240.0f) + 0.08f;
+            float amp = 0.55f * h->vf_coarse + 0.08f;
             ecg = amp * (0.6f * sinf(25.8f * s + 1.3f * sinf(1.7f * s)) + 0.4f * sinf(33.3f * s + 0.7f) +
                          0.3f * sinf(41.9f * s + 2.0f * sinf(0.9f * s)));
         }
@@ -1260,11 +1331,29 @@ void health_give_up(health *h)
     die(h, cause);
 }
 
+/* VF's coarseness. Without flow the fibrillating myocardium uses up its
+ * energy and the waves shrink (amplitude e-folds in ~4 min); at about a
+ * quarter of the first amplitude, ~5 min unsupported, it is no longer told
+ * from a flat line, and shocks seldom work long before that (the amplitude
+ * spectrum area, Young et al. 2004, CREDITS.md). Compressions feed it and
+ * coarsen it again, towards ~85% within a couple of minutes. The rates
+ * are this model's fit, not measured. */
+static void step_vf(health *h, float fdt)
+{
+    if (h->cpr_since < 1.0f) h->vf_coarse += (0.85f - h->vf_coarse) * (1.0f - expf(-fdt / 60.0f));
+    else h->vf_coarse *= expf(-fdt / 240.0f);
+    if (h->vf_coarse < 0.2865f) { /* e^-1.25: 300 s unsupported */
+        h->rhythm = RHYTHM_ASYSTOLE;
+        health_log(h, "The fibrillation fades to a flat line (asystole)");
+    }
+}
+
 static void stop_heart(health *h, int rhythm, int airway)
 {
     if (!health_rhythm_perfusing(h->rhythm)) return;
     h->rhythm = rhythm;
     h->arrest_time = 0.0f;
+    h->vf_coarse = 1.0f;
     h->cause = arrest_cause(h, airway);
     switch (rhythm) {
     case RHYTHM_VF: health_log(h, "Ventricular fibrillation!"); break;
@@ -2057,41 +2146,76 @@ void health_arrest(health *h, int rhythm)
     stop_heart(h, rhythm, AIRWAY_AIR);
 }
 
-/* Chance that one shock stops VF and a beat comes back: about 90% in the
- * first seconds, about 10% less for every minute of fibrillation without
- * CPR (Larsen et al. 1993). A heart colder than about 30 C seldom responds
- * until it is rewarmed (ERC 2021). */
-static float shock_success(const health *h)
+/* Chance that a shock of `joules` stops VF or pulseless VT. Energy
+ * against termination is fitted to the BIPHASIC trial (Stiell et al.
+ * 2007, CREDITS.md): a first shock stops VF 87% of the time at 150 J and
+ * 89% at 200 J, almost flat; VF that has already needed a shock is harder
+ * (71% at 150 J, 82% on the 200-360 J ladder). The fit is a saturating
+ * curve, pmax / (1 + (j50 / J)^n). Odds then scale with:
+ * - coarseness: fine VF seldom stops (h->vf_coarse, Young et al. 2004);
+ * - the pre-shock pause: each 5 s less hands-off time after compressions
+ *   multiplies the odds by 1.86 (Edelson et al. 2006, CREDITS.md), up to
+ *   20 s, past which CPR's gain is gone and the coarseness carries it;
+ * - potassium out of range and acidosis, which destabilise the membrane
+ *   so VF restarts (ERC 2021);
+ * - a damaged heart;
+ * - a heart colder than about 30 C, which seldom responds until it is
+ *   rewarmed (ERC 2021).
+ * The modifiers' slopes are this model's fit. */
+static float shock_success(const health *h, float joules)
 {
-    float p = 0.9f - 0.1f * h->arrest_time / 60.0f;
-    return fclamp(p * (0.3f + 0.7f * ramp(h->temp, 28.0f, 31.0f)), 0.02f, 0.9f);
+    const int later = h->defib.shocks > 0;
+    const float j50 = later ? 60.0f : 30.6f, n = later ? 1.345f : 1.77f;
+    float p = 0.92f / (1.0f + powf(j50 / maxf(joules, 1.0f), n));
+    float odds = p / (1.0f - p);
+    if (h->rhythm == RHYTHM_VF) odds *= expf(3.0f * (fclamp(h->vf_coarse, 0.0f, 1.0f) - 1.0f));
+    odds *= powf(1.86f, (20.0f - fclamp(h->cpr_since, 0.0f, 20.0f)) / 5.0f);
+    const float k = h->potassium;
+    odds *= expf(-0.6f * maxf(0.0f, k - 5.5f) - 0.8f * maxf(0.0f, 3.0f - k));
+    odds *= expf(-0.12f * maxf(0.0f, h->lactate - 4.0f));
+    odds *= 0.25f + 0.75f * fclamp(h->organ[ORG_HEART], 0.0f, 1.0f);
+    odds *= 0.05f + 0.95f * ramp(h->temp, 28.0f, 31.0f);
+    return fclamp(odds / (1.0f + odds), 0.01f, 0.97f);
 }
 
-void health_shock(health *h)
+/* Chance that a shock converts AF or VT to sinus: half of AF at 150 J,
+ * more above (guidelines now start AF at 200 J or more), 70% of VT at
+ * 150 J. */
+static float cardiovert_success(int rhythm, float joules)
+{
+    const float j = maxf(joules, 1.0f);
+    if (rhythm == RHYTHM_AF) return 0.9f / (1.0f + (134.0f / j) * (134.0f / j));
+    return 0.95f / (1.0f + (89.6f / j) * (89.6f / j));
+}
+
+void health_shock(health *h, float joules)
 {
     if (h->dead) return;
     /* Current crowds at the pad edges: the skin under them (two pads, ~6%
-     * of the chest) reddens after a few shocks and blisters after many. */
+     * of the chest) reddens after a few shocks and blisters after many.
+     * The heat goes with the energy: about one patient in four or five
+     * has a superficial burn after a series of 150-200 J shocks. */
     body_part *chest = &h->part[BP_CHEST];
     chest->burn_area = maxf(chest->burn_area, 0.06f);
-    chest->burn_omega = minf(1e6f, chest->burn_omega + 0.12f + 0.12f * frand(h));
+    chest->burn_omega = minf(1e6f, chest->burn_omega + (0.12f + 0.12f * frand(h)) * joules / 150.0f);
     burn_degree(h, BP_CHEST);
     chest->pain_spike = PAIN_SCALE; /* every chest muscle jerks */
     if (health_rhythm_shockable(h->rhythm)) {
-        float u = frand(h), p = shock_success(h);
+        float u = frand(h), p = shock_success(h, joules);
         const char *what = h->rhythm == RHYTHM_VF ? "fibrillation" : "tachycardia";
         /* After a few minutes the starved myocardium tends to answer a
-         * shock with asystole rather than a beat (Weisfeldt and Becker 2002). */
-        float asys = (1.0f - p) * 0.8f * ramp(h->arrest_time, 120.0f, 360.0f);
-        if (u < p) {
+         * shock with asystole rather than a beat (Weisfeldt and Becker
+         * 2002). */
+        float asys = p * 0.6f * ramp(h->arrest_time, 180.0f, 420.0f);
+        if (u < p - asys) {
             h->rhythm = RHYTHM_SINUS;
             h->hr = HR_REST; /* the sinus node restarts; the baroreflex takes it from there */
-            health_log(h, "Shock restored a heartbeat");
-        } else if (u < p + asys) {
+            health_log(h, "Shock restored a heartbeat (%.0f J)", (double)joules);
+        } else if (u < p) {
             h->rhythm = RHYTHM_ASYSTOLE;
             health_log(h, "Shock stopped the %s, but no beat: asystole", what);
         } else {
-            health_log(h, "Shock did not stop the %s", what);
+            health_log(h, "Shock (%.0f J) did not stop the %s", (double)joules, what);
         }
     } else if (health_rhythm_perfusing(h->rhythm)) {
         /* A beating heart gains nothing. On the upstroke of the T wave, where
@@ -2104,15 +2228,156 @@ void health_shock(health *h)
             h->cause = DEATH_CARDIAC;
         } else if (h->rhythm == RHYTHM_VT) {
             /* VT's T waves fill most of the cycle, so an unsynchronised
-             * shock stops it most of the time but lands on one often. */
-            float u = frand(h);
-            if (u < 0.7f) set_rhythm(h, RHYTHM_SINUS);
-            else if (u < 0.85f) {
+             * shock lands on one often. */
+            float u = frand(h), conv = cardiovert_success(RHYTHM_VT, joules);
+            const int on_r = since >= 0.0f && since < 0.05f;
+            if (u < conv) set_rhythm(h, RHYTHM_SINUS);
+            else if (!on_r && u < conv + 0.15f) {
                 stop_heart(h, RHYTHM_VF, AIRWAY_AIR);
                 h->cause = DEATH_CARDIAC;
             }
-        } else if (h->rhythm == RHYTHM_AF && frand(h) < 0.5f) {
-            set_rhythm(h, RHYTHM_SINUS); /* about half of AF converts to a single 150 J biphasic shock */
+        } else if (h->rhythm == RHYTHM_AF && frand(h) < cardiovert_success(RHYTHM_AF, joules)) {
+            set_rhythm(h, RHYTHM_SINUS);
+        }
+    }
+}
+
+/* A shock from the device: through the pads, counted, and the charge
+ * spent. */
+static void defib_fire(health *h)
+{
+    defib_state *d = &h->defib;
+    health_shock(h, d->joules);
+    d->shocks++;
+    d->since_shock = 0.0f;
+    d->joules = 0.0f;
+}
+
+/* A manual defibrillator's energy steps. */
+static const float DIAL_J[] = {50.0f, 70.0f, 100.0f, 150.0f, 200.0f, 300.0f, 360.0f};
+enum { DIAL_N = (int)(sizeof DIAL_J / sizeof DIAL_J[0]), DIAL_FIRST = DEFIB_POSITIONS - DIAL_N };
+_Static_assert(DIAL_FIRST == 3, "the knob reads OFF, MON, AED, then the energies");
+
+int health_defib_position(const health *h)
+{
+    const defib_state *d = &h->defib;
+    if (d->knob == DEFIB_KNOB_OFF) return 0;
+    if (d->knob == DEFIB_KNOB_MONITOR) return 1;
+    if (d->knob == DEFIB_KNOB_AED) return 2;
+    const float j = health_defib_step(d->dial, 0);
+    for (int i = 0; i < DIAL_N; i++)
+        if (DIAL_J[i] == j) return DIAL_FIRST + i;
+    return DIAL_FIRST;
+}
+
+void health_defib_turn(health *h, int position)
+{
+    if (position < 0) position = 0;
+    if (position >= DEFIB_POSITIONS) position = DEFIB_POSITIONS - 1;
+    static const int KNOB[DIAL_FIRST] = {DEFIB_KNOB_OFF, DEFIB_KNOB_MONITOR, DEFIB_KNOB_AED};
+    if (position < DIAL_FIRST) health_defib_knob(h, KNOB[position], h->defib.dial);
+    else health_defib_knob(h, DEFIB_KNOB_MANUAL, DIAL_J[position - DIAL_FIRST]);
+}
+
+const char *health_defib_position_name(int position)
+{
+    static const char *const NAMES[DEFIB_POSITIONS] = {"OFF", "MON", "AED", "50",  "70",
+                                                       "100", "150", "200", "300", "360"};
+    return position >= 0 && position < DEFIB_POSITIONS ? NAMES[position] : "";
+}
+
+float health_defib_step(float joules, int dir)
+{
+    int best = 0;
+    for (int i = 1; i < DIAL_N; i++)
+        if (fabsf(DIAL_J[i] - joules) < fabsf(DIAL_J[best] - joules)) best = i;
+    if (dir > 0 && best < DIAL_N - 1) best++;
+    else if (dir < 0 && best > 0) best--;
+    return DIAL_J[best];
+}
+
+void health_defib_knob(health *h, int knob, float joules)
+{
+    defib_state *d = &h->defib;
+    d->knob = knob == DEFIB_KNOB_MONITOR || knob == DEFIB_KNOB_MANUAL || knob == DEFIB_KNOB_OFF ? knob : DEFIB_KNOB_AED;
+    d->dial = health_defib_step(joules, 0);
+    if (d->phase == DEFIB_OFF) return;
+    /* Turning the knob dumps the charge, as on a real device. */
+    d->joules = 0.0f;
+    d->seen = -1;
+    d->advice = 0;
+    d->phase = d->knob == DEFIB_KNOB_AED ? DEFIB_ANALYSE : DEFIB_MONITOR;
+    d->timer = d->knob == DEFIB_KNOB_AED ? DEFIB_ANALYSE_S : 0.0f;
+}
+
+void health_defib_sync(health *h, int on) { h->defib.sync = on != 0; }
+
+int health_defib_charge(health *h)
+{
+    defib_state *d = &h->defib;
+    if (d->phase == DEFIB_OFF || d->knob != DEFIB_KNOB_MANUAL) return 0;
+    if (d->phase == DEFIB_MONITOR) {
+        d->phase = DEFIB_CHARGE;
+        d->dial = health_defib_step(d->dial, 0);
+        d->joules = 0.0f;
+        d->timer = DEFIB_MANUAL_S * d->dial / 200.0f;
+    }
+    return 1;
+}
+
+int health_defib_disarm(health *h)
+{
+    defib_state *d = &h->defib;
+    if (d->knob != DEFIB_KNOB_MANUAL || (d->phase != DEFIB_CHARGE && d->phase != DEFIB_READY && d->phase != DEFIB_SYNC))
+        return 0;
+    d->joules = 0.0f;
+    d->phase = DEFIB_MONITOR;
+    return 1;
+}
+
+int health_defib_shock(health *h)
+{
+    defib_state *d = &h->defib;
+    if (d->phase != DEFIB_READY) return 0;
+    if (d->sync) {
+        d->phase = DEFIB_SYNC;
+        d->timer = DEFIB_SYNC_S;
+    } else {
+        defib_fire(h);
+        d->phase = DEFIB_MONITOR;
+    }
+    return 1;
+}
+
+/* The manual and monitor settings: the device charges and shocks only
+ * when told, and a synchronised shock goes on the first R wave it sees.
+ * VF and asystole have none it can find. */
+static void step_defib_manual(health *h, float fdt)
+{
+    defib_state *d = &h->defib;
+    if (d->phase == DEFIB_CHARGE) {
+        const float full = DEFIB_MANUAL_S * d->dial / 200.0f;
+        d->joules = d->dial * fclamp(1.0f - d->timer / full, 0.0f, 1.0f);
+        if (d->timer <= 0.0f) {
+            d->joules = d->dial;
+            d->phase = DEFIB_READY;
+            d->timer = DEFIB_HOLD_S;
+        }
+    } else if (d->phase == DEFIB_READY) {
+        if (d->timer <= 0.0f) {
+            d->joules = 0.0f;
+            d->phase = DEFIB_MONITOR;
+            health_log(h, "Defibrillator: unused charge dumped");
+        }
+    } else if (d->phase == DEFIB_SYNC) {
+        const double since = h->t - h->last_r;
+        const int has_r = h->rhythm != RHYTHM_VF && h->rhythm != RHYTHM_ASYSTOLE;
+        if (has_r && since >= 0.0 && since < 2.0 * (double)fdt + 1e-4) {
+            defib_fire(h);
+            d->phase = DEFIB_MONITOR;
+        } else if (d->timer <= 0.0f) {
+            d->phase = DEFIB_READY;
+            d->timer = DEFIB_HOLD_S;
         }
     }
 }
@@ -2130,6 +2395,11 @@ static void step_defib(health *h, float fdt)
     int shockable = health_rhythm_shockable(h->rhythm);
     d->since_shock += fdt;
     d->timer -= fdt;
+    if (d->knob != DEFIB_KNOB_AED) {
+        step_defib_manual(h, fdt);
+        return;
+    }
+    const float dose = d->shocks > 0 ? DEFIB_J_NEXT : DEFIB_J;
     if (d->phase == DEFIB_MONITOR) {
         if (h->rhythm != RHYTHM_SINUS && h->rhythm != d->seen) {
             d->phase = DEFIB_ANALYSE;
@@ -2147,16 +2417,13 @@ static void step_defib(health *h, float fdt)
         d->advice = 0;
         d->joules = 0.0f;
     } else if (d->phase == DEFIB_CHARGE) {
-        d->joules = DEFIB_J * fclamp(1.0f - d->timer / DEFIB_CHARGE_S, 0.0f, 1.0f);
+        d->joules = dose * fclamp(1.0f - d->timer / DEFIB_CHARGE_S, 0.0f, 1.0f);
         if (d->timer <= 0.0f) {
             d->phase = DEFIB_CLEAR;
             d->timer = DEFIB_CLEAR_S;
         }
     } else if (d->timer <= 0.0f) {
-        health_shock(h);
-        d->shocks++;
-        d->since_shock = 0.0f;
-        d->joules = 0.0f;
+        defib_fire(h);
         d->phase = DEFIB_ANALYSE;
         d->timer = DEFIB_ANALYSE_S;
     }
@@ -2565,6 +2832,7 @@ void health_step(health *h, const health_env *e, double dt)
         return;
     }
     step_vest(h, e, (float)dt);
+    h->cpr_since = minf(h->cpr_since + (float)dt, 1e6f);
     step_defib(h, (float)dt);
     const float gh = (float)(dt * HEALTH_CLOCK / 3600.0); /* survival-clock hours this step */
     const float fdt = (float)dt;
@@ -2932,10 +3200,11 @@ void health_step(health *h, const health_env *e, double dt)
     } else {
         h->arrest_time += fdt;
         h->hr = 0.0f;
-        if (h->rhythm == RHYTHM_VF && h->arrest_time > 300.0f) h->rhythm = RHYTHM_ASYSTOLE;
+        if (h->rhythm == RHYTHM_VF) step_vf(h, fdt);
         /* Pulseless VT degenerates into VF within a minute or two. */
         else if (h->rhythm == RHYTHM_PVT && frand(h) < 0.02f * fdt) {
             h->rhythm = RHYTHM_VF;
+            h->vf_coarse = 1.0f;
             health_log(h, "Ventricular fibrillation!");
         }
     }
@@ -3580,17 +3849,22 @@ static const wire_field HEALTH_FIELDS[] = {
     H(surge_ng),
     WIRE_I32R(health, rhythm, 0, RHYTHM_COUNT - 1),
     H(arrest_time),
+    H(vf_coarse),
+    H(cpr_since),
     HI(last_beat_pvc),
     HD(last_r),
     HD(prev_r),
     HD(next_r),
-    WIRE_I32R(health, defib.phase, DEFIB_OFF, DEFIB_CLEAR),
+    WIRE_I32R(health, defib.phase, DEFIB_OFF, DEFIB_SYNC),
     WIRE_I32R(health, defib.seen, -1, RHYTHM_COUNT - 1),
     HI(defib.advice),
     HI(defib.shocks),
     H(defib.timer),
     H(defib.joules),
     H(defib.since_shock),
+    WIRE_I32R(health, defib.knob, DEFIB_KNOB_AED, DEFIB_KNOB_OFF),
+    WIRE_I32R(health, defib.sync, 0, 1),
+    H(defib.dial),
     WIRE_I32R(health, vest.worn, 0, 1),
     H(vest.fitting),
     WIRE_I32R(health, vest.queued, 0, TREAT_COUNT),

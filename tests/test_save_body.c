@@ -85,6 +85,26 @@ static void test_body_vest_round_trip(void)
     mem_free(back);
 }
 
+/* The manual defibrillator mid-charge, synchronised, with faded VF and
+ * compressions a while ago: all of it comes back. */
+static void test_body_manual_defib_round_trip(void)
+{
+    health *back = mem_alloc(sizeof *back);
+    health *h = battered(7u, 0, 0, 1.0);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_VF);
+    health_defib_knob(h, DEFIB_KNOB_MANUAL, 300.0f);
+    health_defib_sync(h, 1);
+    health_defib_charge(h);
+    health_env e = calm_env();
+    live(h, &e, 2.0);
+    h->cpr_since = 12.0f;
+    CHECK(h->defib.phase == DEFIB_CHARGE && h->vf_coarse < 1.0f);
+    CHECK(trip(h, back) == 0 && same(h, back, sizeof *h));
+    mem_free(h);
+    mem_free(back);
+}
+
 /* A record whose vest and AED disagree loads agreeing: no AED running
  * without a vest, no worn vest whose AED never runs. */
 static void test_vest_defib_agree(void)
@@ -506,6 +526,7 @@ void test_save_body_all(void)
     TEST_PART(test_body_vest_round_trip);
     TEST_PART(test_old_inventory_skipped);
     TEST_PART(test_vest_defib_agree);
+    TEST_PART(test_body_manual_defib_round_trip);
     TEST_PART(test_body_steps_on);
     TEST_PART(test_body_dead_stays_dead);
     TEST_PART(test_body_refuses_damage);

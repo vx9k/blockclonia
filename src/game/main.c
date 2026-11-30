@@ -225,7 +225,7 @@ static void key_cb(GLFWwindow *win, int key, int sc, int action, int mods)
         if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) g_in.slot = key - GLFW_KEY_1;
     } else if (key == GLFW_KEY_H) {
         g_in.panel = !g_in.panel;
-    } else if (key == GLFW_KEY_K && g_in.debug) {
+    } else if (key == GLFW_KEY_K && g_in.debug && !g_in.panel) {
         g_in.screen = SCREEN_DEBUG_HEALTH; /* opens through the generic menu_open below */
     } else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
         g_in.respawn = 1;
@@ -247,6 +247,10 @@ static void key_cb(GLFWwindow *win, int key, int sc, int action, int mods)
         else if (key == GLFW_KEY_X) g_in.treat = TREAT_REDUCE;
         else if (key == GLFW_KEY_N) g_in.treat = TREAT_ADRENALINE;
         else if (key == GLFW_KEY_J) g_in.treat = TREAT_SHOCK;
+        else if (key == GLFW_KEY_RIGHT_BRACKET) g_in.treat = TREAT_DEFIB_UP;
+        else if (key == GLFW_KEY_LEFT_BRACKET) g_in.treat = TREAT_DEFIB_DOWN;
+        else if (key == GLFW_KEY_K) g_in.treat = TREAT_DEFIB_CHARGE;
+        else if (key == GLFW_KEY_Y) g_in.treat = TREAT_DEFIB_SYNC;
         else if (key == GLFW_KEY_G) g_in.treat = TREAT_VEST;
         else if (key == GLFW_KEY_M) g_in.treat = TREAT_MORPHINE;
         else if (key == GLFW_KEY_O) g_in.treat = TREAT_NALOXONE;
