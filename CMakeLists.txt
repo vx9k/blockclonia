@@ -32,8 +32,8 @@ if(NOT MC_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
 endif()
 
 # ---------------------------------------------------------------- options
-option(MC_BUILD_GAME  "Build the game (needs Vulkan headers/loader, GLFW and glslc)" ON)
-option(MC_SOUND       "Sound output through miniaudio (fetched like GLFW; off: silent build)" ON)
+option(MC_BUILD_GAME  "Build the game (needs Vulkan headers/loader, SDL3 and glslc)" ON)
+option(MC_SOUND       "Sound output through SDL3 audio (off: silent build)" ON)
 option(MC_BUILD_TESTS "Build unit tests" ON)
 option(MC_BUILD_FUZZ  "Build libFuzzer targets" OFF)
 option(MC_VK_MIMALLOC "Compile mimalloc-backed VkAllocationCallbacks (enabled at run time with MC_VK_ALLOC=1)" ON)
@@ -50,7 +50,7 @@ if(NOT MC_DISCORD_APP_ID MATCHES "^[0-9]*$")
   message(FATAL_ERROR "MC_DISCORD_APP_ID must be digits only, got '${MC_DISCORD_APP_ID}'")
 endif()
 set(MC_DEPS AUTO CACHE STRING
-  "Where GLFW and mimalloc come from: AUTO (system, else pinned download), SYSTEM, FETCH")
+  "Where SDL3 and mimalloc come from: AUTO (system, else pinned download), SYSTEM, FETCH")
 set_property(CACHE MC_DEPS PROPERTY STRINGS AUTO SYSTEM FETCH)
 set(MC_BOLT OFF CACHE STRING
   "Optimise the game's layout with LLVM BOLT, trained on --bench: OFF, ON, or AUTO (where it can run)")
@@ -60,7 +60,7 @@ set(MC_PGO OFF CACHE STRING
 set_property(CACHE MC_PGO PROPERTY STRINGS OFF ON AUTO)
 
 # ---------------------------------------------------------------- CPU flags
-# Applied with add_compile_options so fetched dependencies (mimalloc, GLFW)
+# Applied with add_compile_options so fetched dependencies (mimalloc, SDL3)
 # get the same -mcpu as the game.
 if(MC_NATIVE)
   set(MC_CPU native)
@@ -94,7 +94,7 @@ find_package(Threads REQUIRED)
 if(MC_BUILD_GAME)
   find_package(Vulkan REQUIRED)
 endif()
-include(Dependencies) # mc::mimalloc, mc::sqlite, and mc::glfw when MC_BUILD_GAME
+include(Dependencies) # mc::mimalloc, mc::sqlite, and mc::sdl3 when MC_BUILD_GAME
 
 # ---------------------------------------------------------------- LTO
 # Set after the dependencies so only our own targets are affected, and for
@@ -111,7 +111,7 @@ if(MC_LTO)
 endif()
 
 # ---------------------------------------------------------------- warnings
-# Linked privately to our own targets, so fetched GLFW and mimalloc never
+# Linked privately to our own targets, so fetched SDL3 and mimalloc never
 # see these flags. The gcc/clang set is in cmake/warnings.cmake.
 add_library(mc_warnings INTERFACE)
 include(warnings)
@@ -246,11 +246,10 @@ endif()
 if(MC_BUILD_GAME)
   if(MC_SOUND_ENABLED)
     add_executable(blockclonia src/game/main.c src/render/renderer.c src/audio/audio_device.c)
-    target_link_libraries(blockclonia PRIVATE mc::miniaudio)
   else()
     add_executable(blockclonia src/game/main.c src/render/renderer.c src/audio/audio_null.c)
   endif()
-  target_link_libraries(blockclonia PRIVATE mccore Vulkan::Vulkan mc::glfw mc_warnings)
+  target_link_libraries(blockclonia PRIVATE mccore Vulkan::Vulkan mc::sdl3 mc_warnings)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # musl (Alpine) gives threads it didn't size a 128 KB stack, and takes a
     # bigger default only from the program's PT_GNU_STACK header. Mesa starts
@@ -326,8 +325,11 @@ if(MC_BUILD_TESTS)
         ENVIRONMENT "VK_ICD_FILENAMES=${MC_LVP_ICD}"
         FAIL_REGULAR_EXPRESSION "\\[(error|fatal)\\]|\\[warn\\] vulkan:|validation requested but")
       if(MC_SANITIZE)
+        # The loader would unload the driver at vkDestroyInstance, and
+        # LeakSanitizer then counts what the driver's own data still held.
         set_property(TEST render_smoke APPEND PROPERTY ENVIRONMENT
-          "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tools/lsan-suppressions.txt")
+          "LSAN_OPTIONS=fast_unwind_on_malloc=0:suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tools/lsan-suppressions.txt"
+          "VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING=1")
       endif()
     endif()
   endif()

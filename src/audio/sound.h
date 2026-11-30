@@ -69,7 +69,7 @@ typedef struct {
 sound *sound_create(uint32_t seed, const sound_config *cfg);
 void sound_destroy(sound *s);
 
-/* Output channels: 2, 6, 8 or 16, interleaved in miniaudio's order. */
+/* Output channels: 2, 6, 8 or 16, interleaved in SDL3's (and WAVE's) order. */
 int sound_channels(const sound *s);
 
 /* Switches the output (an ambi_out). Rebuilds the decoder on the calling

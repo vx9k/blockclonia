@@ -1,7 +1,7 @@
 # Third-party libraries.
 #
 # Vulkan (headers, loader, glslc) always comes from the system or the Vulkan
-# SDK. GLFW, mimalloc and SQLite come from, depending on MC_DEPS:
+# SDK. SDL3, mimalloc and SQLite come from, depending on MC_DEPS:
 #   AUTO    the system (or vcpkg/Conan/Homebrew via CMAKE_PREFIX_PATH or a
 #           toolchain file) if a usable version is found, else the pinned
 #           release below, downloaded and built as part of this project
@@ -13,7 +13,7 @@
 # autotools, and every platform the game runs on packages it.
 #
 # Provides the interface targets mc::mimalloc, mc::sqlite, mc::enet,
-# mc::upnp, mc::zlibng, mc::sodium and mc::glfw.
+# mc::upnp, mc::zlibng, mc::sodium and mc::sdl3.
 
 include(FetchContent)
 
@@ -22,10 +22,9 @@ include(FetchContent)
 set(MC_MIMALLOC_VERSION 3.6.1 CACHE STRING "mimalloc release used when fetching")
 set(MC_MIMALLOC_SHA256 "2672e6a99d4579fb4bb32d9de0d63aa424ce600d31fbfaf06eb74d940d2e07a6"
     CACHE STRING "Optional SHA256 of the mimalloc archive")
-set(MC_GLFW_VERSION 3.5.1 CACHE STRING "GLFW release used when fetching")
-set(MC_GLFW_SHA256 "" CACHE STRING "Optional SHA256 of the GLFW archive")
-set(MC_MINIAUDIO_VERSION 0.11.25 CACHE STRING "miniaudio release used when fetching")
-set(MC_MINIAUDIO_SHA256 "" CACHE STRING "Optional SHA256 of the miniaudio archive")
+set(MC_SDL3_VERSION 3.4.20 CACHE STRING "SDL3 release used when fetching")
+set(MC_SDL3_SHA256 "f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f"
+    CACHE STRING "SHA256 of the SDL3 archive")
 # sqlite.org files each release under the year it came out in and publishes
 # SHA3-256 hashes; this SHA256 is of the zip whose SHA3-256 matched.
 set(MC_SQLITE_VERSION 3.53.4 CACHE STRING "SQLite release used when fetching")
@@ -59,7 +58,7 @@ function(_mc_hash_arg out sha)
 endfunction()
 
 # ---------------------------------------------------------------- mimalloc
-# How the override of malloc (for GLFW, the Vulkan loader and the driver)
+# How the override of malloc (for SDL3, the Vulkan loader and the driver)
 # works per platform:
 #   Linux/BSD  shared libmimalloc (system package) or static with MI_OVERRIDE:
 #              either way the process's malloc symbol resolves to mimalloc,
@@ -68,7 +67,7 @@ endfunction()
 #              (expected from mimalloc's docs; not yet tested here).
 #   Android    no override is possible (bionic); explicit mi_* only.
 # Where there is no override, VkAllocationCallbacks (MC_VK_ALLOC=1) and
-# glfwInitAllocator (GLFW 3.4+) are the way to reach third-party code.
+# SDL_SetMemoryFunctions are the way to reach third-party code.
 add_library(mc_mimalloc INTERFACE)
 add_library(mc::mimalloc ALIAS mc_mimalloc)
 
@@ -353,114 +352,78 @@ else()
   message(STATUS "blockclonia: miniupnpc ${_upnp_ver} (built from source)")
 endif()
 
-# ---------------------------------------------------------------- GLFW
+# ---------------------------------------------------------------- SDL3
+# The window, input, Vulkan surface and audio output. Only core SDL3: the
+# renderer stays plain Vulkan (no SDL_GPU), the game mixes every sound
+# itself (no SDL3_mixer) and multiplayer is ENet + libsodium (no
+# SDL3_net). Provides mc::sdl3.
+#
+# AUTO wants the pinned 3.4.20 (its Wayland, X11 and Android input and
+# surface fixes); SYSTEM accepts 3.2+, where every call the game makes
+# exists, so distributions can package against their own SDL3.
 if(MC_BUILD_GAME)
-  add_library(mc_glfw INTERFACE)
-  add_library(mc::glfw ALIAS mc_glfw)
-
-  # Same policy as mimalloc: AUTO wants the pinned 3.5 series, SYSTEM
-  # accepts any 3.3+ (everything the game calls exists since 3.3).
-  set(MC_GLFW_MIN_AUTO 3.5 CACHE STRING "Oldest system GLFW MC_DEPS=AUTO will use")
+  add_library(mc_sdl3 INTERFACE)
+  add_library(mc::sdl3 ALIAS mc_sdl3)
+  set(MC_SDL3_MIN_AUTO 3.4.20 CACHE STRING "Oldest system SDL3 MC_DEPS=AUTO will use")
   if(MC_DEPS STREQUAL "AUTO")
-    # The minimum goes in the call so a system GLFW that is too old never
-    # defines its imported glfw target, which would collide with the target
-    # of the same name that the fetched release creates.
-    find_package(glfw3 ${MC_GLFW_MIN_AUTO} CONFIG QUIET)
-    if(NOT glfw3_FOUND AND glfw3_CONSIDERED_VERSIONS)
-      list(REMOVE_DUPLICATES glfw3_CONSIDERED_VERSIONS)
-      list(JOIN glfw3_CONSIDERED_VERSIONS ", " _glfw_seen)
-      message(STATUS "blockclonia: system GLFW ${_glfw_seen} is older than "
-                     "${MC_GLFW_MIN_AUTO}; building ${MC_GLFW_VERSION} instead")
+    # The minimum goes in the call so a system SDL3 that is too old never
+    # defines the imported SDL3:: targets the fetched release also creates.
+    find_package(SDL3 ${MC_SDL3_MIN_AUTO} CONFIG QUIET COMPONENTS SDL3)
+    if(NOT SDL3_FOUND AND SDL3_CONSIDERED_VERSIONS)
+      list(REMOVE_DUPLICATES SDL3_CONSIDERED_VERSIONS)
+      list(JOIN SDL3_CONSIDERED_VERSIONS ", " _sdl_seen)
+      message(STATUS "blockclonia: system SDL3 ${_sdl_seen} is older than "
+                     "${MC_SDL3_MIN_AUTO}; building ${MC_SDL3_VERSION} instead")
     endif()
   elseif(MC_DEPS STREQUAL "SYSTEM")
-    find_package(glfw3 3.3 CONFIG QUIET)
+    find_package(SDL3 3.2 CONFIG QUIET COMPONENTS SDL3)
   endif()
 
-  if(glfw3_FOUND)
-    target_link_libraries(mc_glfw INTERFACE glfw)
-    message(STATUS "blockclonia: GLFW ${glfw3_VERSION} (system)")
+  if(SDL3_FOUND)
+    target_link_libraries(mc_sdl3 INTERFACE SDL3::SDL3)
+    message(STATUS "blockclonia: SDL3 ${SDL3_VERSION} (system)")
   elseif(MC_DEPS STREQUAL "SYSTEM")
-    message(FATAL_ERROR "GLFW 3.3+ not found and MC_DEPS=SYSTEM. Install it "
-                        "(Debian/Ubuntu: libglfw3-dev) or use MC_DEPS=AUTO.")
+    message(FATAL_ERROR "SDL3 3.2+ not found and MC_DEPS=SYSTEM. Install it "
+                        "(Debian/Ubuntu: libsdl3-dev) or use MC_DEPS=AUTO.")
   else()
-    # On Linux, GLFW 3.4+ builds both X11 and Wayland back ends and picks one
-    # at run time; that needs the X11 and Wayland development packages.
-    function(_mc_fetch_glfw)
+    # Static, with what the game doesn't use left out. On Linux SDL picks
+    # Wayland or X11 at run time and loads their libraries (and the audio
+    # server's) with dlopen, so the build needs their headers only.
+    function(_mc_fetch_sdl3)
       set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
-      set(BUILD_SHARED_LIBS OFF)
-      set(GLFW_BUILD_EXAMPLES OFF)
-      set(GLFW_BUILD_TESTS OFF)
-      set(GLFW_BUILD_DOCS OFF)
-      set(GLFW_INSTALL OFF)
-      _mc_hash_arg(hash "${MC_GLFW_SHA256}")
-      FetchContent_Declare(glfw
-        URL https://github.com/glfw/glfw/archive/refs/tags/${MC_GLFW_VERSION}.tar.gz
+      set(SDL_SHARED OFF)
+      set(SDL_STATIC ON)
+      set(SDL_TEST_LIBRARY OFF)
+      set(SDL_TESTS OFF)
+      set(SDL_EXAMPLES OFF)
+      set(SDL_INSTALL OFF)
+      set(SDL_GPU OFF)
+      set(SDL_RENDER OFF)
+      set(SDL_CAMERA OFF)
+      set(SDL_OPENGL OFF)
+      set(SDL_OPENGLES OFF)
+      set(SDL_VULKAN ON)
+      # SDL refuses to configure when any X11 extension it wants has no
+      # headers. These four serve nothing the game does (XScreenSaver's
+      # suspend call, where SDL falls back to D-Bus and resetting the
+      # timer; shaped windows; synthetic input; double-buffered message
+      # boxes), so builds don't need libxss, libxtst and the rest.
+      set(SDL_X11_XSCRNSAVER OFF)
+      set(SDL_X11_XSHAPE OFF)
+      set(SDL_X11_XTEST OFF)
+      set(SDL_X11_XDBE OFF)
+      _mc_hash_arg(hash "${MC_SDL3_SHA256}")
+      FetchContent_Declare(SDL3
+        URL https://github.com/libsdl-org/SDL/releases/download/release-${MC_SDL3_VERSION}/SDL3-${MC_SDL3_VERSION}.tar.gz
         ${hash})
-      FetchContent_MakeAvailable(glfw)
+      FetchContent_MakeAvailable(SDL3)
     endfunction()
-    _mc_fetch_glfw()
-    target_link_libraries(mc_glfw INTERFACE glfw)
-    message(STATUS "blockclonia: GLFW ${MC_GLFW_VERSION} (built from source)")
+    _mc_fetch_sdl3()
+    target_link_libraries(mc_sdl3 INTERFACE SDL3::SDL3-static)
+    message(STATUS "blockclonia: SDL3 ${MC_SDL3_VERSION} (built from source)")
   endif()
 endif()
-
-# ---------------------------------------------------------------- miniaudio
-# Sound output only: the game mixes its own procedural sounds and hands
-# miniaudio a callback. miniaudio loads the platform's audio library at run
-# time (ALSA, PulseAudio, PipeWire through Pulse, CoreAudio, AAudio),
-# so nothing new is linked. Its implementation is compiled once, trimmed to
-# the device API, in a target of its own without the game's warnings.
-# Provides mc::miniaudio and sets MC_SOUND_ENABLED.
 set(MC_SOUND_ENABLED OFF)
 if(MC_BUILD_GAME AND MC_SOUND)
-  set(_ma_dir "")
-  if(NOT MC_DEPS STREQUAL "FETCH")
-    find_path(MC_MINIAUDIO_INCLUDE miniaudio.h PATH_SUFFIXES miniaudio)
-    if(MC_MINIAUDIO_INCLUDE)
-      set(_ma_dir "${MC_MINIAUDIO_INCLUDE}")
-      message(STATUS "blockclonia: miniaudio (system, ${_ma_dir})")
-    endif()
-  endif()
-  if(NOT _ma_dir AND NOT MC_DEPS STREQUAL "SYSTEM")
-    _mc_hash_arg(hash "${MC_MINIAUDIO_SHA256}")
-    # Header only: SOURCE_SUBDIR names a directory without a CMakeLists.txt,
-    # so the sources are fetched and its own CMake project is never added.
-    FetchContent_Declare(miniaudio
-      URL https://github.com/mackron/miniaudio/archive/refs/tags/${MC_MINIAUDIO_VERSION}.tar.gz
-      ${hash}
-      SOURCE_SUBDIR no-cmake-project)
-    FetchContent_MakeAvailable(miniaudio)
-    set(_ma_dir "${miniaudio_SOURCE_DIR}")
-    message(STATUS "blockclonia: miniaudio ${MC_MINIAUDIO_VERSION} (fetched)")
-  endif()
-  if(_ma_dir)
-    set(_ma_impl "${CMAKE_CURRENT_BINARY_DIR}/miniaudio_impl.c")
-    file(WRITE "${_ma_impl}.in"
-"/* Generated: miniaudio's implementation, device playback only. */
-#define MA_NO_DECODING
-#define MA_NO_ENCODING
-#define MA_NO_GENERATION
-#define MA_NO_RESOURCE_MANAGER
-#define MA_NO_NODE_GRAPH
-#define MA_NO_ENGINE
-#define MA_NO_WAV
-#define MA_NO_FLAC
-#define MA_NO_MP3
-#define MINIAUDIO_IMPLEMENTATION
-#include \"miniaudio.h\"
-")
-    configure_file("${_ma_impl}.in" "${_ma_impl}" COPYONLY)
-    add_library(mc_miniaudio_impl STATIC "${_ma_impl}")
-    target_include_directories(mc_miniaudio_impl SYSTEM PUBLIC "${_ma_dir}")
-    target_compile_options(mc_miniaudio_impl PRIVATE -w)
-    target_link_libraries(mc_miniaudio_impl PUBLIC ${CMAKE_DL_LIBS} Threads::Threads m)
-    target_compile_definitions(mc_miniaudio_impl PUBLIC MA_NO_DECODING MA_NO_ENCODING MA_NO_GENERATION
-                               MA_NO_RESOURCE_MANAGER MA_NO_NODE_GRAPH MA_NO_ENGINE)
-    add_library(mc_miniaudio INTERFACE)
-    add_library(mc::miniaudio ALIAS mc_miniaudio)
-    target_link_libraries(mc_miniaudio INTERFACE mc_miniaudio_impl)
-    set(MC_SOUND_ENABLED ON)
-  else()
-    message(STATUS "blockclonia: miniaudio not found and MC_DEPS=SYSTEM: building without sound")
-  endif()
+  set(MC_SOUND_ENABLED ON)
 endif()

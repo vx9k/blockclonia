@@ -1,6 +1,6 @@
 /* The audio output device: opens the platform's default playback device
  * and calls a render function from its thread for interleaved float
- * frames. audio_device.c uses miniaudio; audio_null.c (builds without
+ * frames. audio_device.c uses SDL3 audio; audio_null.c (builds without
  * sound) opens nothing. */
 #ifndef MC_AUDIO_DEVICE_H
 #define MC_AUDIO_DEVICE_H

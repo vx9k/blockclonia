@@ -27,7 +27,7 @@ tools/lint.sh                                      # the CI lint gate; run it be
   to run only those (`mc_tests circulation cardio`, `--list` shows them),
   add `-v` for each one's time, and `-j 1` to run in one process under a
   debugger.
-- `cmake --preset core` builds everything except the game (no Vulkan, GLFW
+- `cmake --preset core` builds everything except the game (no Vulkan, SDL3
   or audio needed); the unit tests only link against the core library.
 - Run the game with `./build/dev/blockclonia --play`. Useful flags for
   checking changes: `--validate` (Vulkan validation layers), `--no-save`,
@@ -37,8 +37,8 @@ tools/lint.sh                                      # the CI lint gate; run it be
 - No GPU (CI, containers): `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json`
   selects Mesa's software rasterizer; under a headless session wrap the
   command in `xvfb-run -a`.
-- Offline: point `FETCHCONTENT_SOURCE_DIR_MIMALLOC`, `..._GLFW`,
-  `..._MINIAUDIO`, `..._SQLITE` and `..._ZLIBNG` at an existing `build/*/_deps/*-src`
+- Offline: point `FETCHCONTENT_SOURCE_DIR_MIMALLOC`, `..._SDL3`,
+  `..._SQLITE` and `..._ZLIBNG` at an existing `build/*/_deps/*-src`
   checkout.
 - The toolchain is LLVM only: clang, lld and LLVM's binutils, picked by
   `cmake/toolchains/llvm.cmake` with or without a preset. gcc is refused
@@ -90,7 +90,14 @@ clang 21 (Ubuntu 26.04), clang 22 (Alpine 3.24) and macOS's Apple clang.
   30 and 144 fps.
 - **Keep modules headless.** Everything except `main.c`, `renderer.c` and
   `audio_device.c` builds without a window, GPU or audio device, and is
-  unit-tested that way. Don't include GLFW or Vulkan headers anywhere else.
+  unit-tested that way. Don't include SDL3 or Vulkan headers anywhere else:
+  those three files turn SDL events into plain flags and key states, and
+  nothing else sees an `SDL_*` type. Use core SDL3 only: the renderer stays
+  plain Vulkan (no `SDL_GPU`), every sound is the game's own (no
+  `SDL3_mixer`), and multiplayer is ENet + libsodium (no `SDL3_net`). Keep
+  SDL calls out of hot loops (meshing, noise, mixing); its CPU-feature and
+  aligned-allocation helpers aren't used, since `sysinfo.c` and `mem.h`
+  already cover them.
   UI code writes quads into a `ui` batch; sound code mixes into a buffer.
 - **Naming**: `module_verb` for functions (`world_set`, `inv_add`),
   `UPPER_CASE` for macros and `static const` tables, a `g_` prefix for

@@ -1,8 +1,11 @@
 # LeakSanitizer suppressions for the render_smoke test under MC_SANITIZE.
-# Xlib keeps allocations from XOpenDisplay, XrmInitialize and the input
-# method alive until exit, and GLFW unloads libX11 before LeakSanitizer
-# reports, so the frames below GLFW show as <unknown module>. A match
-# anywhere in the stack suppresses the report, so this covers only leaks
-# that start in GLFW's X11 set-up.
-leak:_glfwInitX11
-leak:_glfwConnectX11
+# Xlib keeps allocations from XOpenDisplay, XrmInitialize, XRandR and the
+# input method alive until exit, and SDL unloads libX11 before
+# LeakSanitizer reports, so the frames below SDL show as <unknown module>.
+# render_smoke unwinds slowly (fast_unwind_on_malloc=0) so the stack
+# reaches SDL's frames through libX11, which has no frame pointers. A
+# match anywhere in the stack suppresses the report, so this covers only
+# leaks that start in SDL's X11 set-up: by name for the static SDL the
+# build fetches, by module for a shared system SDL.
+leak:X11_VideoInit
+leak:libSDL3.so

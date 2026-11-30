@@ -6,6 +6,7 @@
 #include "log.h"
 #include "mem.h"
 #include "mesher.h"
+#include "os.h"
 #include "paths.h"
 #include "png.h"
 #include "save.h"
@@ -14,12 +15,11 @@
 #include "texgen.h"
 #include "torch_model.h"
 
-/* GLFW_INCLUDE_VULKAN adds vulkan.h on top of the default OpenGL header;
- * GLFW_INCLUDE_NONE drops GL/gl.h, which Pi images without Mesa's GL
- * development package don't have. */
-#define GLFW_INCLUDE_NONE
-#define GLFW_INCLUDE_VULKAN
-#include <GLFW/glfw3.h>
+/* vulkan.h first: SDL_vulkan.h then uses its types instead of its own. */
+#include <vulkan/vulkan.h>
+
+#include <SDL3/SDL_video.h>
+#include <SDL3/SDL_vulkan.h>
 
 #include <math.h>
 #include <stddef.h>
@@ -239,7 +239,7 @@ _Static_assert(MAX_VIS * 16u +
                "per-frame dynamic buffer too small");
 
 struct renderer {
-    GLFWwindow *win;
+    SDL_Window *win;
     const VkAllocationCallbacks *ac;
     VkInstance inst;
     VkDebugUtilsMessengerEXT dbg;
@@ -676,13 +676,13 @@ static uint32_t api_cap(void)
 
 static void create_instance(renderer *r, int validate)
 {
-    uint32_t glfw_count = 0;
-    const char **glfw_ext = glfwGetRequiredInstanceExtensions(&glfw_count);
-    if (!glfw_ext) log_fatal("GLFW could not find Vulkan surface extensions");
+    Uint32 sdl_count = 0;
+    const char *const *sdl_ext = SDL_Vulkan_GetInstanceExtensions(&sdl_count);
+    if (!sdl_ext) log_fatal("SDL could not find Vulkan surface extensions (%s)", SDL_GetError());
 
     const char *exts[16] = {0};
     uint32_t n = 0;
-    for (uint32_t i = 0; i < glfw_count && n < 13; i++) exts[n++] = glfw_ext[i];
+    for (uint32_t i = 0; i < sdl_count && n < 13; i++) exts[n++] = sdl_ext[i];
     /* macOS: the loader lists MoltenVK, a layer over Metal that is not a
      * fully conformant driver, only to an instance that asks for such
      * "portability" drivers. */
@@ -1328,7 +1328,7 @@ static int create_swapchain(renderer *r)
     VkExtent2D ext = caps.currentExtent;
     if (ext.width == UINT32_MAX) {
         int w = 0, h = 0;
-        glfwGetFramebufferSize(r->win, &w, &h);
+        SDL_GetWindowSizeInPixels(r->win, &w, &h);
         ext.width = (uint32_t)(w > 0 ? w : 1);
         ext.height = (uint32_t)(h > 0 ? h : 1);
         if (ext.width < caps.minImageExtent.width) ext.width = caps.minImageExtent.width;
@@ -1401,7 +1401,7 @@ static int create_swapchain(renderer *r)
 static int recreate_swapchain(renderer *r)
 {
     int w = 0, h = 0;
-    glfwGetFramebufferSize(r->win, &w, &h);
+    SDL_GetWindowSizeInPixels(r->win, &w, &h);
     if (w == 0 || h == 0) return 0;
     vkDeviceWaitIdle(r->dev);
     /* Surface caps can still say 0x0 (a minimise race): then nothing is
@@ -2931,7 +2931,7 @@ void renderer_bind_world(renderer *r, world *w)
 
 /* ----------------------------------------------------------------- public */
 
-renderer *renderer_create(GLFWwindow *win, const render_opts *o)
+renderer *renderer_create(SDL_Window *win, const render_opts *o)
 {
     renderer *r = mem_calloc(1, sizeof *r);
     r->win = win;
@@ -2947,7 +2947,8 @@ renderer *renderer_create(GLFWwindow *win, const render_opts *o)
     r->shot_usage = o->screenshots;
 
     create_instance(r, o->validate);
-    VK_CHECK(glfwCreateWindowSurface(r->inst, win, r->ac, &r->surf));
+    if (!SDL_Vulkan_CreateSurface(win, r->inst, r->ac, &r->surf))
+        log_fatal("could not create a Vulkan surface (%s)", SDL_GetError());
     pick_device(r, o);
     create_device(r);
     choose_surface_format(r);
@@ -2965,11 +2966,11 @@ renderer *renderer_create(GLFWwindow *win, const render_opts *o)
     if (!create_swapchain(r)) log_fatal("window has zero size at startup");
     size_t cache_size = 0;
     void *cache = create_pipeline_cache(r, o, &cache_size);
-    double t0 = glfwGetTime();
+    double t0 = os_now();
     light_plan(r);
     create_pipelines(r);
     create_ui_pipeline(r);
-    log_info("pipelines built in %.1f ms (%s)", (glfwGetTime() - t0) * 1000.0,
+    log_info("pipelines built in %.1f ms (%s)", (os_now() - t0) * 1000.0,
              !r->pcache ? "no cache"
              : cache    ? "from the cache"
                         : "no usable cache file, starting empty");
@@ -3137,7 +3138,7 @@ int renderer_begin_frame(renderer *r)
     r->frame_active = 0;
     release_frees(r);
     int w = 0, h = 0;
-    glfwGetFramebufferSize(r->win, &w, &h);
+    SDL_GetWindowSizeInPixels(r->win, &w, &h);
     if (w == 0 || h == 0) return 0;
     if (r->resized && !recreate_swapchain(r)) return 0;
 
@@ -3279,12 +3280,12 @@ static uint32_t facing_groups(vec3 o)
  * origin is written to the dynamic buffer as that draw's instance
  * attribute. */
 /* A torch (torch_model.h), its handle in the cell's light. */
-static void add_torch(renderer *r, const world *w, const render_view *v, int x, int y, int z, float daylight)
+static void add_torch(renderer *r, const world *w, const render_view *v, int x, int y, int z, float day)
 {
     if (r->torch_count + TORCH_PARTS > MAX_PROPS * TORCH_PARTS) return;
     const float at[3] = {(float)((double)x + 0.5 - v->eye.x), (float)((double)y - v->eye.y),
                          (float)((double)z + 0.5 - v->eye.z)};
-    float light = light_brightness(world_light(w, x, y, z), daylight);
+    float light = light_brightness(world_light(w, x, y, z), day);
     uint32_t seed = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u;
     r->torch_count += torch_model(at, quat_identity(), 1.0f, (double)v->time, seed, light,
                                   &r->torch_insts[r->torch_count]);
@@ -3293,7 +3294,7 @@ static void add_torch(renderer *r, const world *w, const render_view *v, int x, 
 static int collect_visible(renderer *r, const world *w, const render_view *v, const frustum *fr, float (*origins)[4])
 {
     int nvis = 0;
-    float daylight = v->daylight > 0.0f ? v->daylight : 1.0f;
+    float day = v->daylight > 0.0f ? v->daylight : 1.0f;
     r->torch_count = 0;
     int ccx = chunk_of((int)floor(v->eye.x)), ccz = chunk_of((int)floor(v->eye.z));
     int ey = (int)floor(v->eye.y) / SECTION_H;
@@ -3321,7 +3322,7 @@ static int collect_visible(renderer *r, const world *w, const render_view *v, co
             if (!frustum_box(fr, o, v3(16, 16, 16))) continue;
             for (int p = 0; p < m->prop_count; p++)
                 add_torch(r, w, v, c->cx * CHUNK_W + (m->props[p] & 15), sy * SECTION_H + (m->props[p] >> 8),
-                          c->cz * CHUNK_W + (m->props[p] >> 4 & 15), daylight);
+                          c->cz * CHUNK_W + (m->props[p] >> 4 & 15), day);
             if (!m->vtx_capacity) continue;
             if (nvis == r->vis_cap || nvis == MAX_VIS) break;
             uint32_t slot = light_slot_base((int)m->light_slot, r->light_n);
@@ -3781,7 +3782,7 @@ static float shader_time(const render_view *v)
 void renderer_end_frame(renderer *r, const world *w, const physics *ph, const render_view *v, double alpha)
 {
     if (!r->frame_active) return;
-    double t_start = glfwGetTime();
+    double t_start = os_now();
     frame *f = &r->frames[r->frame_index];
     VkCommandBuffer cmd = f->cmd;
     VK_CHECK(vkResetCommandBuffer(cmd, 0));
@@ -3814,10 +3815,10 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
     float sky[3] = {0.53f, 0.74f, 1.0f}, water_fog[3] = {0.10f, 0.25f, 0.55f};
     if (v->sky[0] > 0.0f || v->sky[1] > 0.0f || v->sky[2] > 0.0f) memcpy(sky, v->sky, sizeof sky);
     if (v->under_range > 0.0f) memcpy(water_fog, v->under_fog, sizeof water_fog);
-    float daylight = v->daylight > 0.0f ? v->daylight : 1.0f;
+    float day = v->daylight > 0.0f ? v->daylight : 1.0f;
     /* Lava lights itself; other liquids darken with the day. */
     if (v->underwater && v->under_range >= 1.0f)
-        for (int i = 0; i < 3; i++) water_fog[i] *= 0.25f + 0.75f * daylight;
+        for (int i = 0; i < 3; i++) water_fog[i] *= 0.25f + 0.75f * day;
     int has_fog = v->fog[0] > 0.0f || v->fog[1] > 0.0f || v->fog[2] > 0.0f;
     const float *fogc = v->underwater ? water_fog : (has_fog ? v->fog : sky);
     float under_end = v->under_range > 0.0f ? v->under_range : 24.0f;
@@ -3838,7 +3839,7 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
     push_frag pf = {0};
     for (int i = 0; i < 3; i++) pf.color[i] = r->swap_srgb ? srgb_to_linear(fogc[i]) : fogc[i];
     pf.color[3] = r->filtering ? 1.0f : 0.0f; /* block.frag: the filtered set is bound */
-    pf.held = lightfx_pack(&v->lfx, daylight, pf.sky);
+    pf.held = lightfx_pack(&v->lfx, day, pf.sky);
 
     VkClearValue clears[2] = {0};
     /* The sky behind everything keeps its colour when the fog darkens in a cave. */
@@ -3926,7 +3927,7 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
                                                 (uint32_t)bd->tex[3] << 16,
                                             {b->rot[0], b->rot[1], b->rot[2], b->rot[3]},
                                             {1.0f, 1.0f, 1.0f},
-                                            light_at(w, p.x + 0.5, p.y + 0.5, p.z + 0.5, daylight),
+                                            light_at(w, p.x + 0.5, p.y + 0.5, p.z + 0.5, day),
                                             0};
         }
         for (int i = 0; i < r->torch_count; i++) insts[n_opaque++] = r->torch_insts[i];
@@ -4152,7 +4153,7 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
 
     f->serial = ++r->submitted;
     submit_frame(r, f);
-    st.cpu_ms = (float)((glfwGetTime() - t_start) * 1000.0); /* present can wait for vsync: not counted */
+    st.cpu_ms = (float)((os_now() - t_start) * 1000.0); /* present can wait for vsync: not counted */
 
     VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
                            .waitSemaphoreCount = 1,

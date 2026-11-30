@@ -45,7 +45,7 @@ concurrency:
 jobs:
   sanitize:
     runs-on: ubuntu-26.04
-    # Instrumented tests run a few times slower; GLFW and mimalloc build too.
+    # Instrumented tests run a few times slower; SDL3 and mimalloc build too.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -57,13 +57,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang lld llvm \
-            ninja-build glslc libvulkan-dev libglfw3-dev libmimalloc-dev libsqlite3-dev libsodium-dev \
+            ninja-build glslc libvulkan-dev libmimalloc-dev libsqlite3-dev libsodium-dev \
             mesa-vulkan-drivers vulkan-validationlayers xvfb xauth \
-            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
             libwayland-dev libwayland-bin libxkbcommon-dev
-      # Ubuntu's GLFW 3.4 and mimalloc 3.2 are older than the pinned
-      # releases, so the preset's MC_DEPS=AUTO builds both from source
-      # (GLFW needs the X11 and Wayland headers and wayland-scanner).
+      # Ubuntu's SDL3 and mimalloc 3.2 are older than the pinned releases,
+      # so the preset's MC_DEPS=AUTO builds both from source (SDL3 needs the
+      # X11 and Wayland headers and wayland-scanner).
       - run: cmake --preset asan -DMC_WERROR=ON
       - run: cmake --build --preset asan
       - run: ctest --preset asan
@@ -81,10 +81,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build glslc glslang-tools libvulkan-dev libglfw3-dev libmimalloc-dev libsqlite3-dev libsodium-dev \
+            ninja-build glslc glslang-tools libvulkan-dev libmimalloc-dev libsqlite3-dev libsodium-dev \
             clang lld llvm clang-tidy cppcheck python3-venv \
-            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libwayland-bin libxkbcommon-dev # GLFW from source, as in sanitize
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libwayland-dev libwayland-bin libxkbcommon-dev # SDL3 from source, as in sanitize
       - name: tools/lint.sh
         env:
           MC_FORMAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -106,7 +106,7 @@ jobs:
         with:
           # Nothing here pushes: keep the token out of .git/config.
           persist-credentials: false
-      - run: brew install ninja libsodium mimalloc glfw vulkan-headers vulkan-loader molten-vk shaderc vulkan-validationlayers
+      - run: brew install ninja libsodium mimalloc sdl3 vulkan-headers vulkan-loader molten-vk shaderc vulkan-validationlayers
       - run: cmake --preset macos -DCMAKE_PREFIX_PATH="$(brew --prefix)"
       - run: cmake --build --preset macos
       - run: ctest --test-dir build/macos --output-on-failure

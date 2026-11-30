@@ -172,6 +172,37 @@ static void test_debug_left_bottom(void)
     mem_free(mem);
 }
 
+/* main.c fills a 128-byte versions line (allocator, SDL, Vulkan, driver);
+ * the longest one still draws as one line, so the HUD below keeps its place. */
+static void test_debug_long_versions(void)
+{
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 4096);
+    debug_frames frames;
+    memset(&frames, 0, sizeof frames);
+    char versions[128] = {0};
+    memset(versions, 'v', sizeof versions - 1);
+    const char *head = "mimalloc 3.6.1  SDL 3.4.20  Vulkan 1.4.341";
+    for (size_t i = 0; head[i] != '\0'; i++) versions[i] = head[i];
+    debug_info d;
+    memset(&d, 0, sizeof d);
+    d.frames = &frames;
+    d.gpu = "GPU";
+    d.versions = versions;
+    d.api = "api";
+    d.audio = "audio";
+    ui u;
+    ui_begin(&u, mem, 4096, 1280, 720);
+    debug_draw(&u, &d);
+    float bottom = 0.0f;
+    for (int q = 0; q < u.quads; q++) {
+        box b = quad_box(&u, q);
+        if (b.x0 < 8.0f * u.scale) bottom = fmaxf(bottom, b.y1 / u.scale);
+    }
+    CHECK(u.quads > 127);
+    CHECK(bottom > 50.0f && bottom <= DEBUG_LEFT_BOTTOM);
+    mem_free(mem);
+}
+
 /* ui_fit drops to the largest whole scale that holds a view. */
 static void test_ui_fit(void)
 {
@@ -686,6 +717,7 @@ void test_hud_all(void)
     test_thought_style_drawn();
     test_ui_fit();
     test_debug_left_bottom();
+    test_debug_long_versions();
     test_vitals_fits();
     test_monitor_bp_fits();
     test_condition();

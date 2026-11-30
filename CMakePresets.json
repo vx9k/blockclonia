@@ -55,7 +55,7 @@
     },
     {
       "name": "core",
-      "displayName": "Core library + unit tests only (no Vulkan/GLFW/glslc needed)",
+      "displayName": "Core library + unit tests only (no Vulkan/SDL3/glslc needed)",
       "inherits": "base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "MC_BUILD_GAME": "OFF" }
     },

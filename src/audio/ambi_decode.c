@@ -27,7 +27,7 @@ struct ambi_decoder {
     hrtf_ear *ears; /* headphones: left and right per virtual speaker */
 };
 
-/* Azimuths in degrees, miniaudio's default channel order (ITU-R BS.775
+/* Azimuths in degrees, SDL3's channel order (ITU-R BS.775
  * angles; 7.1 puts its back pair at 150 degrees). */
 static const float LAYOUT_STEREO[] = {30.0f, -30.0f};
 static const float LAYOUT_51[] = {30.0f, -30.0f, 0.0f, NO_SPK, 110.0f, -110.0f};

@@ -52,8 +52,7 @@
 #include "worldgen.h"
 #include "worlds.h"
 
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
+#include <SDL3/SDL.h>
 
 #include <ctype.h>
 #include <errno.h>
@@ -73,7 +72,7 @@
 #define AUTOSAVE_SECONDS 5.0
 
 typedef struct {
-    int keys[GLFW_KEY_LAST + 1];
+    int keys[SDL_SCANCODE_COUNT]; /* by scancode: where a key is, whatever the layout prints on it */
     double mouse_dx, mouse_dy, last_x, last_y;
     int have_mouse, captured;
     int click_break, click_place, click_pick;
@@ -117,6 +116,9 @@ typedef struct {
 } input_state;
 
 static input_state g_in;
+
+/* What a key or button did, the same for SDL's keys and buttons. */
+enum { KEY_RELEASE, KEY_PRESS, KEY_REPEAT };
 static paths g_paths; /* where files go unless --config or --world say otherwise */
 static char g_mp_name[NET_NAME_MAX + 1]; /* the name typed in the multiplayer screen; o.name points here */
 
@@ -135,10 +137,16 @@ static int parse_int(const char *s, long long lo, long long hi, long long *out)
 
 /* -------------------------------------------------------------- input */
 
-static void set_captured(GLFWwindow *win, int on)
+/* Seconds since SDL started, like the clock the game always had: the
+ * sway and tremor take sinf of it, which a since-boot clock in float would
+ * step coarsely. */
+static double clock_s(void) { return (double)SDL_GetTicksNS() * 1e-9; }
+
+static void set_captured(SDL_Window *win, int on)
 {
     if (on == g_in.captured) return;
-    glfwSetInputMode(win, GLFW_CURSOR, on ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    /* Relative mode hides the cursor and reports raw, unaccelerated motion. */
+    SDL_SetWindowRelativeMouseMode(win, on != 0);
     g_in.captured = on;
     g_in.have_mouse = 0;
 }
@@ -146,47 +154,47 @@ static void set_captured(GLFWwindow *win, int on)
 /* Keys while a menu is open: navigation only. */
 static void menu_key(int key, int action)
 {
-    if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
+    if (action != KEY_PRESS && action != KEY_REPEAT) return;
     switch (key) {
-    case GLFW_KEY_UP:
-    case GLFW_KEY_W: g_in.ui_up = 1; break;
-    case GLFW_KEY_DOWN:
-    case GLFW_KEY_S:
-    case GLFW_KEY_TAB: g_in.ui_dn = 1; break;
-    case GLFW_KEY_LEFT:
-    case GLFW_KEY_A: g_in.ui_left = 1; break;
-    case GLFW_KEY_RIGHT:
-    case GLFW_KEY_D: g_in.ui_right = 1; break;
-    case GLFW_KEY_ENTER:
-    case GLFW_KEY_KP_ENTER:
-    case GLFW_KEY_SPACE: g_in.ui_enter = 1; break;
-    case GLFW_KEY_ESCAPE: g_in.ui_back = 1; break;
-    case GLFW_KEY_BACKSPACE: g_in.ui_backspace = 1; break;
+    case SDL_SCANCODE_UP:
+    case SDL_SCANCODE_W: g_in.ui_up = 1; break;
+    case SDL_SCANCODE_DOWN:
+    case SDL_SCANCODE_S:
+    case SDL_SCANCODE_TAB: g_in.ui_dn = 1; break;
+    case SDL_SCANCODE_LEFT:
+    case SDL_SCANCODE_A: g_in.ui_left = 1; break;
+    case SDL_SCANCODE_RIGHT:
+    case SDL_SCANCODE_D: g_in.ui_right = 1; break;
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER:
+    case SDL_SCANCODE_SPACE: g_in.ui_enter = 1; break;
+    case SDL_SCANCODE_ESCAPE: g_in.ui_back = 1; break;
+    case SDL_SCANCODE_BACKSPACE: g_in.ui_backspace = 1; break;
     default: break;
     }
     /* A text field types these letters rather than moving with them. */
     switch (key) {
-    case GLFW_KEY_W:
-    case GLFW_KEY_A:
-    case GLFW_KEY_S:
-    case GLFW_KEY_D:
-    case GLFW_KEY_SPACE: g_in.ui_letter = 1; break;
+    case SDL_SCANCODE_W:
+    case SDL_SCANCODE_A:
+    case SDL_SCANCODE_S:
+    case SDL_SCANCODE_D:
+    case SDL_SCANCODE_SPACE: g_in.ui_letter = 1; break;
     default: break;
     }
 }
 
-static void key_cb(GLFWwindow *win, int key, int sc, int action, int mods)
+static void key_cb(SDL_Window *win, int key, int sc, int action, int mods)
 {
     (void)sc;
     (void)win;
-    if (key < 0 || key > GLFW_KEY_LAST) return;
-    if (action == GLFW_PRESS) g_in.keys[key] = 1;
-    else if (action == GLFW_RELEASE) g_in.keys[key] = 0;
-    if (action == GLFW_PRESS && key == GLFW_KEY_F2) g_in.want_shot = 1;
-    if (action == GLFW_PRESS && key == GLFW_KEY_F11) g_in.toggle_fullscreen = 1;
-    if (action == GLFW_PRESS && key == GLFW_KEY_F3 && g_in.screen != SCREEN_TITLE) g_in.debug = !g_in.debug;
-    if (action == GLFW_PRESS && key == GLFW_KEY_F5 && g_in.screen == SCREEN_NONE) g_in.cycle_camera = 1;
-    if (action == GLFW_PRESS && key == GLFW_KEY_V && g_in.screen == SCREEN_NONE) g_in.swap_shoulder = 1;
+    if (key < 0 || key >= SDL_SCANCODE_COUNT) return;
+    if (action == KEY_PRESS) g_in.keys[key] = 1;
+    else if (action == KEY_RELEASE) g_in.keys[key] = 0;
+    if (action == KEY_PRESS && key == SDL_SCANCODE_F2) g_in.want_shot = 1;
+    if (action == KEY_PRESS && key == SDL_SCANCODE_F11) g_in.toggle_fullscreen = 1;
+    if (action == KEY_PRESS && key == SDL_SCANCODE_F3 && g_in.screen != SCREEN_TITLE) g_in.debug = !g_in.debug;
+    if (action == KEY_PRESS && key == SDL_SCANCODE_F5 && g_in.screen == SCREEN_NONE) g_in.cycle_camera = 1;
+    if (action == KEY_PRESS && key == SDL_SCANCODE_V && g_in.screen == SCREEN_NONE) g_in.swap_shoulder = 1;
     if (g_in.screen != SCREEN_NONE) {
         menu_key(key, action);
         return;
@@ -194,10 +202,10 @@ static void key_cb(GLFWwindow *win, int key, int sc, int action, int mods)
     if (g_in.chat_open) {
         /* Typing: the game sees none of these keys. */
         g_in.keys[key] = 0;
-        if (action == GLFW_RELEASE) return;
-        if (key == GLFW_KEY_ESCAPE) g_in.chat_open = 0;
-        else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) g_in.chat_send = 1;
-        else if (key == GLFW_KEY_BACKSPACE && g_in.chat_len > 0) {
+        if (action == KEY_RELEASE) return;
+        if (key == SDL_SCANCODE_ESCAPE) g_in.chat_open = 0;
+        else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) g_in.chat_send = 1;
+        else if (key == SDL_SCANCODE_BACKSPACE && g_in.chat_len > 0) {
             /* A whole UTF-8 character: back over its continuation bytes. */
             g_in.chat_len--;
             while (g_in.chat_len > 0 && ((unsigned char)g_in.chat[g_in.chat_len] & 0xC0) == 0x80) g_in.chat_len--;
@@ -205,119 +213,119 @@ static void key_cb(GLFWwindow *win, int key, int sc, int action, int mods)
         g_in.chat[g_in.chat_len] = '\0';
         return;
     }
-    if (action != GLFW_PRESS) return;
-    if (key == GLFW_KEY_W) {
-        double t = glfwGetTime();
+    if (action != KEY_PRESS) return;
+    if (key == SDL_SCANCODE_W) {
+        double t = clock_s();
         if (t - g_in.last_w < 0.28) g_in.sprint_tap = 1;
         g_in.last_w = t;
     }
-    if (key == GLFW_KEY_LEFT_CONTROL && g_in.sprint_toggle) g_in.sprint_latch = !g_in.sprint_latch;
-    if (key == GLFW_KEY_ESCAPE) {
+    if (key == SDL_SCANCODE_LCTRL && g_in.sprint_toggle) g_in.sprint_latch = !g_in.sprint_latch;
+    if (key == SDL_SCANCODE_ESCAPE) {
         /* Esc closes whatever is open first, and only then pauses. */
         if (g_in.inv_open) g_in.inv_open = 0;
         else if (g_in.panel) g_in.panel = 0;
         else g_in.screen = SCREEN_PAUSE;
-    } else if (key == GLFW_KEY_TAB || key == GLFW_KEY_I) {
+    } else if (key == SDL_SCANCODE_TAB || key == SDL_SCANCODE_I) {
         g_in.inv_open = !g_in.inv_open;
         g_in.panel = 0;
     } else if (g_in.inv_open) {
         /* The inventory screen is mouse driven; number keys still pick a slot. */
-        if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) g_in.slot = key - GLFW_KEY_1;
-    } else if (key == GLFW_KEY_H) {
+        if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_9) g_in.slot = key - SDL_SCANCODE_1;
+    } else if (key == SDL_SCANCODE_H) {
         g_in.panel = !g_in.panel;
-    } else if (key == GLFW_KEY_K && g_in.debug && !g_in.panel) {
+    } else if (key == SDL_SCANCODE_K && g_in.debug && !g_in.panel) {
         g_in.screen = SCREEN_DEBUG_HEALTH; /* opens through the generic menu_open below */
-    } else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
+    } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) {
         g_in.respawn = 1;
-    } else if (key == GLFW_KEY_E) {
+    } else if (key == SDL_SCANCODE_E) {
         g_in.treat = TREAT_EAT;
-    } else if (key == GLFW_KEY_R) {
+    } else if (key == SDL_SCANCODE_R) {
         g_in.treat = TREAT_DRINK;
     } else if (g_in.panel) {
         /* The panel is keyboard driven; movement is paused while it is open. */
-        if (key >= GLFW_KEY_1 && key < GLFW_KEY_1 + BP_COUNT) g_in.sel_part = key - GLFW_KEY_1;
-        else if (key == GLFW_KEY_UP) g_in.sel_part = (g_in.sel_part + BP_COUNT - 1) % BP_COUNT;
-        else if (key == GLFW_KEY_DOWN) g_in.sel_part = (g_in.sel_part + 1) % BP_COUNT;
-        else if (key == GLFW_KEY_B) g_in.treat = TREAT_BANDAGE;
-        else if (key == GLFW_KEY_S) g_in.treat = TREAT_SPLINT;
-        else if (key == GLFW_KEY_D) g_in.treat = TREAT_DISINFECT;
-        else if (key == GLFW_KEY_P) g_in.treat = TREAT_PAINKILLER;
-        else if (key == GLFW_KEY_A) g_in.treat = TREAT_ANTIBIOTIC;
-        else if (key == GLFW_KEY_C) g_in.treat = TREAT_COOL;
-        else if (key == GLFW_KEY_X) g_in.treat = TREAT_REDUCE;
-        else if (key == GLFW_KEY_N) g_in.treat = TREAT_ADRENALINE;
-        else if (key == GLFW_KEY_J) g_in.treat = TREAT_SHOCK;
-        else if (key == GLFW_KEY_RIGHT_BRACKET) g_in.treat = TREAT_DEFIB_UP;
-        else if (key == GLFW_KEY_LEFT_BRACKET) g_in.treat = TREAT_DEFIB_DOWN;
-        else if (key == GLFW_KEY_K) g_in.treat = TREAT_DEFIB_CHARGE;
-        else if (key == GLFW_KEY_Y) g_in.treat = TREAT_DEFIB_SYNC;
-        else if (key == GLFW_KEY_G) g_in.treat = TREAT_VEST;
-        else if (key == GLFW_KEY_U) g_in.treat = TREAT_CPR;
-        else if (key == GLFW_KEY_Z) g_in.treat = TREAT_CPR_RUN;
-        else if (key == GLFW_KEY_MINUS) g_in.treat = TREAT_CPR_SHALLOWER;
-        else if (key == GLFW_KEY_EQUAL) g_in.treat = TREAT_CPR_DEEPER;
-        else if (key == GLFW_KEY_M) g_in.treat = TREAT_MORPHINE;
-        else if (key == GLFW_KEY_O) g_in.treat = TREAT_NALOXONE;
-        else if (key == GLFW_KEY_L) g_in.treat = TREAT_SPIRITS;
-    } else if (key == GLFW_KEY_G) {
+        if (key >= SDL_SCANCODE_1 && key < (int)SDL_SCANCODE_1 + (int)BP_COUNT) g_in.sel_part = key - SDL_SCANCODE_1;
+        else if (key == SDL_SCANCODE_UP) g_in.sel_part = (g_in.sel_part + BP_COUNT - 1) % BP_COUNT;
+        else if (key == SDL_SCANCODE_DOWN) g_in.sel_part = (g_in.sel_part + 1) % BP_COUNT;
+        else if (key == SDL_SCANCODE_B) g_in.treat = TREAT_BANDAGE;
+        else if (key == SDL_SCANCODE_S) g_in.treat = TREAT_SPLINT;
+        else if (key == SDL_SCANCODE_D) g_in.treat = TREAT_DISINFECT;
+        else if (key == SDL_SCANCODE_P) g_in.treat = TREAT_PAINKILLER;
+        else if (key == SDL_SCANCODE_A) g_in.treat = TREAT_ANTIBIOTIC;
+        else if (key == SDL_SCANCODE_C) g_in.treat = TREAT_COOL;
+        else if (key == SDL_SCANCODE_X) g_in.treat = TREAT_REDUCE;
+        else if (key == SDL_SCANCODE_N) g_in.treat = TREAT_ADRENALINE;
+        else if (key == SDL_SCANCODE_J) g_in.treat = TREAT_SHOCK;
+        else if (key == SDL_SCANCODE_RIGHTBRACKET) g_in.treat = TREAT_DEFIB_UP;
+        else if (key == SDL_SCANCODE_LEFTBRACKET) g_in.treat = TREAT_DEFIB_DOWN;
+        else if (key == SDL_SCANCODE_K) g_in.treat = TREAT_DEFIB_CHARGE;
+        else if (key == SDL_SCANCODE_Y) g_in.treat = TREAT_DEFIB_SYNC;
+        else if (key == SDL_SCANCODE_G) g_in.treat = TREAT_VEST;
+        else if (key == SDL_SCANCODE_U) g_in.treat = TREAT_CPR;
+        else if (key == SDL_SCANCODE_Z) g_in.treat = TREAT_CPR_RUN;
+        else if (key == SDL_SCANCODE_MINUS) g_in.treat = TREAT_CPR_SHALLOWER;
+        else if (key == SDL_SCANCODE_EQUALS) g_in.treat = TREAT_CPR_DEEPER;
+        else if (key == SDL_SCANCODE_M) g_in.treat = TREAT_MORPHINE;
+        else if (key == SDL_SCANCODE_O) g_in.treat = TREAT_NALOXONE;
+        else if (key == SDL_SCANCODE_L) g_in.treat = TREAT_SPIRITS;
+    } else if (key == SDL_SCANCODE_G) {
         g_in.vest_key = TREAT_VEST;
-    } else if (key == GLFW_KEY_J) {
+    } else if (key == SDL_SCANCODE_J) {
         g_in.vest_key = TREAT_SHOCK;
-    } else if (key == GLFW_KEY_U) {
+    } else if (key == SDL_SCANCODE_U) {
         g_in.vest_key = TREAT_CPR;
-    } else if (key == GLFW_KEY_Z) {
+    } else if (key == SDL_SCANCODE_Z) {
         g_in.vest_key = TREAT_CPR_RUN;
-    } else if (key == GLFW_KEY_T && g_in.mp_active) {
+    } else if (key == SDL_SCANCODE_T && g_in.mp_active) {
         g_in.chat_open = 2; /* 2: the T itself must not be typed */
         g_in.chat_len = 0;
         g_in.chat[0] = '\0';
         memset(g_in.keys, 0, sizeof g_in.keys);
-    } else if (key == GLFW_KEY_F) {
+    } else if (key == SDL_SCANCODE_F) {
         g_in.toggle_fly = 1;
-    } else if (key == GLFW_KEY_Q) {
-        g_in.drop = (mods & GLFW_MOD_CONTROL) ? 2 : 1;
-    } else if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) {
-        g_in.slot = key - GLFW_KEY_1;
+    } else if (key == SDL_SCANCODE_Q) {
+        g_in.drop = (mods & (int)SDL_KMOD_CTRL) ? 2 : 1;
+    } else if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_9) {
+        g_in.slot = key - SDL_SCANCODE_1;
     }
 }
 
-static void mouse_button_cb(GLFWwindow *win, int button, int action, int mods)
+static void mouse_button_cb(SDL_Window *win, int button, int action, int mods)
 {
     (void)mods;
-    if (button == GLFW_MOUSE_BUTTON_LEFT) {
-        if (action == GLFW_PRESS) g_in.ui_click = 1;
-        g_in.ui_down = action == GLFW_PRESS;
-        if (action == GLFW_RELEASE) g_in.attack = 0;
+    if (button == SDL_BUTTON_LEFT) {
+        if (action == KEY_PRESS) g_in.ui_click = 1;
+        g_in.ui_down = action == KEY_PRESS;
+        if (action == KEY_RELEASE) g_in.attack = 0;
     }
-    if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) g_in.ui_rclick = 1;
-    if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_RELEASE) g_in.aim_down = 0;
-    if (action != GLFW_PRESS || g_in.screen != SCREEN_NONE || g_in.inv_open || g_in.panel) return;
+    if (button == SDL_BUTTON_RIGHT && action == KEY_PRESS) g_in.ui_rclick = 1;
+    if (button == SDL_BUTTON_RIGHT && action == KEY_RELEASE) g_in.aim_down = 0;
+    if (action != KEY_PRESS || g_in.screen != SCREEN_NONE || g_in.inv_open || g_in.panel) return;
     if (!g_in.captured) {
         set_captured(win, 1); /* this click only takes the mouse */
         return;
     }
-    if (button == GLFW_MOUSE_BUTTON_LEFT) {
+    if (button == SDL_BUTTON_LEFT) {
         g_in.click_break = 1;
         g_in.attack = 1;
-    } else if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+    } else if (button == SDL_BUTTON_RIGHT) {
         g_in.click_place = 1;
         g_in.aim_down = 1;
-    } else if (button == GLFW_MOUSE_BUTTON_MIDDLE) g_in.click_pick = 1;
+    } else if (button == SDL_BUTTON_MIDDLE) g_in.click_pick = 1;
 }
 
-static void cursor_cb(GLFWwindow *win, double x, double y)
+static void cursor_cb(SDL_Window *win, double x, double y, double dx, double dy)
 {
     (void)win;
     if (g_in.have_mouse && g_in.captured) {
-        g_in.mouse_dx += x - g_in.last_x;
-        g_in.mouse_dy += y - g_in.last_y;
+        g_in.mouse_dx += dx;
+        g_in.mouse_dy += dy;
     }
     g_in.last_x = x;
     g_in.last_y = y;
     g_in.have_mouse = 1;
 }
 
-static void scroll_cb(GLFWwindow *win, double dx, double dy)
+static void scroll_cb(SDL_Window *win, double dx, double dy)
 {
     (void)win;
     (void)dx;
@@ -326,7 +334,7 @@ static void scroll_cb(GLFWwindow *win, double dx, double dy)
 
 /* Typed text for the menus' text fields: printable ASCII only, which is
  * what the font draws and what world names allow. */
-static void char_cb(GLFWwindow *win, unsigned int cp)
+static void char_cb(SDL_Window *win, unsigned int cp)
 {
     (void)win;
     if (g_in.chat_open && g_in.screen == SCREEN_NONE) {
@@ -363,7 +371,7 @@ static void char_cb(GLFWwindow *win, unsigned int cp)
     if (g_in.text_len < (int)sizeof g_in.text) g_in.text[g_in.text_len++] = (char)cp;
 }
 
-static void resize_cb(GLFWwindow *win, int w, int h)
+static void resize_cb(SDL_Window *win, int w, int h)
 {
     (void)win;
     (void)w;
@@ -371,7 +379,7 @@ static void resize_cb(GLFWwindow *win, int w, int h)
     g_in.resized = 1;
 }
 
-static void focus_cb(GLFWwindow *win, int focused)
+static void focus_cb(SDL_Window *win, int focused)
 {
     (void)win;
     if (!focused) g_in.lost_focus = 1;
@@ -664,7 +672,8 @@ typedef struct {
     int fps_frames; /* here, beside seed, it fills what would be padding */
     sys_info sys;
     sys_budget plan;          /* budgets for this machine (sysinfo.h) */
-    GLFWwindow *win;
+    SDL_Window *win;
+    int quit;                 /* the window was closed or Quit chosen */
     world_entry *world_list;  /* WORLDS_MAX, refreshed when the list opens */
     menu_world *world_rows;
     backup_entry backup_list[BACKUPS_LIST_MAX]; /* the selected world's, for the backups screen */
@@ -674,7 +683,6 @@ typedef struct {
     int backdrop;             /* the menus' fixed, unsaved world is loaded, not a player's */
     int world_count;
     int fullscreen;           /* what the window is now */
-    int win_x, win_y, win_w, win_h; /* the windowed frame, restored on leaving fullscreen */
     int snd_inv_open;
     char world_path[WORLDS_PATH_MAX]; /* the world being played (o.world_dir points here) */
     char worlds_root[WORLDS_PATH_MAX];
@@ -862,7 +870,7 @@ static void sound_body(game *g, double dt)
     g->last_step = step;
     if (g->landing > 2.5f) sound_play(g->snd, SND_LAND, &feet, block_under(&g->w, pl), g->landing / 10.0f);
     g->swim_t -= (float)dt;
-    if (pl->submerged > 0.3 && !pl->flying && g_in.keys[GLFW_KEY_SPACE] && g->swim_t <= 0.0f) {
+    if (pl->submerged > 0.3 && !pl->flying && g_in.keys[SDL_SCANCODE_SPACE] && g->swim_t <= 0.0f) {
         sound_play(g->snd, SND_SWIM, &feet, B_WATER, 0.6f);
         g->swim_t = 0.7f;
     }
@@ -1026,49 +1034,73 @@ static uint32_t choose_seed(options *o, save_db **db)
     return seed;
 }
 
-static GLFWwindow *open_window(const options *o)
+/* SDL events to the input callbacks above: everything SDL stays on this
+ * side, and the game reads plain flags and key states. */
+static void pump_events(game *g)
 {
-    if (!glfwInit()) log_fatal("glfwInit failed");
-    if (!glfwVulkanSupported()) log_fatal("no Vulkan loader/driver found");
-    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-    GLFWwindow *win = glfwCreateWindow(o->width, o->height, "blockclonia", NULL, NULL);
-    if (!win) log_fatal("could not create window");
-    glfwSetKeyCallback(win, key_cb);
-    glfwSetCharCallback(win, char_cb);
-    glfwSetMouseButtonCallback(win, mouse_button_cb);
-    glfwSetCursorPosCallback(win, cursor_cb);
-    glfwSetScrollCallback(win, scroll_cb);
-    glfwSetFramebufferSizeCallback(win, resize_cb);
-    glfwSetWindowFocusCallback(win, focus_cb);
-    if (glfwRawMouseMotionSupported()) glfwSetInputMode(win, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        switch (e.type) {
+        case SDL_EVENT_QUIT: /* also Ctrl+C in the terminal: the world is saved on the way out */
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED: g->quit = 1; break;
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
+            key_cb(g->win, (int)e.key.scancode, (int)e.key.scancode,
+                   e.type == SDL_EVENT_KEY_UP ? KEY_RELEASE
+                   : e.key.repeat             ? KEY_REPEAT
+                                              : KEY_PRESS,
+                   (int)e.key.mod);
+            break;
+        case SDL_EVENT_TEXT_INPUT: {
+            const char *t = e.text.text;
+            size_t len = SDL_strlen(t);
+            while (len > 0) {
+                Uint32 cp = SDL_StepUTF8(&t, &len);
+                if (!cp) break;
+                char_cb(g->win, cp);
+            }
+            break;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            mouse_button_cb(g->win, e.button.button, e.button.down ? KEY_PRESS : KEY_RELEASE, 0);
+            break;
+        case SDL_EVENT_MOUSE_MOTION:
+            cursor_cb(g->win, (double)e.motion.x, (double)e.motion.y, (double)e.motion.xrel, (double)e.motion.yrel);
+            break;
+        case SDL_EVENT_MOUSE_WHEEL: scroll_cb(g->win, (double)e.wheel.x, (double)e.wheel.y); break;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: resize_cb(g->win, e.window.data1, e.window.data2); break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED: focus_cb(g->win, 1); break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST: focus_cb(g->win, 0); break;
+        default: break;
+        }
+    }
+}
+
+static SDL_Window *open_window(const options *o)
+{
+    SDL_SetAppMetadata("blockclonia", NULL, "io.github.vx9k.blockclonia");
+    if (!SDL_Init(SDL_INIT_VIDEO)) log_fatal("SDL_Init failed: %s", SDL_GetError());
+    /* High pixel density: the swapchain gets the display's real pixels on
+     * HiDPI screens (macOS, Wayland), sized by SDL_GetWindowSizeInPixels. */
+    SDL_Window *win = SDL_CreateWindow("blockclonia", o->width, o->height,
+                                       SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    /* SDL loads the Vulkan loader here: no window also means no loader or driver. */
+    if (!win) log_fatal("could not create a Vulkan window: %s", SDL_GetError());
+    /* Text events for the menus' fields and the chat; SDL leaves them off. */
+    SDL_StartTextInput(win);
     return win;
 }
 
-/* Borderless fullscreen on the monitor the window is on (the primary one
- * if GLFW cannot tell), at that monitor's current mode, so no mode switch
- * flickers the screen; leaving restores the windowed frame. */
+/* Borderless fullscreen at the desktop's mode on the display the window
+ * is on (SDL's default fullscreen mode), so no mode switch flickers the
+ * screen; leaving restores the windowed frame. */
 static void set_fullscreen(game *g, int on)
 {
     if (on == g->fullscreen) return;
-    if (on) {
-        glfwGetWindowPos(g->win, &g->win_x, &g->win_y);
-        glfwGetWindowSize(g->win, &g->win_w, &g->win_h);
-        GLFWmonitor *mon = glfwGetPrimaryMonitor();
-        int count = 0;
-        GLFWmonitor **mons = glfwGetMonitors(&count);
-        for (int i = 0; i < count; i++) {
-            int mx = 0, my = 0;
-            const GLFWvidmode *vm = glfwGetVideoMode(mons[i]);
-            glfwGetMonitorPos(mons[i], &mx, &my);
-            int cx = g->win_x + g->win_w / 2, cy = g->win_y + g->win_h / 2;
-            if (vm && cx >= mx && cx < mx + vm->width && cy >= my && cy < my + vm->height) mon = mons[i];
-        }
-        const GLFWvidmode *mode = mon ? glfwGetVideoMode(mon) : NULL;
-        if (!mode) return;
-        glfwSetWindowMonitor(g->win, mon, 0, 0, mode->width, mode->height, mode->refreshRate);
-    } else {
-        glfwSetWindowMonitor(g->win, NULL, g->win_x, g->win_y, g->win_w > 0 ? g->win_w : g->o.width,
-                             g->win_h > 0 ? g->win_h : g->o.height, 0);
+    if (!SDL_SetWindowFullscreen(g->win, on != 0)) {
+        log_warn("could not %s fullscreen: %s", on ? "enter" : "leave", SDL_GetError());
+        return;
     }
     g->fullscreen = on;
     g_in.resized = 1;
@@ -1339,10 +1371,10 @@ static void stream_world(game *g)
  * window closes; the window stays responsive meanwhile. */
 static int wait_session(game *g, int (*done)(const game *g), double seconds)
 {
-    double end = glfwGetTime() + seconds;
-    while (!mp_ended(g->mp, NULL) && !glfwWindowShouldClose(g->win) && glfwGetTime() < end) {
-        glfwPollEvents();
-        double now = glfwGetTime();
+    double end = clock_s() + seconds;
+    while (!mp_ended(g->mp, NULL) && !g->quit && clock_s() < end) {
+        pump_events(g);
+        double now = clock_s();
         mp_poll(g->mp, now);
         if (done(g)) return 1;
         if (g->w.grid) {
@@ -1467,15 +1499,15 @@ static void refresh_backups(game *g, const world_entry *sel);
 static void game_init(game *g)
 {
     g->win = open_window(&g->o);
-    g_in.focused = glfwGetWindowAttrib(g->win, GLFW_FOCUSED) != 0;
+    g_in.focused = (SDL_GetWindowFlags(g->win) & SDL_WINDOW_INPUT_FOCUS) != 0;
     game_init_world(g);
 
     char mi[48] = {0};
     mem_version_string(mi, sizeof mi);
-    int gmaj = 0, gmin = 0, grev = 0;
-    glfwGetVersion(&gmaj, &gmin, &grev);
+    int sv = SDL_GetVersion(); /* the library run with, which can be newer than the headers */
     /* The Vulkan version and features get their own lines in F3. */
-    snprintf(g->versions, sizeof g->versions, "%s  GLFW %d.%d.%d", mi, gmaj, gmin, grev);
+    snprintf(g->versions, sizeof g->versions, "%s  SDL %d.%d.%d", mi, SDL_VERSIONNUM_MAJOR(sv),
+             SDL_VERSIONNUM_MINOR(sv), SDL_VERSIONNUM_MICRO(sv));
 
     g->fx = mem_alloc(sizeof *g->fx);
     g->blood = mem_alloc(sizeof *g->blood);
@@ -1595,7 +1627,7 @@ static void frame_menus(game *g, double dt)
     /* A dying player may give up rather than wait for help that may not
      * come: Space held for HEALTH_GIVE_UP_S. Letting go starts it over. */
     int dying = mode_body(g->pl.mode) && health_dying(&g->hl) && !g->in_menu && !g_in.chat_open;
-    g->give_up_t = dying && g_in.keys[GLFW_KEY_SPACE] ? g->give_up_t + (float)dt : 0.0f;
+    g->give_up_t = dying && g_in.keys[SDL_SCANCODE_SPACE] ? g->give_up_t + (float)dt : 0.0f;
     if (g->give_up_t >= HEALTH_GIVE_UP_S) {
         g_in.give_up = 1;
         g->give_up_t = 0.0f;
@@ -1680,19 +1712,19 @@ static player_input frame_input(game *g, double now, double dt)
     }
 
     player_input in = {0};
-    in.forward = (float)(g_in.keys[GLFW_KEY_W] - g_in.keys[GLFW_KEY_S]);
-    in.right = (float)(g_in.keys[GLFW_KEY_D] - g_in.keys[GLFW_KEY_A]);
-    in.jump = g_in.keys[GLFW_KEY_SPACE];
-    in.descend = g_in.keys[GLFW_KEY_LEFT_SHIFT];
-    in.sneak = g_in.keys[GLFW_KEY_LEFT_SHIFT];
+    in.forward = (float)(g_in.keys[SDL_SCANCODE_W] - g_in.keys[SDL_SCANCODE_S]);
+    in.right = (float)(g_in.keys[SDL_SCANCODE_D] - g_in.keys[SDL_SCANCODE_A]);
+    in.jump = g_in.keys[SDL_SCANCODE_SPACE];
+    in.descend = g_in.keys[SDL_SCANCODE_LSHIFT];
+    in.sneak = g_in.keys[SDL_SCANCODE_LSHIFT];
     g_in.sprint_toggle = st->sprint_toggle;
-    if (!g_in.keys[GLFW_KEY_W]) g_in.sprint_tap = 0;
+    if (!g_in.keys[SDL_SCANCODE_W]) g_in.sprint_tap = 0;
     if (!st->sprint_toggle) g_in.sprint_latch = 0;
-    in.sprint = (st->sprint_toggle ? g_in.sprint_latch : g_in.keys[GLFW_KEY_LEFT_CONTROL]) || g_in.sprint_tap;
+    in.sprint = (st->sprint_toggle ? g_in.sprint_latch : g_in.keys[SDL_SCANCODE_LCTRL]) || g_in.sprint_tap;
     if (g->frozen) memset(&in, 0, sizeof in);
     if (g->cam_mode == CAM_FREE && !g->frozen) {
         /* The free camera takes the keys and the mouse; the body stands. */
-        float up = (float)(g_in.keys[GLFW_KEY_SPACE] - g_in.keys[GLFW_KEY_LEFT_SHIFT]);
+        float up = (float)(g_in.keys[SDL_SCANCODE_SPACE] - g_in.keys[SDL_SCANCODE_LSHIFT]);
         g->free_at = camera_fly(g->free_at, g->free_yaw, g->free_pitch, in.forward, in.right, up,
                                 in.sprint ? 24.0f : 8.0f, (float)dt);
         g->free_yaw = fmodf(g->free_yaw + g->look_dx, (float)(2 * MC_PI));
@@ -1730,7 +1762,7 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
     g->ph.contact[0].magnet = !g->hl.dead && !g->in_menu;
     int steps = 0;
     float landing = 0.0f; /* hardest landing this frame, for the camera */
-    double t0 = glfwGetTime();
+    double t0 = clock_s();
     if (g->client) {
         /* The host simulates; this side predicts its own movement. */
         while (g->acc >= PHYS_DT && steps < MAX_STEPS_PER_FRAME) {
@@ -1743,7 +1775,7 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
         g->landing = landing;
         fx_step(g->fx, &g->w, dt);
         bleed(g, dt);
-        g->phys_ms = anim_approach(g->phys_ms, (float)((glfwGetTime() - t0) * 1000.0), 5.0f, (float)dt);
+        g->phys_ms = anim_approach(g->phys_ms, (float)((clock_s() - t0) * 1000.0), 5.0f, (float)dt);
         g->pose = camera_update(&g->cam, &g->pl, landing, g->hl.hurt_flash, g->st.view_bob, g->st.fov_effects,
                                 g->in_menu ? 0.0f : (float)dt);
         return;
@@ -1801,7 +1833,7 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
         fx_step(g->fx, &g->w, dt);
         bleed(g, dt);
     }
-    g->phys_ms = anim_approach(g->phys_ms, (float)((glfwGetTime() - t0) * 1000.0), 5.0f, (float)dt);
+    g->phys_ms = anim_approach(g->phys_ms, (float)((clock_s() - t0) * 1000.0), 5.0f, (float)dt);
     g->pose = camera_update(&g->cam, &g->pl, landing, g->hl.hurt_flash, g->st.view_bob, g->st.fov_effects,
                             g->in_menu ? 0.0f : (float)dt);
 }
@@ -2661,7 +2693,7 @@ static void run_menu(game *g, ui *u, float mx, float my, double dt)
             set_captured(g->win, 1);
         }
         break;
-    case MENU_QUIT: glfwSetWindowShouldClose(g->win, GLFW_TRUE); break;
+    case MENU_QUIT: g->quit = 1; break;
     case MENU_SETTINGS:
         if (g->o.no_vsync && g->st.vsync) g->o.no_vsync = 0; /* turned back on in the menu: a real choice */
         renderer_set_vsync(g->rd, g->st.vsync);
@@ -2701,14 +2733,14 @@ static void run_menu(game *g, ui *u, float mx, float my, double dt)
 /* The mouse in UI pixels, or -1 when unknown. */
 static void cursor_ui(const game *g, const ui *u, int fb_w, int fb_h, float *mx, float *my)
 {
-    double wx = 0.0, wy = 0.0;
+    float wx = 0.0f, wy = 0.0f;
     int ww = 0, wh = 0;
-    glfwGetCursorPos(g->win, &wx, &wy);
-    glfwGetWindowSize(g->win, &ww, &wh);
+    SDL_GetMouseState(&wx, &wy);
+    SDL_GetWindowSize(g->win, &ww, &wh);
     *mx = *my = -1.0f;
     if (ww > 0 && wh > 0) {
-        *mx = (float)(wx * fb_w / ww) / u->scale;
-        *my = (float)(wy * fb_h / wh) / u->scale;
+        *mx = wx * (float)fb_w / (float)ww / u->scale;
+        *my = wy * (float)fb_h / (float)wh / u->scale;
     }
 }
 
@@ -2718,7 +2750,7 @@ static void draw_chat(const game *g, ui *u, int fb_h)
 {
     const mp_chat_line *lines = NULL;
     int n = mp_chat(g->mp, &lines);
-    double now = glfwGetTime();
+    double now = clock_s();
     float y = (float)fb_h / u->scale - 64.0f;
     if (g_in.chat_open) {
         char line[NET_CHAT_MAX + 8] = {0};
@@ -2777,7 +2809,7 @@ static int draw_overlay(game *g, double dt, double alpha)
                           my,
                           g_in.ui_click,
                           g_in.ui_rclick,
-                          g_in.keys[GLFW_KEY_LEFT_SHIFT] || g_in.keys[GLFW_KEY_RIGHT_SHIFT],
+                          g_in.keys[SDL_SCANCODE_LSHIFT] || g_in.keys[SDL_SCANCODE_RSHIFT],
                           thermo_stations(g->th, &g->w, g->pl.pos),
                           g->inv_wheel,
                           (float)dt};
@@ -2843,7 +2875,7 @@ static void frame_render(game *g, double now, double dt)
     if (!renderer_begin_frame(g->rd)) {
         jobs_poll(g->js, MESH_UPLOADS_PER_FRAME);
         world_schedule(&g->w);
-        glfwWaitEventsTimeout(0.05);
+        SDL_WaitEventTimeout(NULL, 50); /* minimised: wait without taking the events */
         return;
     }
     jobs_poll(g->js, MESH_UPLOADS_PER_FRAME);
@@ -2898,7 +2930,7 @@ static void frame_bookkeeping(game *g, double now)
                  g->pl.pos.x, g->pl.pos.y, g->pl.pos.z, held->count ? item_get(held->id)->name : "empty hand",
                  g->pl.flying ? " | fly" : "", rs.draw_calls, g->ph.body_count, rs.pool_used_kb / 1024,
                  rs.pool_total_kb / 1024);
-        glfwSetWindowTitle(g->win, title);
+        SDL_SetWindowTitle(g->win, title);
         update_discord(g);
     }
     if (g->hl.log_count != g->body_logged) {
@@ -2930,8 +2962,8 @@ static void game_shutdown(game *g)
     mem_free(g->world_rows);
     jobs_destroy(g->js);
     renderer_destroy(g->rd);
-    glfwDestroyWindow(g->win);
-    glfwTerminate();
+    SDL_DestroyWindow(g->win);
+    SDL_Quit();
 }
 
 int main(int argc, char **argv)
@@ -2976,11 +3008,11 @@ int main(int argc, char **argv)
     g->mn.discord_ok = MC_DISCORD_APP_ID[0] != '\0';
     apply_discord(g);
     update_discord(g);
-    double prev = glfwGetTime();
+    double prev = clock_s();
     g->title_t = g->save_t = prev;
-    while (!glfwWindowShouldClose(g->win)) {
-        glfwPollEvents();
-        double now = glfwGetTime();
+    while (!g->quit) {
+        pump_events(g);
+        double now = clock_s();
         double dt = now - prev;
         prev = now;
         debug_frames_push(&g->dframes, (float)(dt * 1000.0));
@@ -3034,7 +3066,7 @@ int main(int argc, char **argv)
          * physics accumulator reads the clock, so it is unaffected. */
         if (!g->st.vsync && g->st.max_fps > 0) {
             int fps = g->st.max_fps < SETTINGS_FPS_MIN ? SETTINGS_FPS_MIN : g->st.max_fps;
-            os_sleep(now + 1.0 / fps - glfwGetTime());
+            os_sleep(now + 1.0 / fps - clock_s());
         }
     }
     log_gpu_times(g);
