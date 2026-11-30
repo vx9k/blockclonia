@@ -14,9 +14,9 @@ unless it says otherwise.
    artificial. The optimisation series is paused until it is done.
    Redesigned 2026-11-29: hybrid baked and live synthesis, an ambisonic
    bus, full propagation with wave effects, no music.
-   - [ ] S0: `--sound-render` on the new engine (binaural and AmbiX
+   - [x] S0: `--sound-render` on the new engine (binaural and AmbiX
          renders) and the A/B listening page
-   - [ ] S1: engine core: live voices, the processing graph, the
+   - [x] S1: engine core: live voices, the processing graph, the
          ambisonic bus, binaural and speaker decoders, the audio budget
    - [ ] S2: occlusion, air absorption, delay and Doppler, reverb,
          openings and diffraction, ground and atmosphere, under water,

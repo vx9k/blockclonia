@@ -359,6 +359,8 @@ static const option_def OPTS[] = {
      "write a PNG of the last frame", NULL, "shot.png", NULL, C_FILE, A_NONE, 0},
     {"bench", NULL, G_AUTO, OPT_FLAG, F(bench), 0, 0, NULL, NULL, NULL,
      "run the CPU benchmarks and exit (no window)", NULL, NULL, NULL, C_NONE, A_NONE, 0},
+    {"sound-render", "DIR", G_AUTO, OPT_STR, F(sound_render), 1, 899, NULL, NULL, NULL,
+     "write every sound as WAV files into DIR and exit (no window)", NULL, "build/sound", NULL, C_DIR, A_NONE, 0},
     {"mem-stats", NULL, G_AUTO, OPT_FLAG, F(mem_stats), 0, 0, NULL, NULL, NULL,
      "print allocator statistics at exit", NULL, NULL, NULL, C_NONE, A_NONE, 0},
 

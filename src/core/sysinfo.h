@@ -23,6 +23,8 @@ typedef struct {
     int sqlite_cache_kb;  /* page cache per open world */
     int arena_mb;         /* mimalloc's reservation step */
     int blood_stains;     /* blood stains kept in the world at once */
+    int audio_order;      /* the sound mixer's ambisonic order, 1..3 */
+    int audio_voices;     /* one-shot voices it mixes at once */
 } sys_budget;
 
 /* Fills si from the running system; never fails (unknowns are 0). */
