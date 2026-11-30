@@ -1,5 +1,6 @@
 """Pin the parts of the workflows that other jobs, the ruleset and people
 rely on."""
+import json
 import os
 from pathlib import Path
 import re
@@ -42,6 +43,17 @@ def needs(workflow, name):
     if not match:
         raise AssertionError(f'{name} has no needs')
     return {need.strip() for need in match[1].split(',')}
+
+
+def gate(results, event):
+    """Runs the `CI passed` check on job results {job: result} for an event,
+    as the runner would, and says whether it passes."""
+    script = job(CI, 'ci-passed').split('        run: |\n', 1)[1]
+    script = ''.join(line[10:] for line in script.splitlines(keepends=True))
+    needs_json = json.dumps({name: {'result': r, 'outputs': {}} for name, r in results.items()})
+    env = dict(os.environ, NEEDS=needs_json, EVENT=event)
+    run = subprocess.run(['bash', '-eo', 'pipefail', '-c', script], env=env, capture_output=True, text=True)
+    return run.returncode == 0
 
 
 def trigger(name):
@@ -90,8 +102,21 @@ class CiPassed(unittest.TestCase):
         # check does not block a merge.
         body = job(CI, 'ci-passed')
         self.assertIn('    if: always()\n', body)
-        self.assertIn("${{ join(needs.*.result, ' ') }}", body)
-        self.assertIn('[ "$result" = success ] || exit 1', body)
+        self.assertIn('NEEDS: ${{ toJSON(needs) }}', body)
+
+    @unittest.skipUnless(shutil.which('jq') and shutil.which('bash'), 'needs jq and bash')
+    def test_it_passes_only_when_every_job_succeeded(self):
+        ok = {'sanitize': 'success', 'lint': 'success', 'package': 'success', 'macos': 'success'}
+        for event in ('push', 'pull_request', 'schedule', 'workflow_dispatch'):
+            self.assertTrue(gate(ok, event), event)
+            for name in ok:
+                for result in ('failure', 'cancelled', 'skipped'):
+                    bad = dict(ok, **{name: result})
+                    allowed = event == 'pull_request' and name == 'package' and result == 'skipped'
+                    self.assertEqual(gate(bad, event), allowed, (event, name, result))
+
+    def test_release_builds_run_everywhere_but_pull_requests(self):
+        self.assertIn("    if: github.event_name != 'pull_request'\n", job(CI, 'package'))
 
     def test_nightly_and_release_wait_for_it(self):
         self.assertEqual(needs(CI, 'nightly'), {'ci-passed'})
