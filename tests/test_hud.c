@@ -427,8 +427,208 @@ static void test_arrest_view(void)
     mem_free(mem);
 }
 
+/* ------------------------------------------------- the vest's device */
+
+/* Where panel() puts the device on a 1280 x 720 screen, in logical
+ * pixels: it mirrors the panel's fit and grid (632 x 352, 8 px margins
+ * and gutters, columns 216, 166 and 218 wide, the device from 20 px down
+ * to 5 px above the buttons' rule). */
+typedef struct {
+    float x, y, w, hh, scale;
+} device_at;
+
+static device_at device_where(ui_vertex *mem)
+{
+    ui u;
+    ui_begin(&u, mem, 16, 1280, 720);
+    ui_fit(&u, 632.0f + 8.0f, 352.0f + 8.0f);
+    const float x0 = floorf((u.w - 632.0f) * 0.5f), y0 = floorf((u.h - 352.0f) * 0.5f);
+    device_at d = {x0 + 8 + 216 + 8 + 166 + 8, y0 + 20, 218, 0, u.scale};
+    d.hh = (y0 + 352 - 32) - 5 - d.y;
+    return d;
+}
+
+/* The panel drawn once, with the mouse at (mx, my) and, if click, a click
+ * there; returns what it picked. */
+static int panel_click(ui *u, ui_vertex *mem, int max_quads, const health *h, float mx, float my, int click)
+{
+    hud_state s;
+    memset(&s, 0, sizeof s);
+    s.panel = 1;
+    s.mx = mx;
+    s.my = my;
+    s.click = click;
+    ui_begin(u, mem, max_quads, 1280, 720);
+    hud_draw(u, h, &s);
+    return s.pick_treat;
+}
+
+/* The device's colours, as hud.c draws them. */
+#define T_PHOS ui_rgba(109, 255, 155, 255)
+#define T_PLATE ui_rgba(53, 59, 42, 255)
+#define T_BONE ui_rgba(236, 228, 200, 255)
+#define T_CHARGE ui_rgba(227, 178, 60, 255)
+
+/* Fills (not glyphs) of colour c, whatever their alpha. */
+static int fills_in(const ui *u, uint32_t c)
+{
+    int n = 0;
+    for (int q = 0; q < u->quads; q++) n += !is_glyph(u, q) && (quad_v(u, q)[0].rgba & 0xFFFFFFu) == (c & 0xFFFFFFu);
+    return n;
+}
+
+/* Without the vest there is no monitor in the panel: no plate, no
+ * phosphor. Worn, the plate and its screen are there; turned off, the
+ * plate stays but the screen is dark glass. */
+static void test_device_only_with_vest(void)
+{
+    enum { MAXQ = 8192 };
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * MAXQ);
+    health *h = new_body(71);
+    ui u;
+    float y0 = 0.0f, y1 = 0.0f;
+    panel_click(&u, mem, MAXQ, h, 0, 0, 0);
+    CHECK(u.overflow == 0 && fills_in(&u, T_PLATE) == 0 && glyphs_in(&u, T_PHOS, &y0, &y1) == 0);
+
+    health_vest_wear(h);
+    panel_click(&u, mem, MAXQ, h, 0, 0, 0);
+    const device_at d = device_where(mem);
+    CHECK(u.overflow == 0 && fills_in(&u, T_PLATE) > 0);
+    CHECK(glyphs_in(&u, T_PHOS, &y0, &y1) > 10);
+    /* The phosphor stays on the screen: inside the plate's top 160 px. */
+    CHECK(y0 >= d.y * d.scale && y1 <= (d.y + 170.0f) * d.scale);
+
+    health_defib_turn(h, 0);
+    panel_click(&u, mem, MAXQ, h, 0, 0, 0);
+    CHECK(h->defib.knob == DEFIB_KNOB_OFF && fills_in(&u, T_PLATE) > 0);
+    CHECK(glyphs_in(&u, T_PHOS, &y0, &y1) == 0);
+
+    health_vest(h, 0);
+    panel_click(&u, mem, MAXQ, h, 0, 0, 0);
+    CHECK(fills_in(&u, T_PLATE) == 0);
+    mem_free(h);
+    mem_free(mem);
+}
+
+/* Every part of the device is a button: the four keys, each label on the
+ * dial, and the knob's halves turning it a notch either way. A key that
+ * can do nothing now is greyed and dead: Disarm with no charge, Charge
+ * and Sync off the manual energies. */
+static void test_device_clicks(void)
+{
+    enum { MAXQ = 8192 };
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * MAXQ);
+    health *h = new_body(72);
+    health_vest_wear(h);
+    health_defib_turn(h, 7);
+    const device_at d = device_where(mem);
+    ui u;
+    /* The keys: 128 px in, from 168 px down, 80 px wide. */
+    const float kx = d.x + 128 + 40, ky = d.y + 168;
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 10, 1) == TREAT_DEFIB_CHARGE);
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 35, 1) == TREAT_SHOCK);
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 59, 1) == TREAT_DEFIB_SYNC);
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 81, 1) == -1);
+    health_defib_charge(h);
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 81, 1) == TREAT_DEFIB_DISARM);
+    /* Hovering alone picks nothing. */
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 10, 0) == -1);
+    /* On the AED only Shock (its override) is live. */
+    health_defib_turn(h, 2);
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 10, 1) == -1);
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 35, 1) == TREAT_SHOCK);
+    CHECK(panel_click(&u, mem, MAXQ, h, kx, ky + 59, 1) == -1);
+    health_defib_turn(h, 7);
+
+    /* The knob, 66 px in and 60 px under the keys' top: left half down,
+     * right half up. */
+    const float cx = d.x + 66, cy = ky + 60;
+    CHECK(panel_click(&u, mem, MAXQ, h, cx - 8, cy, 1) == TREAT_DEFIB_DOWN);
+    CHECK(panel_click(&u, mem, MAXQ, h, cx + 8, cy, 1) == TREAT_DEFIB_UP);
+
+    /* Each label, 37 px out, clockwise from OFF at 225 degrees. */
+    for (int p = 0; p < DEFIB_POSITIONS; p++) {
+        const float a = (-135.0f + 30.0f * (float)p) * 3.14159265f / 180.0f;
+        const float tw = ui_text_width(health_defib_position_name(p), 1);
+        float lx = cx + 37.0f * sinf(a);
+        if (sinf(a) < -0.1f) lx -= tw * 0.5f;
+        else if (sinf(a) > 0.1f) lx += tw * 0.5f;
+        CHECK(panel_click(&u, mem, MAXQ, h, lx, cy - 37.0f * cosf(a), 1) == TREAT_DEFIB_SET + p);
+    }
+    /* Outside the device, its column picks nothing. */
+    CHECK(panel_click(&u, mem, MAXQ, h, cx, d.y + d.hh - 2, 1) == -1);
+    mem_free(h);
+    mem_free(mem);
+}
+
+/* The knob's pointer, a bone line from the hub, aims at the set label. */
+static void test_device_pointer(void)
+{
+    enum { MAXQ = 8192 };
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * MAXQ);
+    health *h = new_body(73);
+    health_vest_wear(h);
+    const device_at d = device_where(mem);
+    const float cx = (d.x + 66) * d.scale, cy = (d.y + 168 + 60) * d.scale;
+    for (int p = 0; p < DEFIB_POSITIONS; p++) {
+        health_defib_turn(h, p);
+        ui u;
+        panel_click(&u, mem, MAXQ, h, 0, 0, 0);
+        int found = 0;
+        for (int q = 0; q < u.quads; q++) {
+            if (is_glyph(&u, q) || (quad_v(&u, q)[0].rgba & 0xFFFFFFu) != (T_BONE & 0xFFFFFFu)) continue;
+            const box b = quad_box(&u, q);
+            const float mx = (b.x0 + b.x1) * 0.5f - cx, my = (b.y0 + b.y1) * 0.5f - cy;
+            if (sqrtf(mx * mx + my * my) > 20.0f * d.scale) continue; /* a label's highlight */
+            const float deg = atan2f(mx, -my) * 180.0f / 3.14159265f, want = -135.0f + 30.0f * (float)p;
+            CHECK(fabsf(deg - want) < 3.0f);
+            found++;
+        }
+        CHECK(found == 1);
+    }
+    mem_free(h);
+    mem_free(mem);
+}
+
+/* The Charge key fills as the capacitor charges, and is full once ready. */
+static void test_device_charge_fill(void)
+{
+    enum { MAXQ = 8192 };
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * MAXQ);
+    health *h = new_body(74);
+    health_env e = calm_env();
+    health_vest_wear(h);
+    health_defib_turn(h, 7); /* 200 J */
+    const device_at d = device_where(mem);
+    const float full = (80.0f - 4.0f) * d.scale, left = (d.x + 128 + 2) * d.scale;
+    float last = -1.0f;
+    CHECK(health_defib_charge(h));
+    for (int step = 0; step < 6; step++) {
+        live(h, &e, 1.0);
+        ui u;
+        panel_click(&u, mem, MAXQ, h, 0, 0, 0);
+        float width = 0.0f;
+        for (int q = 0; q < u.quads; q++) {
+            const box b = quad_box(&u, q);
+            if (!is_glyph(&u, q) && (quad_v(&u, q)[0].rgba & 0xFFFFFFu) == (T_CHARGE & 0xFFFFFFu) &&
+                fabsf(b.x0 - left) < 0.5f)
+                width = b.x1 - b.x0;
+        }
+        const float want = h->defib.phase == DEFIB_CHARGE ? full * h->defib.joules / h->defib.dial : full;
+        CHECK(fabsf(width - want) < 1.0f && width >= last);
+        last = width;
+    }
+    CHECK(h->defib.phase == DEFIB_READY && fabsf(last - full) < 1.0f);
+    mem_free(h);
+    mem_free(mem);
+}
+
 void test_hud_all(void)
 {
+    test_device_only_with_vest();
+    test_device_clicks();
+    test_device_pointer();
+    test_device_charge_fill();
     test_arrest_tunnel();
     test_arrest_drift_smooth();
     test_arrest_view();

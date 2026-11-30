@@ -971,7 +971,8 @@ static void device(ui *u, const health *h, hud_state *s, float x, float y, float
     if (device_key(u, s, bx, cy + 50, bw, 18, NULL, 0, "Sync", "Y", manual, d->sync ? 1.0f : 0.0f,
                    ui_alpha(D_PHOS, 0.25f)))
         s->pick_treat = TREAT_DEFIB_SYNC;
-    if (device_key(u, s, bx, cy + 72, bw, 18, NULL, 0, "Disarm", NULL, manual && ready, 0.0f, 0))
+    if (device_key(u, s, bx, cy + 72, bw, 18, NULL, 0, "Disarm", NULL, manual && (ready || d->phase == DEFIB_CHARGE),
+                   0.0f, 0))
         s->pick_treat = TREAT_DEFIB_DISARM;
     ui_text_wrap(u, x + 10, y + hh - 26, w - 20, 2, 1, D_DIM,
                  manual                          ? "Read the trace, charge, shock. Sync: rhythms with a pulse."

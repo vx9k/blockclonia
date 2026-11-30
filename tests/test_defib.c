@@ -786,6 +786,42 @@ static void test_dial_steps(void)
     mem_free(h);
 }
 
+/* The knob at its edges: an energy between two steps snaps to the
+ * nearer, a turn past either stop holds there, turning drops a charge,
+ * and Disarm also cancels a synchronised shock still waiting. */
+static void test_knob_edges(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(29);
+    health_vest_wear(h);
+    health_defib_knob(h, DEFIB_KNOB_MANUAL, 120.0f);
+    CHECK(h->defib.dial == 100.0f && health_defib_position(h) == 5);
+    health_defib_knob(h, DEFIB_KNOB_MANUAL, 130.0f);
+    CHECK(h->defib.dial == 150.0f && health_defib_position(h) == 6);
+    health_defib_turn(h, -3);
+    CHECK(h->defib.knob == DEFIB_KNOB_OFF && health_defib_position(h) == 0);
+    health_defib_knob(h, 42, 200.0f); /* no such knob: the AED */
+    CHECK(h->defib.knob == DEFIB_KNOB_AED);
+    CHECK(health_defib_disarm(h) == 0); /* the AED's charge is its own */
+
+    health_defib_turn(h, 7);
+    CHECK(health_defib_charge(h));
+    live(h, &e, 1.0);
+    CHECK(h->defib.phase == DEFIB_CHARGE && h->defib.joules > 0.0f);
+    health_defib_turn(h, 8); /* a turn dumps it */
+    CHECK(h->defib.phase == DEFIB_MONITOR && h->defib.joules == 0.0f && h->defib.dial == 300.0f);
+
+    health_defib_charge(h);
+    live(h, &e, 9.0);
+    CHECK(h->defib.phase == DEFIB_READY);
+    health_defib_sync(h, 1);
+    h->last_r = h->t + 10.0; /* no R wave for a while */
+    CHECK(health_defib_shock(h) && h->defib.phase == DEFIB_SYNC);
+    CHECK(health_defib_disarm(h) && h->defib.phase == DEFIB_MONITOR && h->defib.joules == 0.0f);
+    CHECK(health_defib_shock(h) == 0 && h->defib.shocks == 0);
+    mem_free(h);
+}
+
 /* Manual: nothing happens until charged; the charge takes about 5 s,
  * waits for the button, drops after 30 s unused or when the knob turns. */
 static void test_manual_charge(void)
@@ -1009,6 +1045,7 @@ void test_defib_all(void)
     TEST_PART(test_shock_burns_scale);
     TEST_PART(test_vf_fades);
     TEST_PART(test_dial_steps);
+    TEST_PART(test_knob_edges);
     TEST_PART(test_manual_charge);
     TEST_PART(test_sync_shock);
     TEST_PART(test_cardioversion_energy);
