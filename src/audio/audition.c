@@ -9,6 +9,7 @@
 #include "sound_synth.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -248,9 +249,34 @@ static dvec3 source_of(const scene *sc)
     return (dvec3){-h * sin(az), d * sin(el), -h * cos(az)};
 }
 
-/* Writes one take and its line in the index. Returns 0, or -1. */
+/* index.csv, built in memory so it can be written like the takes: through
+ * save_write_file, which never follows a symlink or leaves the file
+ * writable by others. */
+typedef struct {
+    char *p;
+    size_t len, cap;
+} text_buf;
+
+__attribute__((format(printf, 2, 3))) static void text_add(text_buf *b, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (n < 0) return;
+    if (b->len + (size_t)n + 1 > b->cap) {
+        b->cap = (b->len + (size_t)n + 1) * 2;
+        b->p = mem_realloc(b->p, b->cap);
+    }
+    va_start(ap, fmt);
+    vsnprintf(b->p + b->len, b->cap - b->len, fmt, ap);
+    va_end(ap);
+    b->len += (size_t)n;
+}
+
+/* Writes one take and adds its line to the index. Returns 0, or -1. */
 static int write_take(const char *dir, const char *output, const scene *sc, const char *name, const take_buf *t,
-                      FILE *index)
+                      text_buf *index)
 {
     char path[1024] = {0};
     if (snprintf(path, sizeof path, "%s/%s/%s/%s.wav", dir, output, sc->name, name) >= (int)sizeof path) return -1;
@@ -261,8 +287,8 @@ static int write_take(const char *dir, const char *output, const scene *sc, cons
     if (r != 0) return -1;
     audition_stats m = {0};
     audition_measure(t->f, t->ch, t->frames, SOUND_RATE, &m);
-    fprintf(index, "%s,%s,%s,%.3f,%.1f,%.1f,%.0f,%.1f\n", output, sc->name, name, (double)m.seconds, (double)m.peak_db,
-            (double)m.lufs, (double)m.centroid_hz, (double)m.ild_db);
+    text_add(index, "%s,%s,%s,%.3f,%.1f,%.1f,%.0f,%.1f\n", output, sc->name, name, (double)m.seconds, (double)m.peak_db,
+             (double)m.lufs, (double)m.centroid_hz, (double)m.ild_db);
     return 0;
 }
 
@@ -325,7 +351,7 @@ static int plays(const sound *s, const scene *sc, int quick, int id, int mat, in
 }
 
 /* One output's scenes. Returns the files written, or -1. */
-static int render_output(const char *dir, uint32_t seed, int o, int quick, FILE *index)
+static int render_output(const char *dir, uint32_t seed, int o, int quick, text_buf *index)
 {
     sound_config cfg = {SOUND_RATE, OUTPUTS[o].output, AMBI_MAX_ORDER, 48};
     sound *s = sound_create(seed, &cfg);
@@ -375,18 +401,17 @@ int audition_render_some(const char *dir, uint32_t seed, const audition_opts *o)
     }
     char index_path[1024] = {0};
     if (snprintf(index_path, sizeof index_path, "%s/index.csv", dir) >= (int)sizeof index_path) return -1;
-    /* A text summary, rewritten whole; the WAVs go through save_write_file. */
-    FILE *index = fopen(index_path, "w");
-    if (!index) return -1;
-    fprintf(index, "output,scene,take,seconds,peak_db,lufs,centroid_hz,ild_db\n");
+    text_buf index = {0};
+    text_add(&index, "output,scene,take,seconds,peak_db,lufs,centroid_hz,ild_db\n");
     int written = 0, failed = 0;
     for (int out = 0; out < OUTPUT_COUNT && !failed; out++) {
         if (!(o->outputs & OUTPUTS[out].bit)) continue;
-        int n = render_output(dir, seed, out, o->quick, index);
+        int n = render_output(dir, seed, out, o->quick, &index);
         if (n < 0) failed = 1;
         else written += n;
     }
-    if (fclose(index) != 0) failed = 1;
+    if (!failed && save_write_file(index_path, index.p, index.len) != 0) failed = 1;
+    mem_free(index.p);
     if (failed) {
         log_error("sound render: cannot write into %s", dir);
         return -1;

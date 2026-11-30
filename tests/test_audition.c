@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static uint32_t le32(const uint8_t *p)
 {
@@ -454,6 +455,33 @@ static void test_audition_deterministic(void)
     remove_render(b, n);
 }
 
+/* index.csv is written like the takes: a symlink planted where it goes is
+ * replaced, not followed, and the file is never left writable by others,
+ * whatever the umask. */
+static void test_audition_index_safe(void)
+{
+    char a[256] = {0}, victim[300] = {0}, idx[300] = {0};
+    if (!tmp_dir_make(a, sizeof a, "mc_audition_")) {
+        CHECK(0);
+        return;
+    }
+    snprintf(victim, sizeof victim, "%s/victim", a);
+    snprintf(idx, sizeof idx, "%s/index.csv", a);
+    CHECK(save_write_file(victim, "keep", 4) == 0);
+    CHECK(tmp_symlink(victim, idx) == 1);
+    const mode_t was = umask(0);
+    const int n = audition_render_some(a, 7, &QUICK);
+    umask(was);
+    CHECK(n > 0);
+    char buf[8] = {0};
+    CHECK(save_read_file(victim, buf, sizeof buf) == 4 && memcmp(buf, "keep", 4) == 0);
+    struct stat st = {0};
+    CHECK(lstat(idx, &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & (S_IWGRP | S_IWOTH)) == 0);
+    CHECK(read_index(a) == n);
+    tmp_remove(victim);
+    remove_render(a, n);
+}
+
 /* The takes a full stereo render writes: every take dry, plus one take a
  * sound and the three loops in each of the other seven scenes. */
 static int expected_stereo(void)
@@ -566,5 +594,6 @@ void test_audition_all(void)
     TEST_PART(test_audition_ambix_header);
     TEST_PART(test_audition_left_scene);
     TEST_PART(test_audition_deterministic);
+    TEST_PART(test_audition_index_safe);
     TEST_PART(test_render_stereo);
 }
