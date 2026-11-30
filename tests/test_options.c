@@ -215,6 +215,15 @@ static void test_values_stored(void)
         CHECK(RUN("--camera", CAMS[c]) == OPTIONS_RUN);
         CHECK(g_run.o.camera == camera_mode_parse(CAMS[c]) + 1);
     }
+    {
+        static const char *const POSES[] = {"stand", "crouch", "sit"};
+        static const int WANT[] = {OPTION_POSE_STAND, OPTION_POSE_CROUCH, OPTION_POSE_SIT};
+        for (int k = 0; k < 3; k++) {
+            CHECK(RUN("--pose", POSES[k]) == OPTIONS_RUN);
+            CHECK(g_run.o.pose == WANT[k]);
+        }
+        CHECK(RUN("--play") == OPTIONS_RUN && g_run.o.pose == 0);
+    }
     CHECK(RUN("--color", "never") == OPTIONS_RUN && g_run.o.color == CLI_COLOR_NEVER + 1);
 }
 
@@ -279,10 +288,10 @@ static void test_give(void)
  * every name is unique and needs no quoting in a shell. */
 static void test_list(void)
 {
-    static const char *const LISTS[] = {"items",   "injuries", "creatures", "gaits", "screens",
-                                        "cameras", "modes",    "colors",    "shells"};
-    static const char *const OPT[] = {"--give",   "--hurt", "--mobs",  "--figures", "--screen",
-                                      "--camera", "--mode", "--color", NULL};
+    static const char *const LISTS[] = {"items",   "injuries", "creatures", "gaits",  "screens",
+                                        "cameras", "poses",    "modes",     "colors", "shells"};
+    static const char *const OPT[] = {"--give",   "--hurt", "--mobs", "--figures", "--screen",
+                                      "--camera", "--pose", "--mode", "--color",   NULL};
     static char names[1 << 15];
     for (size_t k = 0; k < sizeof LISTS / sizeof LISTS[0]; k++) {
         CHECK(RUN("--list", LISTS[k]) == OPTIONS_DONE);
@@ -483,6 +492,9 @@ static const opt_case CASES[] = {
     {{"--camera", "free"}, OPTIONS_RUN, NULL},
     {{"--camera", "third"}, OPTIONS_BAD, "--camera: no camera called 'third'"},
     {{"--camera", "fron"}, OPTIONS_BAD, "did you mean front?"},
+    {{"--pose", "sit"}, OPTIONS_RUN, NULL},
+    {{"--pose", "lie"}, OPTIONS_BAD, "--pose: no pose called 'lie'"},
+    {{"--pose", "sti"}, OPTIONS_BAD, "did you mean sit?"},
     {{"--give", "log"}, OPTIONS_RUN, NULL},
     {{"--give", "log:1"}, OPTIONS_RUN, NULL},
     {{"--give", "LOG:64"}, OPTIONS_RUN, NULL},
@@ -712,6 +724,8 @@ static const char *const HELP_LINES[] = {
     "  --debug                 start with the F3 overlay on\n",
     "  --camera NAME           start in this view (free: the debug camera); one of\n"
     "                          first, back, front, free (default: first)\n",
+    "  --pose NAME             start in this posture (crouch: held until the end);\n"
+    "                          one of stand, crouch, sit (default: stand)\n",
     "  --mobs LIST             stand these creatures 4 m in front of you; any of\n"
     "                          boar, wolf; e.g. wolf,boar\n",
     "  --figures LIST          stand players' figures 4 m in front of you, moving on\n"
@@ -852,8 +866,8 @@ static void test_completion_entries(void)
     CHECK(HAS(g_run.out, "        --seed) return;;\n"));
     CHECK(HAS(g_run.out, "        --mode) words=\"survival creative hardcore spectator\";;\n"));
     CHECK(HAS(g_run.out, "        --mobs) words=\"boar wolf\"; [[ $cur == *,* ]] && pre=${cur%,*},;"));
-    CHECK(
-        HAS(g_run.out, "        --list) words=\"items injuries creatures gaits screens cameras modes colors shells\""));
+    CHECK(HAS(g_run.out,
+              "        --list) words=\"items injuries creatures gaits screens cameras poses modes colors shells\""));
     CHECK(!HAS(g_run.out, "        --play)")); /* flags take no value to complete */
 
     CHECK(RUN("--completions", "zsh") == OPTIONS_DONE);

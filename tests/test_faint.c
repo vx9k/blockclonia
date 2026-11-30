@@ -7,6 +7,7 @@
 #include "test_util.h"
 #include "thoughts.h"
 
+#include <math.h>
 #include <string.h>
 
 static int logged(const health *h, const char *what)
@@ -46,7 +47,7 @@ static void test_faint_crouched(void)
 {
     health *h = new_body(90);
     health_env e = calm_env();
-    e.crouched = 1;
+    e.posture = settled_posture(1.0f, 0);
     health_injure(h, health_debug_find("faint"), -1);
     float low_map = 1e3f;
     for (int s = 0; s < 40; s++) {
@@ -178,7 +179,8 @@ static void test_faint_replay(void)
     mem_free(b);
 }
 
-/* Sneaking on the ground is crouching; in the air it is not. */
+/* The circulation gets the body's posture; flying, the body counts as
+ * standing. */
 static void test_faint_env(void)
 {
     test_world t = {0};
@@ -186,18 +188,21 @@ static void test_faint_env(void)
     player p = {0};
     player_spawn(&p, &t.w, 0.5, 0.5);
     p.on_ground = 1;
-    p.sneaking = 1;
+    p.posture.crouch = 1.0f;
     survival_before b = survival_capture(&p);
     health_env e = {0};
     survival_env(&t.w, &p, &b, 0, &e);
-    CHECK(e.crouched == 1);
-    p.on_ground = 0;
+    health_posture c = settled_posture(1.0f, 0);
+    CHECK(e.posture.given && e.posture.h_legs == c.h_legs && e.posture.legs_folded == 1.0f);
+    p.posture.crouch = 0.0f;
     survival_env(&t.w, &p, &b, 0, &e);
-    CHECK(e.crouched == 0);
-    p.on_ground = 1;
-    p.sneaking = 0;
+    CHECK(e.posture.given && fabsf(e.posture.h_legs + 0.6f) < 1e-6f && e.posture.legs_folded == 0.0f);
+    p.posture = (posture){.kind = POSTURE_SIT, .from = POSTURE_SIT};
     survival_env(&t.w, &p, &b, 0, &e);
-    CHECK(e.crouched == 0);
+    CHECK(e.posture.h_legs > -0.4f && e.posture.h_head > 0.25f && e.posture.legs_folded == 0.0f);
+    p.flying = 1;
+    survival_env(&t.w, &p, &b, 0, &e);
+    CHECK(!e.posture.given);
     tw_free(&t);
 }
 

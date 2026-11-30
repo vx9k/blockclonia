@@ -31,16 +31,22 @@ enum {
 typedef struct {
     float phase;   /* 0..1 through the stride; 0 is the right heel striking */
     float speed;   /* smoothed ground speed, m/s */
-    float sneak;   /* 0..1, eased toward sneaking */
+    float sneak;   /* 0..1, eased toward sneaking; or the crouch avatar_anim_hold set */
     float time;    /* s, for breathing; wraps */
     double x, z;   /* feet last frame */
     int seen;      /* x, z hold a position */
+    float sit;     /* 0..1 sat down on the ground (avatar_anim_hold) */
 } avatar_anim;
 
 /* Moves the stride on by how far the feet went since the last call (a jump
  * of more than a few metres is a teleport and restarts it), so the legs
  * keep pace with the ground at any frame rate. Flying figures stand. */
 void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int flying, float dt);
+
+/* Holds the figure in a posture after avatar_anim_update: crouched and
+ * sat, 0..1 each (posture_get_shape), for a body whose posture is known
+ * rather than guessed from it sneaking. */
+void avatar_anim_hold(avatar_anim *a, float crouch, float sit);
 
 /* The figure with its feet at feet (relative to the camera), facing yaw
  * (radians; 0 looks toward -z, turning toward +x) with the head pitched up

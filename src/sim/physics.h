@@ -23,6 +23,7 @@
 #include "fluid.h"
 #include "item.h"
 #include "mathlib.h"
+#include "posture.h"
 #include "world.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -75,8 +76,9 @@ typedef struct {
     int sneaking;
     int hit_wall;        /* horizontal movement was blocked last step */
     double fall_speed;   /* downward speed lost on the last landing, m/s */
-    float height;        /* body height in metres; 0 means PLAYER_HEIGHT (animals are shorter) */
+    float height;        /* body height in metres; 0 means the posture's (animals are shorter) */
     float half_w;        /* half the body's width; 0 means PLAYER_HALF_W */
+    posture posture;     /* standing, crouched or sitting; only for a body whose height is 0 */
 } player;
 
 typedef struct {
@@ -86,7 +88,9 @@ typedef struct {
      * or swimming; it stops when forward is released, when a wall stops
      * the player, and while sneaking. */
     int sprint;
-    int sneak;           /* slow walk that will not step off an edge */
+    int sneak;           /* crouch: a slow walk that will not step off an edge */
+    int sit;             /* wants to sit on the ground (held until it wants up again) */
+    float weak;          /* 0..1 how much the body holds back changes of posture; 0 is full strength */
 } player_input;
 
 /* A falling block that struck the player during the last step. */
@@ -201,6 +205,8 @@ void physics_move_player(physics *ph, player *p, const player_input *in);
 void player_spawn(player *p, const world *w, double x, double z);
 /* The player's collision box at its current position. */
 aabb player_box(const player *p);
+/* m from the feet to the eyes: where the posture holds them. */
+double player_eye(const player *p);
 
 /* A player's whole movement state as bytes, for multiplayer: the
  * authority sends it so a client can correct its prediction. Decoding

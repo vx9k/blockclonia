@@ -40,6 +40,7 @@ typedef struct {
     int hide_thoughts;      /* the inner voice setting is off */
     thoughts voice;         /* the inner voice, stepped by hud_update */
     int chat;               /* in a multiplayer game: T opens the chat */
+    int sitting;            /* sat on the ground: C or Space gets up */
     int dying;              /* health_dying: the player may give up */
     float give_up;          /* s Space has been held towards giving up */
     /* The panel takes the mouse: where it is and a click this frame in,
@@ -62,6 +63,9 @@ void hud_update(hud_state *s, const health *h, float dt);
 /* Draws the HUD, or the panel when it is open; the panel reports a body
  * part or treatment clicked in s->pick_part and s->pick_treat. */
 void hud_draw(ui *u, const health *h, hud_state *s);
+
+/* The key hint line at the bottom right. */
+const char *hud_key_hint(const hud_state *s);
 
 /* How the body is doing in one line, from the same alerts the HUD shows:
  * "Healthy", "Hurt", "Badly hurt", "Almost dead" or "Dead man walking",

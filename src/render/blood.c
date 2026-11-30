@@ -338,6 +338,15 @@ static void put(entity_instance *e, dvec3 c, dvec3 eye, quat r, float sx, float 
     entity_shine(e, 1, tint);
 }
 
+/* Which distance band (2 m each, the last open-ended) a stain falls in. */
+#define BANDS 64
+static int band(const blood_stain *s, dvec3 eye)
+{
+    double d = dv3_len(dv3(s->pos.x - eye.x, s->pos.y - eye.y, s->pos.z - eye.z));
+    int k = (int)(d * 0.5);
+    return k < 0 ? 0 : (k >= BANDS ? BANDS - 1 : k);
+}
+
 int blood_build(const blood_state *b, const world *w, const lightfx_frame *lf, dvec3 eye, float daylight,
                 entity_instance *out, int max)
 {
@@ -346,9 +355,29 @@ int blood_build(const blood_state *b, const world *w, const lightfx_frame *lf, d
     float rgb[3] = {0};
     /* Stains first, but never into the room the drops in the air need. */
     int stain_max = max - (b->drops < max ? b->drops : max);
-    for (int i = 0; i < b->max_stains && n + 4 <= stain_max; i++) {
-        const blood_stain *s = &b->stain[i];
+    /* When they don't all fit, the nearest go in: a pool far off is a
+     * speck, one underfoot is what the player looks at. The bands
+     * nearer than `last` all fit; `last` fills what is left. */
+    int per_band[BANDS] = {0}, live = 0, last = BANDS - 1;
+    for (int i = 0; i < b->max_stains; i++)
+        if (b->stain[i].live) {
+            per_band[band(&b->stain[i], eye)]++;
+            live++;
+        }
+    if (live * 4 > stain_max)
+        for (int k = 0, sum = 0; k < BANDS; k++) {
+            sum += per_band[k];
+            if (sum * 4 > stain_max) {
+                last = k;
+                break;
+            }
+        }
+    /* Twice over the stains: the bands before `last`, then `last`. */
+    for (int j = 0; j < 2 * b->max_stains && n + 4 <= stain_max; j++) {
+        const blood_stain *s = &b->stain[j % b->max_stains];
         if (!s->live) continue;
+        int bk = band(s, eye);
+        if (j < b->max_stains ? bk >= last : bk != last) continue;
         const int *nm = NORMAL[s->face];
         int axis = s->face / 2;
         double lift = (double)STAIN_THICK; /* its centre, so it floats half its thickness off the face */

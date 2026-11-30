@@ -38,7 +38,7 @@ _Static_assert(SAVE_MAX_FILE + 9 <= NET_MAX_MESSAGE, "a column message must fit 
 
 enum { C_INPUT = 1, C_OP, C_COLUMN };
 enum { H_WELCOME = 16, H_COLUMN, H_EDITS, H_SNAP, H_HEALTH, H_INV, H_MSG };
-enum { B_JUMP = 1, B_DESCEND = 2, B_SPRINT = 4, B_SNEAK = 8, B_ATTACK = 16, B_FLY = 32, B_AIM = 64 };
+enum { B_JUMP = 1, B_DESCEND = 2, B_SPRINT = 4, B_SNEAK = 8, B_ATTACK = 16, B_FLY = 32, B_AIM = 64, B_SIT = 128 };
 enum { F_FLYING = 1, F_SNEAKING = 2, F_DEAD = 4, F_WATCHING = 8 }; /* F_WATCHING: a spectator, not drawn */
 
 typedef struct {
@@ -190,6 +190,7 @@ static player_input movement(const intent *in)
     p.descend = (in->buttons & B_DESCEND) != 0;
     p.sprint = (in->buttons & B_SPRINT) != 0;
     p.sneak = (in->buttons & B_SNEAK) != 0;
+    p.sit = (in->buttons & B_SIT) != 0;
     return p;
 }
 
@@ -630,7 +631,7 @@ static void host_hands(mp *m, remote *r, int who)
     }
     const player *pl = &r->pl;
     health_limits lim = health_get_limits(r->hl);
-    dvec3 eye = dv3(pl->pos.x, pl->pos.y + PLAYER_EYE - (pl->sneaking ? 0.3 : 0.0), pl->pos.z);
+    dvec3 eye = dv3(pl->pos.x, pl->pos.y + player_eye(pl), pl->pos.z);
     vec3 look = look_dir(pl->yaw, pl->pitch);
     ray_hit hit = physics_raycast(m->ctx.w, eye, look, 5.0);
     interact_input ii = {.attack = (in->buttons & B_ATTACK) != 0,
@@ -890,7 +891,7 @@ void mp_client_step(mp *m, const player_input *in, int attack, int aim)
     it.right = in->right;
     it.buttons = (uint8_t)((in->jump ? B_JUMP : 0) | (in->descend ? B_DESCEND : 0) | (in->sprint ? B_SPRINT : 0) |
                            (in->sneak ? B_SNEAK : 0) | (attack ? B_ATTACK : 0) | (pl->flying ? B_FLY : 0) |
-                           (aim ? B_AIM : 0));
+                           (aim ? B_AIM : 0) | (in->sit ? B_SIT : 0));
     it.yaw = pl->yaw;
     it.pitch = pl->pitch;
     it.selected = (uint8_t)m->ctx.inv->selected;

@@ -135,7 +135,8 @@ texture and sound is generated at start-up, and all memory comes from
 | Mouse | Look (click the window to capture the cursor) |
 | W A S D | Walk |
 | Left Ctrl, or double-tap W | Sprint (hold, or toggle in Settings → Controls) |
-| Left Shift | Sneak: slower, and you won't walk off edges (in fly mode: down) |
+| Left Shift | Crouch while held: the body bends down in about half a second (slower when weak); crouched you sneak, slower, and won't walk off edges. In fly mode: down |
+| C | Sit down on the ground or stand back up (Space stands up too). Both take a couple of seconds, longer when weak, and you can't walk while sitting or getting up |
 | Space | Jump / swim up (in fly mode: up) |
 | F | Toggle flying (creative; a spectator always flies) |
 | Left click (hold) | Break the block; takes the material's hardness in seconds, less with the right tool. Strikes a creature or player in reach instead. Fires a held rifle |
@@ -647,7 +648,7 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
             [--threads N] [--pool-mb N] [--gpu N] [--world DIR | --no-save]
             [--config FILE] [--validate] [--no-sound]
             [--play] [--screen title|worlds|backups|create|multiplayer|pause|settings|controls|debug-health|inventory]
-            [--debug] [--camera first|back|front|free] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--figures LIST] [--hurt LIST]
+            [--debug] [--camera first|back|front|free] [--pose stand|crouch|sit] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--figures LIST] [--hurt LIST]
             [--frames N] [--screenshot F] [--look YAW,PITCH] [--spawn X,Z]
             [--demo] [--health-panel] [--bench] [--sound-render DIR] [--mem-stats]
             [--host [--port N] [--client-server] | --join ADDR[:PORT]] [--name NAME]
@@ -656,7 +657,9 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
 
 - `--play` skips the menus and plays the default world; `--screen` opens a menu at start and
   `--debug` turns F3 on. `--camera back` (or `front`, or `free`) starts in
-  that view, as if F5 had been pressed.
+  that view, as if F5 had been pressed. `--pose sit` starts you sitting
+  down (as if C had been pressed), and `--pose crouch` holds a crouch the
+  whole session, as if Shift were held.
 - `--give log:8,sand:4` starts you with items (names as shown in game,
   lower case, spaces as underscores: `plant_fibre`).
   `--mobs wolf,boar` stands creatures side by side 4 m in front of you, and

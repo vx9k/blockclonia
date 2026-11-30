@@ -1475,12 +1475,22 @@ static void set_rhythm(health *h, int rhythm)
     else health_log(h, "%s", RHYTHM_NAMES[rhythm]);
 }
 
-/* Crouching keeps the head near the heart and squeezes the leg veins: it
- * eases the reflex. Lying flat (out cold) ends it. */
+/* The posture the circulation feels: what the environment gives, or
+ * standing. */
+static health_posture posture_of(const health_env *e)
+{
+    if (e->posture.given) return e->posture;
+    return (health_posture){1, 0.3f, 0.12f, -0.6f, -0.2f, 0.0f};
+}
+
+/* Getting the legs up toward the heart (a crouch, sitting down) keeps the
+ * blood from pooling in them and squeezes their veins: it eases the
+ * reflex, a full crouch to about half. Lying flat (out cold) ends it. */
 static void step_vagal(health *h, const health_env *e, double dt, int awake)
 {
     float vagal_t = 0.0f;
-    if (h->faint_drive > 0.0f && awake) vagal_t = e->crouched ? 0.45f : 1.0f;
+    const float legs_up = fclamp((0.6f + posture_of(e).h_legs) / 0.3f, 0.0f, 1.0f);
+    if (h->faint_drive > 0.0f && awake) vagal_t = 1.0f - 0.55f * legs_up;
     h->vagal = lag(h->vagal, vagal_t, dt, vagal_t > h->vagal ? 4.0 : 5.0);
     h->faint_drive = maxf(0.0f, h->faint_drive - (float)dt);
 }
@@ -3178,12 +3188,13 @@ void health_step(health *h, const health_env *e, double dt)
     /* Exercise intensity for the heart's strain: central command at once,
      * the metabolic part following oxygen uptake. */
     const float ex = fclamp(0.35f * minf(p / vo2max_w, 1.0f) + 0.65f * vo2_frac, 0.0f, 1.0f);
-    /* Out cold or swimming, the body lies flat; crouching brings the head
-     * nearer the heart and folds the legs up. */
-    /* Coming round, a body lies a while, then sits up before it stands. */
+    /* Out cold or swimming, the body lies flat. Coming round, it lies a
+     * while, then sits up hunched before it stands. Otherwise it is held
+     * as the posture says. */
     const int lying = !awake || swimming || h->down > SIT_S;
     const int sitting = !lying && h->down > 0.0f;
-    const int crouched = (e->crouched || sitting) && !lying;
+    health_posture pos = posture_of(e);
+    if (sitting) pos = (health_posture){1, 0.2f, 0.07f, -0.3f, -0.1f, 0.0f};
     /* What the brain's vessels aim for: more flow with CO2 and with low
      * oxygen, and thinner blood flows faster. */
     const float brain_want = fclamp(1.0f + 0.025f * (h->paco2 - 40.0f), 0.6f, 1.6f) *
@@ -3197,7 +3208,7 @@ void health_step(health *h, const health_env *e, double dt)
     /* The carotid sinus sits 25 cm above the heart standing, but the
      * aortic arch receptors sit at heart level and share the work: the
      * pressure the reflex holds is about halfway between. */
-    ai.h_neck = lying ? 0.0f : (crouched ? 0.07f : 0.12f);
+    ai.h_neck = lying ? 0.0f : pos.h_neck;
     ai.effort = awake ? fclamp((p - bmr) / (vo2max_w - bmr), 0.0f, 1.0f) : 0.0f;
     ai.muscle_o2_debt = 1.0f - h->wbal / WPRIME;
     ai.chemo = chemo;
@@ -3293,11 +3304,11 @@ void health_step(health *h, const health_env *e, double dt)
     ci.v0_scale = ao.v0_scale * h->base.venous_tone * (1.0f + 0.12f * h->sepsis) * (1.0f - 0.07f * alpha) *
                   (1.0f + 0.12f * (h->vaso - 0.2f)) * (1.0f - 0.2f * ex) * (1.0f + 0.15f * h->rosc);
     /* Standing, the head sits 30 cm above the heart and the legs' veins
-     * 60 cm below it. */
+     * 60 cm below it (posture.c has the rest). */
     if (!lying) {
-        ci.h_head = crouched ? 0.2f : 0.3f;
-        ci.h_legs = crouched ? -0.3f : -0.6f;
-        ci.h_splanch = crouched ? -0.1f : -0.2f;
+        ci.h_head = pos.h_head;
+        ci.h_legs = pos.h_legs;
+        ci.h_splanch = pos.h_splanch;
     }
     /* Each stride squeezes the calves' veins: the muscle pump. A crouch
      * folds the legs, squeezing their veins and kinking their arteries;
@@ -3307,9 +3318,9 @@ void health_step(health *h, const health_env *e, double dt)
         float cadence = 0.9f + 0.25f * (float)e->speed;
         ci.leg_squeeze = 60.0f * maxf(0.0f, sinf(6.2831853f * cadence * (float)fmod(h->t, 1000.0)));
     }
-    if (crouched && !sitting) {
-        ci.leg_squeeze += 25.0f;
-        ci.r_bed[CB_LEGS] *= 2.5f;
+    if (!lying && pos.legs_folded > 0.0f) {
+        ci.leg_squeeze += 25.0f * pos.legs_folded;
+        ci.r_bed[CB_LEGS] *= 1.0f + 1.5f * pos.legs_folded;
     }
     /* Breathing in lowers the pressure around the heart; straining against
      * a closed throat raises it (and the belly's), and air trapped in the

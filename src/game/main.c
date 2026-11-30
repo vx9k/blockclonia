@@ -78,7 +78,7 @@ typedef struct {
     int click_break, click_place, click_pick;
     int attack;         /* left button held in the game */
     int aim_down;       /* right button held in the game (raises a rifle to the eye) */
-    int toggle_fly, want_shot, resized;
+    int toggle_fly, toggle_sit, want_shot, resized;
     int slot;           /* hotbar slot chosen with a number key, -1 none */
     int inv_open;       /* inventory screen (Tab / I) */
     int drop;           /* Q: 1 one item, 2 the whole stack */
@@ -292,6 +292,8 @@ static void key_cb(SDL_Window *win, int key, int sc, int action, int mods)
         memset(g_in.keys, 0, sizeof g_in.keys);
     } else if (key == SDL_SCANCODE_F) {
         g_in.toggle_fly = 1;
+    } else if (key == SDL_SCANCODE_C) {
+        g_in.toggle_sit = 1;
     } else if (key == SDL_SCANCODE_Q) {
         g_in.drop = (mods & (int)SDL_KMOD_CTRL) ? 2 : 1;
     } else if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_9) {
@@ -727,6 +729,7 @@ typedef struct {
     float aim;                /* 0 rifle at the hip .. 1 down its sights */
     float flash;              /* the last muzzle flash's light, 1 when fired, fading */
     recoil rc;                /* the muzzle's climb and the hold bringing it back */
+    int want_sit;             /* C: the player wants to sit (posture.c gets there) */
     impair imp;               /* a clouded mind's lag, fumbles and stumbles */
     world_rules rules;        /* the world's mode and whether it may switch */
     float bolt_t;             /* 0..1 through the cycle after a shot, 1 when done */
@@ -1541,6 +1544,7 @@ static void game_init(game *g)
     g_in.panel = g->o.open_panel;
     g_in.debug = g->o.debug;
     g->cam_mode = g->o.camera ? (camera_mode)(g->o.camera - 1) : CAM_FIRST;
+    g->want_sit = g->o.pose == OPTION_POSE_SIT;
     open_start_screen(g);
     refresh_worlds(g); /* --screen worlds opens the list without asking for it */
     if (g->mn.screen == SCREEN_BACKUPS) refresh_backups(g, g->world_count ? &g->world_list[0] : NULL);
@@ -1729,17 +1733,28 @@ static player_input frame_input(game *g, double now, double dt)
         g_in.toggle_fly = 0;
     }
 
+    /* C sits down or gets up; Space gets up too. Nobody sits in the air,
+     * in the water or in flight. */
+    if (g_in.toggle_sit) g->want_sit = !g->want_sit;
+    g_in.toggle_sit = 0;
+    if (g->want_sit && pl->posture.kind == POSTURE_SIT && posture_settled(&pl->posture) &&
+        g_in.keys[SDL_SCANCODE_SPACE])
+        g->want_sit = 0;
+    if (pl->flying || pl->submerged > 0.3 || !mode_body(pl->mode)) g->want_sit = 0;
+
     player_input in = {0};
+    in.sit = g->want_sit;
     in.forward = (float)(g_in.keys[SDL_SCANCODE_W] - g_in.keys[SDL_SCANCODE_S]);
     in.right = (float)(g_in.keys[SDL_SCANCODE_D] - g_in.keys[SDL_SCANCODE_A]);
     in.jump = g_in.keys[SDL_SCANCODE_SPACE];
     in.descend = g_in.keys[SDL_SCANCODE_LSHIFT];
-    in.sneak = g_in.keys[SDL_SCANCODE_LSHIFT];
+    in.sneak = g_in.keys[SDL_SCANCODE_LSHIFT] || g->o.pose == OPTION_POSE_CROUCH;
     g_in.sprint_toggle = st->sprint_toggle;
     if (!g_in.keys[SDL_SCANCODE_W]) g_in.sprint_tap = 0;
     if (!st->sprint_toggle) g_in.sprint_latch = 0;
     in.sprint = (st->sprint_toggle ? g_in.sprint_latch : g_in.keys[SDL_SCANCODE_LCTRL]) || g_in.sprint_tap;
     if (g->frozen) memset(&in, 0, sizeof in);
+    in.sit = g->want_sit; /* a frozen body or a free camera leaves it sitting */
     if (g->cam_mode == CAM_FREE && !g->frozen) {
         /* The free camera takes the keys and the mouse; the body stands. */
         float up = (float)(g_in.keys[SDL_SCANCODE_SPACE] - g_in.keys[SDL_SCANCODE_LSHIFT]);
@@ -1749,6 +1764,7 @@ static player_input frame_input(game *g, double now, double dt)
         g->free_pitch = clampf(g->free_pitch - g->look_dy * (st->invert_y ? -1.0f : 1.0f), -1.55f, 1.55f);
         g->look_dx = g->look_dy = 0.0f;
         memset(&in, 0, sizeof in);
+        in.sit = g->want_sit;
         g_in.click_break = g_in.click_place = 0;
     }
     /* A clouded mind acts on the player's hands late and not always: the
@@ -2092,6 +2108,17 @@ static void add_blood(game *g, dvec3 eye, const lightfx_frame *lf, float day, in
     *n_op += k;
 }
 
+/* The player's figure moves as the body does, held in its posture. */
+static void self_anim_update(game *g, dvec3 ip, float dt)
+{
+    const player *pl = &g->pl;
+    avatar_anim_update(&g->self_anim, ip.x, ip.z, pl->sneaking, pl->flying, dt);
+    if (!pl->flying) {
+        posture_shape sh = posture_get_shape(&pl->posture);
+        avatar_anim_hold(&g->self_anim, sh.crouch, sh.sit);
+    }
+}
+
 /* The player's own body, seen from its eyes: the figure the others see,
  * without the head (the camera is in it) or the arms (the view model draws
  * them), standing where the player stands. The camera's bob and lean move
@@ -2101,7 +2128,7 @@ static void add_self(game *g, dvec3 eye, double alpha, const lightfx_frame *lf, 
     if (RENDER_MAX_ENTS - *n_op - n_tr < AVATAR_BOXES) return;
     const player *pl = &g->pl;
     dvec3 ip = dv3_lerp(pl->prev_pos, pl->pos, alpha);
-    avatar_anim_update(&g->self_anim, ip.x, ip.z, pl->sneaking, pl->flying, dt);
+    self_anim_update(g, ip, dt);
     memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
     const float at[3] = {(float)(ip.x - eye.x), 0.0f, (float)(ip.z - eye.z)};
     float rgb[3] = {1.0f, 1.0f, 1.0f};
@@ -2137,7 +2164,7 @@ static void add_self_whole(game *g, dvec3 eye, double alpha, const lightfx_frame
     if (RENDER_MAX_ENTS - *n_op - n_tr < AVATAR_BOXES) return;
     const player *pl = &g->pl;
     dvec3 ip = dv3_lerp(pl->prev_pos, pl->pos, alpha);
-    avatar_anim_update(&g->self_anim, ip.x, ip.z, pl->sneaking, pl->flying, dt);
+    self_anim_update(g, ip, dt);
     memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
     const float feet[3] = {(float)(ip.x - eye.x), (float)(ip.y - eye.y), (float)(ip.z - eye.z)};
     float rgb[3] = {1.0f, 1.0f, 1.0f};
@@ -2353,7 +2380,6 @@ static render_view build_view(game *g, double now, double dt, double alpha)
     int n_op = 0, n_tr = 0;
     fx_build_entities(g->fx, &g->ph, &g->crack, v.eye, alpha, v.time, v.daylight, &v.lfx, g->ents, RENDER_MAX_ENTS,
                       &n_op, &n_tr);
-    add_blood(g, v.eye, &v.lfx, v.daylight, &n_op, n_tr);
     if (g->mp) add_players(g, v.eye, alpha, now, &v.lfx, (float)dt, &n_op, n_tr);
     if (!on_title) {
         add_figures(g, v.eye, &v.lfx, (float)dt, &n_op, n_tr);
@@ -2366,6 +2392,10 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         add_mobs(g, v.eye, alpha, &v.lfx, now, &n_op, n_tr);
         add_tracers(g, v.eye, alpha, &n_op, n_tr);
     }
+    /* Blood last: a long bleed leaves more stains than the frame has
+     * room for, and they must not crowd out the bodies (the player's own
+     * vanished once it bled out behind the camera). */
+    add_blood(g, v.eye, &v.lfx, v.daylight, &n_op, n_tr);
     v.ents = g->ents;
     v.ent_opaque = n_op;
     v.ent_trans = n_tr;
@@ -2811,6 +2841,7 @@ static int draw_overlay(game *g, double dt, double alpha)
     hs->hide_hints = !g->st.show_hints;
     hs->hide_thoughts = !g->st.inner_voice;
     hs->chat = g->mp != NULL;
+    hs->sitting = g->pl.posture.kind == POSTURE_SIT && !g->pl.flying;
     hud_update(hs, &g->hl, g->in_menu ? 0.0f : (float)dt);
     float mx = 0.0f, my = 0.0f;
     cursor_ui(g, &u, fb_w, fb_h, &mx, &my);

@@ -446,9 +446,9 @@ static void test_body_faint_stays_down(void)
 static void head_rush(health *h, float *min_flow, int *back_i)
 {
     health_env e = calm_env();
-    e.crouched = 1;
+    e.posture = settled_posture(1.0f, 0);
     live(h, &e, 60.0);
-    e.crouched = 0;
+    e.posture = settled_posture(0.0f, 0);
     *min_flow = 9.0f;
     *back_i = -1;
     for (int i = 1; i <= 40 * 60; i++) {

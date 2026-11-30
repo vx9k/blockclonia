@@ -703,8 +703,23 @@ static void test_compressor_strip(void)
     mem_free(mem);
 }
 
+/* Sitting, the hint line says how to get up, first; otherwise it is the
+ * usual one, with the chat key in multiplayer. */
+static void test_hud_key_hint(void)
+{
+    hud_state s = {0};
+    CHECK(strcmp(hud_key_hint(&s), "H: health   Tab: inventory") == 0);
+    s.chat = 1;
+    CHECK(strstr(hud_key_hint(&s), "T: chat") != NULL && strstr(hud_key_hint(&s), "stand up") == NULL);
+    s.sitting = 1;
+    CHECK(strncmp(hud_key_hint(&s), "C: stand up", 11) == 0 && strstr(hud_key_hint(&s), "T: chat") != NULL);
+    s.chat = 0;
+    CHECK(strncmp(hud_key_hint(&s), "C: stand up", 11) == 0 && strstr(hud_key_hint(&s), "T: chat") == NULL);
+}
+
 void test_hud_all(void)
 {
+    test_hud_key_hint();
     test_compressor_strip();
     test_device_only_with_vest();
     test_device_clicks();
