@@ -177,18 +177,29 @@ static void add_alert(alert_list *l, uint32_t key, int sev, const char *fmt, ...
  * unique. */
 #define KEY ((uint32_t)__LINE__ * 16u)
 
-/* What the defibrillator is doing, as its voice prompts put it. */
+/* What the defibrillator is doing, as its voice prompts and screen put
+ * it. */
 static int defib_prompt(const health *h, char *buf, size_t n)
 {
     const defib_state *d = &h->defib;
     int arrest = !health_rhythm_perfusing(h->rhythm);
     switch (d->phase) {
     case DEFIB_ANALYSE: snprintf(buf, n, "Defibrillator: analysing rhythm"); return arrest ? 3 : 1;
-    case DEFIB_CHARGE: snprintf(buf, n, "Defibrillator: shock advised, charging %.0f J", (double)d->joules); return 3;
+    case DEFIB_CHARGE:
+        snprintf(buf, n,
+                 d->knob == DEFIB_KNOB_AED ? "Defibrillator: shock advised, charging %.0f J"
+                                           : "Defibrillator: charging %.0f J",
+                 (double)d->joules);
+        return 3;
     case DEFIB_CLEAR: snprintf(buf, n, "Defibrillator: stand clear, shock in %.0f", ceil((double)d->timer)); return 3;
+    case DEFIB_READY: snprintf(buf, n, "Defibrillator: %.0f J charged, J to shock", (double)d->joules); return 3;
+    case DEFIB_SYNC: snprintf(buf, n, "Defibrillator: SYNC, shocking on the next R wave"); return 3;
     default: break;
     }
     if (d->shocks && d->since_shock < 5.0f) snprintf(buf, n, "Defibrillator: shock %d delivered", d->shocks);
+    else if (d->knob == DEFIB_KNOB_MANUAL) snprintf(buf, n, "Defibrillator: manual, %.0f J", (double)d->dial);
+    else if (d->knob == DEFIB_KNOB_MONITOR) snprintf(buf, n, "Defibrillator: monitor only");
+    else if (d->knob == DEFIB_KNOB_OFF) snprintf(buf, n, "Defibrillator off");
     else if (arrest) snprintf(buf, n, "Defibrillator: no shock advised");
     else snprintf(buf, n, "Vest on: monitoring");
     return arrest || d->since_shock < 5.0f ? 3 : 0;
@@ -663,63 +674,6 @@ static void labelled_bar(ui *u, float x, float y, const char *label, float frac,
     ui_text(u, x + 108, y, 1, C_TEXT, value);
 }
 
-static void monitor(ui *u, const health *h, float x, float y, float w)
-{
-    const float row = 46, tw = w - 92; /* 84 px of numbers fits "200/120" at size 2 */
-    ui_rect(u, x, y, w, row * 4 + 4, ui_rgba(0, 0, 0, 255));
-    ui_frame(u, x, y, w, row * 4 + 4, 1, C_BORDER);
-    int arrest = !health_rhythm_perfusing(h->rhythm);
-    char b[48] = {0};
-
-    /* ECG, lead II. */
-    float ry = y + 2;
-    /* Through the defibrillator's pads, as a monitor labels that lead. */
-    ui_text(u, x + 3, ry + 1, 1, ui_alpha(C_ECG, 0.7f), h->defib.phase != DEFIB_OFF ? "Pads" : "II");
-    trace_sweep(u, h->ecg, h->wave_pos, x + 3, ry + 9, tw, row - 12, -0.6f, 1.6f, C_ECG);
-    int hr_alarm = arrest || h->hr > 130.0f || h->hr < 45.0f;
-    uint32_t c = hr_alarm && blink(h, 2) ? C_ART : C_ECG;
-    ui_text(u, x + tw + 8, ry + 1, 1, ui_alpha(C_ECG, 0.7f), "HR");
-    ui_text(u, x + tw + 22, ry + 1, 1, beat_color(h), UI_CH_HEART);
-    snprintf(b, sizeof b, "%.0f", arrest ? 0.0 : (double)h->hr);
-    ui_text(u, x + tw + 8, ry + 12, 3, c, b);
-    if (h->rhythm != RHYTHM_SINUS)
-        ui_text(u, x + tw + 8, ry + 38, 1, arrest ? C_ART : C_CO2, health_rhythm_short(h->rhythm));
-    else if (h->last_beat_pvc) ui_text(u, x + tw + 8, ry + 38, 1, C_CO2, "PVC");
-
-    /* Invasive arterial pressure, scaled to the systolic like a monitor. */
-    ry += row;
-    float top = h->sbp > 150.0f ? 40.0f * ceilf((h->sbp + 20.0f) / 40.0f) : 160.0f;
-    ui_textf(u, x + 3, ry + 1, 1, ui_alpha(C_ART, 0.7f), "ART 0-%.0f", (double)top);
-    trace_sweep(u, h->art, h->wave_pos, x + 3, ry + 9, tw, row - 12, 0.0f, top, C_ART);
-    uint32_t ca = (h->sbp < 90.0f || h->sbp > 180.0f) && blink(h, 2) ? C_TEXT : C_ART;
-    snprintf(b, sizeof b, "%.0f/%.0f", (double)h->sbp, (double)h->dbp);
-    ui_text(u, x + tw + 8, ry + 12, 2, ca, b);
-    ui_textf(u, x + tw + 8, ry + 32, 1, C_ART, "(%.0f)", (double)h->map);
-
-    /* Pulse oximetry. */
-    ry += row;
-    ui_text(u, x + 3, ry + 1, 1, ui_alpha(C_PLETH, 0.7f), "Pleth");
-    trace_sweep(u, h->pleth, h->wave_pos, x + 3, ry + 9, tw, row - 12, -0.05f, 1.1f, C_PLETH);
-    ui_text(u, x + tw + 8, ry + 1, 1, ui_alpha(C_PLETH, 0.7f), "SpO2");
-    int sp = health_spo2_reading(h);
-    if (sp < 0) {
-        ui_text(u, x + tw + 8, ry + 12, 3, C_PLETH, "--");
-        ui_text(u, x + tw + 8, ry + 38, 1, C_PLETH, "no pulse");
-    } else {
-        snprintf(b, sizeof b, "%d", sp);
-        ui_text(u, x + tw + 8, ry + 12, 3, sp < 90 && blink(h, 2) ? C_ART : C_PLETH, b);
-    }
-
-    /* Capnography. */
-    ry += row;
-    ui_text(u, x + 3, ry + 1, 1, ui_alpha(C_CO2, 0.7f), "CO2");
-    trace_sweep(u, h->capno, h->wave_pos, x + 3, ry + 9, tw, row - 12, 0.0f, 50.0f, C_CO2);
-    ui_text(u, x + tw + 8, ry + 1, 1, ui_alpha(C_CO2, 0.7f), "EtCO2");
-    snprintf(b, sizeof b, "%.0f", (double)h->etco2);
-    ui_text(u, x + tw + 8, ry + 12, 2, C_CO2, b);
-    ui_textf(u, x + tw + 8, ry + 32, 1, C_CO2, "RR %.0f", (double)h->rr);
-}
-
 /* What would help the selected part most, as a key hint. */
 static int advice(const health *h, int part, char *buf, size_t n)
 {
@@ -789,13 +743,267 @@ static const struct {
     {"Drink", "R", "Standing in or facing water, or a full bucket.", TREAT_DRINK},
     {"Adrenaline", "N", "For a stopped heart. On a beating one it races and can derail.", TREAT_ADRENALINE},
     {"Vest", "G", "Defibrillator vest on or off. Its AED shocks fibrillation by itself.", TREAT_VEST},
-    {"Shock", "J", "Override: shock now. A shock on a beating heart can stop it.", TREAT_SHOCK},
 };
+
+/* ---------------------------------------------------------- the device */
+
+/* The vest's monitor-defibrillator, after the bench mockup: an olive
+ * plate with riveted corners, a phosphor screen with scanlines, the
+ * selector knob (OFF, MON, AED, 50-360 J) and the numbered buttons. */
+#define D_SUNK ui_rgba(25, 28, 19, 255)
+#define D_PLATE ui_rgba(53, 59, 42, 255)
+#define D_HI ui_rgba(77, 85, 59, 255)
+#define D_LO ui_rgba(33, 37, 26, 255)
+#define D_KEY ui_rgba(44, 49, 34, 255)
+#define D_BONE ui_rgba(236, 228, 200, 255)
+#define D_DIM ui_rgba(167, 163, 138, 255)
+#define D_OFF ui_rgba(108, 111, 92, 255)
+#define D_SCREEN ui_rgba(5, 13, 8, 255)
+#define D_PHOS ui_rgba(109, 255, 155, 255)
+#define D_AMBER ui_rgba(255, 191, 71, 255)
+#define D_CHARGE ui_rgba(227, 178, 60, 255)
+#define D_SHOCK ui_rgba(236, 122, 44, 255)
+
+/* A raised (out = 1) or sunk edge, two pixels: light from the top left. */
+static void bevel(ui *u, float x, float y, float w, float h, int out)
+{
+    const uint32_t a = out ? D_HI : D_LO, b = out ? D_LO : D_HI;
+    ui_rect(u, x, y, w, 2, a);
+    ui_rect(u, x, y, 2, h, a);
+    ui_rect(u, x, y + h - 2, w, 2, b);
+    ui_rect(u, x + w - 2, y, 2, h, b);
+}
+
+/* A filled disc as a fan of triangles (degenerate quads), clockwise. */
+static void disc(ui *u, float cx, float cy, float r, float a0, float a1, int n, uint32_t col)
+{
+    for (int i = 0; i < n; i++) {
+        const float t0 = a0 + (a1 - a0) * (float)i / (float)n, t1 = a0 + (a1 - a0) * (float)(i + 1) / (float)n;
+        const float xy[8] = {cx,
+                             cy,
+                             cx + r * sinf(t0),
+                             cy - r * cosf(t0),
+                             cx + r * sinf(t1),
+                             cy - r * cosf(t1),
+                             cx + r * sinf(t1),
+                             cy - r * cosf(t1)};
+        ui_quad(u, xy, col);
+    }
+}
+
+/* What the screen's status line says, short enough for it. */
+static void screen_status(const health *h, char *b, size_t n)
+{
+    const defib_state *d = &h->defib;
+    const int arrest = !health_rhythm_perfusing(h->rhythm);
+    switch (d->phase) {
+    case DEFIB_ANALYSE: snprintf(b, n, "ANALYSING - HANDS OFF"); return;
+    case DEFIB_CHARGE:
+        snprintf(b, n, d->knob == DEFIB_KNOB_AED ? "SHOCK ADVISED %.0f J" : "CHARGING %.0f J", (double)d->joules);
+        return;
+    case DEFIB_CLEAR: snprintf(b, n, "STAND CLEAR  %.0f", ceil((double)d->timer)); return;
+    case DEFIB_READY: snprintf(b, n, "%.0f J READY - PRESS SHOCK", (double)d->joules); return;
+    case DEFIB_SYNC: snprintf(b, n, "SYNC - WAITING FOR R"); return;
+    default: break;
+    }
+    if (d->shocks && d->since_shock < 5.0f) snprintf(b, n, "SHOCK %d DELIVERED", d->shocks);
+    else if (d->knob == DEFIB_KNOB_MANUAL) snprintf(b, n, "MANUAL %.0f J - K CHARGES", (double)d->dial);
+    else if (d->knob == DEFIB_KNOB_MONITOR) snprintf(b, n, "MONITOR ONLY");
+    else if (arrest) snprintf(b, n, "NO SHOCK ADVISED");
+    else snprintf(b, n, "MONITORING");
+}
+
+/* One small trace row on the screen: label, sweep, reading at the right. */
+static void screen_row(ui *u, const health *h, const float *buf, float x, float y, float w, float lo, float hi,
+                       uint32_t col, const char *label, const char *value)
+{
+    ui_text(u, x, y, 1, ui_alpha(col, 0.6f), label);
+    trace_sweep(u, buf, h->wave_pos, x + 30, y - 4, w - 30 - 48, 16, lo, hi, col);
+    ui_text(u, x + w - ui_text_width(value, 1), y, 1, col, value);
+}
+
+/* The phosphor screen: the pads' ECG large, pressure, oximetry and
+ * capnography below, the mode and shock count above, the device's prompt
+ * at the foot. Off, it is dark glass. */
+static void device_screen(ui *u, const health *h, float x, float y, float w, float hh)
+{
+    const defib_state *d = &h->defib;
+    ui_rect(u, x, y, w, hh, D_SCREEN);
+    for (int i = 1; 12.0f * (float)i < w - 2; i++)
+        ui_rect(u, x + 12.0f * (float)i, y + 2, 1, hh - 4, ui_alpha(D_PHOS, 0.05f));
+    for (int i = 1; 12.0f * (float)i < hh - 2; i++)
+        ui_rect(u, x + 2, y + 12.0f * (float)i, w - 4, 1, ui_alpha(D_PHOS, 0.05f));
+    const float ix = x + 6, iw = w - 12;
+    if (d->knob != DEFIB_KNOB_OFF) {
+        char b[48] = {0};
+        const int arrest = !health_rhythm_perfusing(h->rhythm);
+        ui_text(u, ix, y + 5, 1, ui_alpha(D_PHOS, 0.6f), "HR");
+        ui_text(u, ix + 14, y + 5, 1, beat_color(h), UI_CH_HEART);
+        snprintf(b, sizeof b, arrest ? "---" : "%.0f", (double)h->hr);
+        ui_text(u, ix + 24, y + 5, 1, arrest && blink(h, 2) ? C_ART : D_PHOS, b);
+        if (d->knob == DEFIB_KNOB_MANUAL) snprintf(b, sizeof b, "%.0f J%s", (double)d->dial, d->sync ? " SYNC" : "");
+        else snprintf(b, sizeof b, "%s", d->knob == DEFIB_KNOB_AED ? "AED" : "MONITOR");
+        ui_text(u, x + (w - ui_text_width(b, 1)) * 0.5f, y + 5, 1, D_AMBER, b);
+        snprintf(b, sizeof b, "SHOCKS %d", d->shocks);
+        ui_text(u, ix + iw - ui_text_width(b, 1), y + 5, 1, ui_alpha(D_PHOS, 0.6f), b);
+
+        /* The pads' lead, large; the rhythm's name in its corner. */
+        trace_sweep(u, h->ecg, h->wave_pos, ix, y + 18, iw, 50, -0.6f, 1.6f, D_PHOS);
+        if (h->rhythm != RHYTHM_SINUS) {
+            const char *r = health_rhythm_short(h->rhythm);
+            ui_text(u, ix + iw - ui_text_width(r, 1), y + 18, 1, arrest ? C_ART : D_AMBER, r);
+        }
+        snprintf(b, sizeof b, "%.0f/%.0f", (double)h->sbp, (double)h->dbp);
+        const float top = h->sbp > 150.0f ? 40.0f * ceilf((h->sbp + 20.0f) / 40.0f) : 160.0f;
+        screen_row(u, h, h->art, ix, y + 82, iw, 0.0f, top, C_ART, "ART", b);
+        const int sp = health_spo2_reading(h);
+        if (sp < 0) snprintf(b, sizeof b, "--");
+        else snprintf(b, sizeof b, "%d%%", sp);
+        screen_row(u, h, h->pleth, ix, y + 101, iw, -0.05f, 1.1f, C_PLETH, "SpO2", b);
+        snprintf(b, sizeof b, "%.0f RR%.0f", (double)h->etco2, (double)h->rr);
+        screen_row(u, h, h->capno, ix, y + 120, iw, 0.0f, 50.0f, C_CO2, "CO2", b);
+        screen_status(h, b, sizeof b);
+        const int urgent = d->phase == DEFIB_CLEAR || d->phase == DEFIB_READY || d->phase == DEFIB_SYNC;
+        ui_text(u, x + (w - ui_text_width(b, 1)) * 0.5f, y + hh - 14, 1, urgent && blink(h, 2) ? D_BONE : D_AMBER, b);
+    }
+    /* Scanlines and the dark edges of curved glass. */
+    for (int i = 0; 3.0f * (float)i + 1 < hh; i++) ui_rect(u, x, y + 1 + 3.0f * (float)i, w, 1, ui_rgba(0, 0, 0, 70));
+    const uint32_t dark = ui_rgba(0, 0, 0, 150), clear = ui_rgba(0, 0, 0, 0);
+    ui_rect4(u, x, y, w, 10, dark, dark, clear, clear);
+    ui_rect4(u, x, y + hh - 10, w, 10, clear, clear, dark, dark);
+    ui_rect4(u, x, y, 10, hh, dark, clear, clear, dark);
+    ui_rect4(u, x + w - 10, y, 10, hh, clear, dark, dark, clear);
+    bevel(u, x - 2, y - 2, w + 4, hh + 4, 0);
+}
+
+/* A device key: a numbered tag, its name, its keyboard key boxed at the
+ * right; `fill` of it lit in `lit` (the charge filling, a ready shock). */
+static int device_key(ui *u, const hud_state *s, float x, float y, float w, float hh, const char *num, uint32_t num_col,
+                      const char *name, const char *key, int live, float fill, uint32_t lit)
+{
+    const int hot = live && in_rect(s, x, y, w, hh);
+    ui_rect(u, x, y, w, hh, hot ? D_HI : D_KEY);
+    if (fill > 0.0f) ui_rect(u, x + 2, y + 2, (w - 4) * clamp01(fill), hh - 4, lit);
+    bevel(u, x, y, w, hh, 1);
+    float tx = x + 5;
+    const float ty = y + (hh - 7) * 0.5f;
+    if (num) {
+        ui_rect(u, x + 4, y + 3, 11, hh - 6, live ? num_col : D_OFF);
+        ui_text(u, x + 7, ty, 1, D_SUNK, num);
+        tx = x + 19;
+    }
+    const int on = fill >= 1.0f;
+    ui_text(u, tx, ty, 1, on ? D_SUNK : (live ? D_BONE : D_OFF), name);
+    if (key) {
+        const float kw = ui_text_width(key, 1) + 4;
+        const uint32_t kc = on ? D_SUNK : (live ? D_DIM : D_OFF);
+        ui_frame(u, x + w - kw - 4, y + (hh - 11) * 0.5f, kw, 11, 1, kc);
+        ui_text(u, x + w - kw - 2, ty, 1, kc, key);
+    }
+    return hot && s->click;
+}
+
+/* The selector knob: the dial's labels round it from OFF at the lower
+ * left, clockwise through MON and AED to 360 J at the lower right; the
+ * set one lit (the modes in amber). A label is a button; so is either
+ * half of the knob, turning it a notch that way. */
+static void device_knob(ui *u, const health *h, hud_state *s, float cx, float cy)
+{
+    const float pi = 3.14159265f, r = 20.0f, label_r = 37.0f;
+    const int at = health_defib_position(h);
+    for (int p = 0; p < DEFIB_POSITIONS; p++) {
+        const float a = (-135.0f + 30.0f * (float)p) * pi / 180.0f;
+        const char *name = health_defib_position_name(p);
+        const float tw = ui_text_width(name, 1), lx = cx + label_r * sinf(a), ly = cy - label_r * cosf(a);
+        /* Labels sit outside the circle: anchored on their inner edge. */
+        const float bx = sinf(a) < -0.1f ? lx - tw : (sinf(a) > 0.1f ? lx : lx - tw * 0.5f), by = ly - 3.5f;
+        const int mode = p < 3, on = p == at;
+        if (on) ui_rect(u, bx - 2, by - 2, tw + 4, 11, mode ? D_AMBER : D_BONE);
+        ui_text(u, bx, by, 1, on ? D_SUNK : (mode ? D_AMBER : D_DIM), name);
+        if (in_rect(s, bx - 2, by - 2, tw + 4, 11) && s->click) s->pick_treat = TREAT_DEFIB_SET + p;
+    }
+    disc(u, cx, cy + 1.5f, r + 3.0f, 0.0f, 2.0f * pi, 24, D_LO); /* its shadow and rim */
+    disc(u, cx, cy, r + 2.0f, 0.0f, 2.0f * pi, 24, D_HI);
+    for (int k = 0; k < 30; k++) /* the knurled grip */
+        disc(u, cx, cy, r, (float)k * 2.0f * pi / 30.0f, (float)(k + 1) * 2.0f * pi / 30.0f, 1,
+             (k & 1) ? ui_rgba(38, 42, 29, 255) : ui_rgba(48, 54, 42, 255));
+    disc(u, cx, cy, 7.0f, 0.0f, 2.0f * pi, 12, ui_rgba(42, 47, 34, 255));
+    const float a = (-135.0f + 30.0f * (float)at) * pi / 180.0f;
+    ui_line(u, cx + 5.0f * sinf(a), cy - 5.0f * cosf(a), cx + (r - 2.0f) * sinf(a), cy - (r - 2.0f) * cosf(a), 3.0f,
+            D_BONE);
+    if (s->click && in_rect(s, cx - r, cy - r, r, 2 * r)) s->pick_treat = TREAT_DEFIB_DOWN;
+    else if (s->click && in_rect(s, cx, cy - r, r, 2 * r)) s->pick_treat = TREAT_DEFIB_UP;
+}
+
+/* The whole device, w x hh at x, y. */
+static void device(ui *u, const health *h, hud_state *s, float x, float y, float w, float hh)
+{
+    const defib_state *d = &h->defib;
+    ui_rect(u, x, y, w, hh, D_PLATE);
+    bevel(u, x, y, w, hh, 1);
+    const float rv[4][2] = {{x + 5, y + 5}, {x + w - 9, y + 5}, {x + 5, y + hh - 9}, {x + w - 9, y + hh - 9}};
+    for (int i = 0; i < 4; i++) {
+        ui_rect(u, rv[i][0], rv[i][1], 4, 4, D_LO);
+        ui_rect(u, rv[i][0], rv[i][1], 1, 1, D_HI);
+    }
+    const float sh = 150.0f;
+    device_screen(u, h, x + 10, y + 10, w - 20, sh);
+
+    /* Under the screen: 1 select on the left, 2 charge and 3 shock on
+     * the right, as the steps go. */
+    const float cy = y + 10 + sh + 8;
+    const char *tape = "1 SELECT  [ ]";
+    ui_rect(u, x + 10, cy, ui_text_width(tape, 1) + 8, 10, D_BONE);
+    ui_text(u, x + 14, cy + 1, 1, D_SUNK, tape);
+    device_knob(u, h, s, x + 66, cy + 60);
+
+    const int manual = d->knob == DEFIB_KNOB_MANUAL, aed = d->knob == DEFIB_KNOB_AED;
+    const float bx = x + 128, bw = w - 10 - 128;
+    const float charge = d->phase == DEFIB_CHARGE ? d->joules / fmaxf(manual ? d->dial : d->joules + 1.0f, 1.0f)
+                         : (d->phase == DEFIB_READY || d->phase == DEFIB_SYNC) ? 1.0f
+                                                                               : 0.0f;
+    if (device_key(u, s, bx, cy, bw, 20, "2", D_CHARGE, "Charge", "K", manual, charge, ui_alpha(D_CHARGE, 0.35f)))
+        s->pick_treat = TREAT_DEFIB_CHARGE;
+    const int ready = d->phase == DEFIB_READY || d->phase == DEFIB_SYNC || d->phase == DEFIB_CLEAR;
+    if (device_key(u, s, bx, cy + 25, bw, 20, "3", D_SHOCK, "Shock", "J", manual || aed,
+                   ready && blink(h, 2) ? 1.0f : 0.0f, ui_alpha(D_SHOCK, 0.6f)))
+        s->pick_treat = TREAT_SHOCK;
+    if (device_key(u, s, bx, cy + 50, bw, 18, NULL, 0, "Sync", "Y", manual, d->sync ? 1.0f : 0.0f,
+                   ui_alpha(D_PHOS, 0.25f)))
+        s->pick_treat = TREAT_DEFIB_SYNC;
+    if (device_key(u, s, bx, cy + 72, bw, 18, NULL, 0, "Disarm", NULL, manual && ready, 0.0f, 0))
+        s->pick_treat = TREAT_DEFIB_DISARM;
+    ui_text_wrap(u, x + 10, y + hh - 26, w - 20, 2, 1, D_DIM,
+                 manual                          ? "Read the trace, charge, shock. Sync: rhythms with a pulse."
+                 : aed                           ? "AED: it analyses and shocks by itself. J shocks now."
+                 : d->knob == DEFIB_KNOB_MONITOR ? "Monitor: it watches and never shocks."
+                                                 : "Off: the screen is dark.");
+}
+
+/* Without the vest the column is free: a note where the device goes. */
+static void device_slot(ui *u, float x, float y, float w, float hh)
+{
+    ui_frame(u, x, y, w, hh, 1, ui_alpha(C_BORDER, 0.5f));
+    const char *a = "No defibrillator", *b = "G puts the vest on";
+    ui_text(u, x + (w - ui_text_width(a, 1)) * 0.5f, y + hh * 0.5f - 10, 1, C_DIM, a);
+    ui_text(u, x + (w - ui_text_width(b, 1)) * 0.5f, y + hh * 0.5f + 2, 1, C_HINT, b);
+}
+
+/* The panel on a grid: 8 px margins and gutters. Column 1 is the body,
+ * column 2 organs and body state, both with supplies and events under
+ * them; column 3, the full height, is the vest's defibrillator (or the
+ * empty slot where it goes); treatment buttons across the foot. 632 x 352
+ * is the most a 640 x 360 window holds at the GUI's smallest scale. */
+#define PANEL_W 632.0f /* 8 + COL1_W + 8 + COL2_W + 8 + COL3_W + 8 */
+#define PANEL_H 352.0f
+#define COL1_W 216.0f
+#define COL2_W 166.0f
+#define COL3_W 218.0f
 
 static void panel(ui *u, const health *h, hud_state *s)
 {
     ui_rect(u, 0, 0, u->w, u->h, ui_rgba(0, 0, 0, 140));
-    const float pw = 628, ph = 348;
+    const float pw = PANEL_W, ph = PANEL_H;
     /* Drop the GUI scale until the fixed-size panel fits whole: a high
      * override (or a small window) otherwise leaves logical pixels short
      * and runs the panel off the edge. Restored below, since the cursor
@@ -811,50 +1019,52 @@ static void panel(ui *u, const health *h, hud_state *s)
     ui_rect(u, x0, y0, pw, ph, C_PANEL);
     ui_frame(u, x0, y0, pw, ph, 1, C_BORDER);
     char buf[200] = {0};
+    const float c1 = x0 + 8, c2 = c1 + COL1_W + 8, c3 = c2 + COL2_W + 8, top = y0 + 20;
+    const float foot = y0 + ph - 32; /* the rule above the buttons */
 
-    ui_text(u, x0 + 8, y0 + 6, 1, C_HEAD, "HEALTH");
+    ui_text(u, c1, y0 + 5, 1, C_HEAD, "HEALTH");
     int mins = (int)(h->t / 60.0);
     const char *cons = health_cons_name(h->conscious);
     snprintf(buf, sizeof buf, "%s   core %.1f" UI_CH_DEGREE "C   air %.0f" UI_CH_DEGREE "C   alive %d:%02d", cons,
              (double)h->temp, (double)h->air_temp, mins / 60, mins % 60);
-    ui_text(u, x0 + pw - 8 - ui_text_width(buf, 1), y0 + 6, 1, h->conscious == CONS_ALERT ? C_DIM : SEV[2], buf);
-    ui_rect(u, x0 + 1, y0 + 16, pw - 2, 1, C_BORDER);
+    ui_text(u, x0 + pw - 8 - ui_text_width(buf, 1), y0 + 5, 1, h->conscious == CONS_ALERT ? C_DIM : SEV[2], buf);
+    ui_rect(u, x0 + 1, y0 + 15, pw - 2, 1, C_BORDER);
 
     /* Column 1: body diagram and per-part status; the selected part gets
      * its full status and what would help, below. */
-    float cx = x0 + 8, cy = y0 + 22;
-    body_diagram(u, h, s->sel, cx + 9, cy + 6);
-    float lx = cx + 74;
+    body_diagram(u, h, s->sel, c1 + 9, top + 6);
+    const float lx = c1 + 76, lw = COL1_W - 76;
     for (int p = 0; p < BP_COUNT; p++) {
-        float py = cy + (float)p * 25;
-        rectf r = part_rect(p, cx + 9, cy + 6);
-        int hot = in_rect(s, r.x, r.y, r.w, r.h) || in_rect(s, lx - 3, py - 2, 154, 24);
+        float py = top + (float)p * 21;
+        rectf r = part_rect(p, c1 + 9, top + 6);
+        int hot = in_rect(s, r.x, r.y, r.w, r.h) || in_rect(s, lx - 3, py - 2, lw + 3, 20);
         if (hot) {
-            ui_rect(u, lx - 3, py - 2, 154, 24, ui_rgba(255, 255, 255, 12));
+            ui_rect(u, lx - 3, py - 2, lw + 3, 20, ui_rgba(255, 255, 255, 3));
             if (s->click) s->pick_part = p;
         }
         int sev = health_part_status(h, p, buf, sizeof buf);
-        if (p == s->sel) ui_rect(u, lx - 3, py - 2, 154, 24, ui_rgba(255, 255, 255, 22));
+        if (p == s->sel) ui_rect(u, lx - 3, py - 2, lw + 3, 20, ui_rgba(255, 255, 255, 6));
         ui_textf(u, lx, py, 1, p == s->sel ? C_HEAD : SEV[sev], "%d %s", p + 1, health_part_name(p));
-        ui_text_wrap(u, lx + 6, py + 10, 144, 1, 1, sev ? SEV[sev] : C_DIM, buf);
+        ui_text_wrap(u, lx + 6, py + 10, lw - 6, 1, 1, sev ? SEV[sev] : C_DIM, buf);
     }
     int sel_sev = health_part_status(h, s->sel, buf, sizeof buf);
-    ui_textf(u, cx, cy + 176, 1, C_HEAD, "%s (skin %.0f" UI_CH_DEGREE "C):", health_part_name(s->sel),
+    const float dy = top + 156; /* below the diagram's feet */
+    ui_textf(u, c1, dy, 1, C_HEAD, "%s (skin %.0f" UI_CH_DEGREE "C):", health_part_name(s->sel),
              (double)h->part[s->sel].skin);
-    int nl = ui_text_wrap(u, cx, cy + 186, 222, 2, 1, sel_sev ? SEV[sel_sev] : C_DIM, buf);
+    int nl = ui_text_wrap(u, c1, dy + 10, COL1_W, 2, 1, sel_sev ? SEV[sel_sev] : C_DIM, buf);
     if (advice(h, s->sel, buf, sizeof buf)) /* three lines in all, above the supplies */
-        ui_text_wrap(u, cx, cy + 188 + (float)nl * 10, 222, 3 - nl, 1, ui_rgba(250, 235, 150, 255), buf);
+        ui_text_wrap(u, c1, dy + 12 + (float)nl * 10, COL1_W, 3 - nl, 1, ui_rgba(250, 235, 150, 255), buf);
 
     /* Column 2: organs and body state. */
-    float ox = x0 + 236, oy = y0 + 22;
-    ui_text(u, ox, oy, 1, C_HEAD, "ORGANS");
+    const float ox = c2;
+    ui_text(u, ox, top, 1, C_HEAD, "ORGANS");
     for (int o = 0; o < ORG_COUNT; o++) {
         int sev = health_organ_status(h, o, buf, sizeof buf);
-        float ry = oy + 11 + (float)o * 10;
+        float ry = top + 11 + (float)o * 10;
         ui_text(u, ox, ry, 1, C_DIM, health_organ_name(o));
         ui_text(u, ox + 50, ry, 1, SEV[sev], buf);
     }
-    float sy = oy + 80;
+    float sy = top + 74;
     ui_text(u, ox, sy, 1, C_HEAD, "BODY");
     sy += 11;
     float vol = h->blood / health_blood_normal(h);
@@ -882,7 +1092,7 @@ static void panel(ui *u, const health *h, hud_state *s)
     snprintf(buf, sizeof buf, "%.1f" UI_CH_DEGREE "C", (double)h->temp);
     labelled_bar(u, ox, sy, "Core temp", clamp01((h->temp - 30.0f) / 12.0f),
                  h->temp < 35.0f ? ui_rgba(90, 160, 255, 255) : (h->temp > 38.3f ? SEV[2] : SEV[0]), buf);
-    sy += 13;
+    sy += 11;
     ui_textf(u, ox, sy, 1, C_DIM, "Hb %.1f g/dL   lactate %.1f", (double)health_hb(h), (double)h->lactate);
     sy += 10;
     ui_textf(u, ox, sy, 1, C_DIM, "CO %.1f L/min   SV %.0f mL", (double)h->co, (double)h->sv);
@@ -892,13 +1102,15 @@ static void panel(ui *u, const health *h, hud_state *s)
     float loss = h->bleed_ext + h->bleed_int;
     ui_textf(u, ox, sy, 1, loss >= 5.0f ? SEV[3] : C_DIM, "Blood loss %.0f mL/min", (double)loss);
 
-    /* Column 3: the bedside monitor. */
-    monitor(u, h, x0 + pw - 8 - 210, y0 + 22, 210);
+    /* Column 3: the vest's defibrillator, only while it is worn. */
+    if (h->defib.phase != DEFIB_OFF) device(u, h, s, c3, top, COL3_W, foot - 5 - top);
+    else device_slot(u, c3, top, COL3_W, foot - 5 - top);
 
-    /* Bottom: supplies, events, last treatment, keys. */
-    float by = y0 + 248;
-    ui_rect(u, x0 + 1, by - 6, pw - 2, 1, C_BORDER);
-    ui_text(u, x0 + 8, by, 1, C_HEAD, "SUPPLIES");
+    /* Under columns 1 and 2: supplies, events, the last result. */
+    const float bw2 = COL1_W + 8 + COL2_W;
+    float by = top + 201;
+    ui_rect(u, x0 + 1, by - 5, c3 - 5 - x0, 1, C_BORDER);
+    ui_text(u, c1, by, 1, C_HEAD, "SUPPLIES");
     struct {
         const char *name;
         item_id id;
@@ -911,39 +1123,38 @@ static void panel(ui *u, const health *h, hud_state *s)
         {"Naloxone", I_NALOXONE},      {"Spirits", I_SPIRITS},
     };
     for (int i = 0; i < 12; i++) {
-        const int col = i % 3, row = i / 3;
+        const int col = i % 4, row = i / 4;
         int n = s->inv ? inv_count(s->inv, sup[i].id) : 0;
-        ui_textf(u, x0 + 8 + (float)col * 96, by + 11 + (float)row * 10, 1, n ? C_TEXT : C_DIM, "%s %d", sup[i].name,
+        ui_textf(u, c1 + (float)col * (bw2 / 4), by + 11 + (float)row * 10, 1, n ? C_TEXT : C_DIM, "%s %d", sup[i].name,
                  n);
     }
-
-    float ex = x0 + 330;
-    ui_text(u, ex, by, 1, C_HEAD, "EVENTS");
-    for (int i = 0, n = 0; i < HEALTH_LOG; i++) {
+    const float ey = by + 45;
+    ui_text(u, c1, ey, 1, C_HEAD, "EVENTS");
+    for (int i = 0, n = 0; i < HEALTH_LOG && n < 3; i++) { /* the newest three */
         if (!h->log[i][0]) continue;
-        ui_text_wrap(u, ex, by + 11 + (float)n * 10, pw - (ex - x0) - 8, 1, 1, i == 0 ? C_TEXT : C_DIM, h->log[i]);
+        ui_text_wrap(u, c1, ey + 11 + (float)n * 10, bw2, 1, 1, i == 0 ? C_TEXT : C_DIM, h->log[i]);
         n++;
     }
+    const float ny = foot - 11; /* the last result, or the hovered button's note */
     if (s->msg[0] && s->msg_age < 10.0f)
-        ui_text_wrap(u, x0 + 8, by + 55, pw - 16, 1, 1, ui_alpha(SEV[1], clamp01(10.0f - s->msg_age)), s->msg);
-    ui_rect(u, x0 + 1, y0 + ph - 26, pw - 2, 1, C_BORDER);
+        ui_text_wrap(u, c1, ny, bw2, 1, 1, ui_alpha(SEV[1], clamp01(10.0f - s->msg_age)), s->msg);
+    ui_rect(u, x0 + 1, foot, pw - 2, 1, C_BORDER);
     /* Treatments as buttons (the keys still work); the hovered one says
      * what it does, and what it risks, where the last result shows. */
     const int nb = (int)(sizeof BUTTONS / sizeof BUTTONS[0]), per_row = (nb + 1) / 2;
-    const float bw = (pw - 16 - (float)(per_row - 1) * 2) / (float)per_row;
+    const float gap = 4, bw = (pw - 16 - (float)(per_row - 1) * gap) / (float)per_row;
     for (int i = 0; i < nb; i++) {
-        float bx = x0 + 8 + (float)(i % per_row) * (bw + 2), by2 = y0 + ph - 23 + (i >= per_row ? 11.0f : 0.0f);
-        int hot = in_rect(s, bx, by2, bw, 10);
-        int risky = BUTTONS[i].treat == TREAT_SHOCK || BUTTONS[i].treat == TREAT_ADRENALINE ||
-                    BUTTONS[i].treat == TREAT_MORPHINE;
-        ui_rect(u, bx, by2, bw, 10, hot ? ui_rgba(60, 70, 84, 255) : ui_rgba(28, 32, 40, 255));
-        ui_frame(u, bx, by2, bw, 10, 1, risky ? ui_alpha(SEV[2], hot ? 1.0f : 0.6f) : (hot ? C_ECG : C_BORDER));
+        float bx = c1 + (float)(i % per_row) * (bw + gap), by2 = foot + 4 + (i >= per_row ? 13.0f : 0.0f);
+        int hot = in_rect(s, bx, by2, bw, 12);
+        int risky = BUTTONS[i].treat == TREAT_ADRENALINE || BUTTONS[i].treat == TREAT_MORPHINE;
+        ui_rect(u, bx, by2, bw, 12, hot ? ui_rgba(60, 70, 84, 255) : ui_rgba(28, 32, 40, 255));
+        ui_frame(u, bx, by2, bw, 12, 1, risky ? ui_alpha(SEV[2], hot ? 1.0f : 0.6f) : (hot ? C_ECG : C_BORDER));
         char lab[24] = {0};
-        snprintf(lab, sizeof lab, BUTTONS[i].key[0] ? "%s %s" : "%s%s", BUTTONS[i].key, BUTTONS[i].name);
-        ui_text(u, bx + (bw - ui_text_width(lab, 1)) * 0.5f, by2 + 2, 1, hot ? C_HEAD : C_TEXT, lab);
+        snprintf(lab, sizeof lab, "%s %s", BUTTONS[i].key, BUTTONS[i].name);
+        ui_text(u, bx + (bw - ui_text_width(lab, 1)) * 0.5f, by2 + 3, 1, hot ? C_HEAD : C_TEXT, lab);
         if (hot) {
-            ui_rect(u, x0 + 8, by + 54, pw - 16, 10, C_PANEL);
-            ui_text(u, x0 + 8, by + 55, 1, risky ? SEV[2] : C_HINT, BUTTONS[i].note);
+            ui_rect(u, c1, ny - 1, bw2, 10, C_PANEL);
+            ui_text_wrap(u, c1, ny, bw2, 1, 1, risky ? SEV[2] : C_HINT, BUTTONS[i].note);
             if (s->click) s->pick_treat = BUTTONS[i].treat;
         }
     }

@@ -166,9 +166,14 @@ drop what you are holding.
 **Health panel**: click a body part (or 1–7, ↑/↓), then a treatment
 button or its key: B bandage, S splint, D disinfect, P painkiller, A
 antibiotics, C cool a burn, X reduce a dislocation, N adrenaline
-injector, J shock now (the vest's override), M morphine, O naloxone
-spray, L a drink of spirits, and G to put the defibrillator vest on or
-take it off. G also works with the panel closed, J once the heart has stopped, and J out cold while
+injector, J shock (the AED's override, or a manual charge), M morphine,
+O naloxone spray, L a drink of spirits, and G to put the defibrillator
+vest on or take it off. Worn, the vest's monitor-defibrillator fills the
+panel's right-hand column: its screen shows the pads' ECG, pressure,
+oximetry and capnography. [ and ] turn its knob through off, monitor,
+AED and the manual energies (50, 70, 100, 150, 200, 300, 360 J), or click
+a label on the dial. On an energy, K charges, J shocks, Y synchronises
+the shock to the R wave and Disarm dumps the charge. G also works with the panel closed, J once the heart has stopped, and J out cold while
 the vest is on, only slower the longer the brain goes without oxygen. Hovering a button says what it does and what it
 risks: some treatments harm when they are the wrong thing. More than 4
 painkillers a day damage the liver a day later; antibiotics with no
@@ -331,8 +336,13 @@ thirst, hunger) run on the survival clock.
   defibrillator vest comes from the medical bag (G): it takes about 3
   seconds to put on, longer out of breath, and won't go on in water. Worn,
   it runs like a fully automatic AED, analysing the rhythm and shocking
-  ventricular fibrillation by itself, less likely to bring a heartbeat
-  back the longer the heart has been fibrillating.
+  ventricular fibrillation by itself (150 J, then 200 J). Turned to
+  manual, you read the trace, choose the energy, charge and shock;
+  synchronised, the shock lands on the R wave, which cardioverts atrial
+  fibrillation or VT without starting VF. A shock works less often on
+  fine (old) fibrillation, after a long pause in compressions, with
+  potassium or acidity out of range or a cold heart, and burns the skin
+  more the more energy it carries.
 - **When the heart stops** the screen's edge beats red and says so. The
   brain's own oxygen keeps you awake for about 10 to 15 seconds at rest,
   less after hard work: time to get the vest on. Passing out is no black

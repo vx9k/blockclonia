@@ -75,11 +75,45 @@ implements the method, not for work that was only read.
   *Archives of Internal Medicine* 146(6):1169–1171, 1986.
   <https://doi.org/10.1001/archinte.1986.00360180179026>. About 8.5 bpm
   of heart rate per degree of fever. `src/health/health.c`.
-- Mary P. Larsen, Mickey S. Eisenberg, Richard O. Cummins and Alfred P.
-  Hallstrom, "Predicting survival from out-of-hospital cardiac arrest: a
-  graphic model", *Annals of Emergency Medicine* 22(11):1652–1658, 1993.
-  <https://doi.org/10.1016/S0196-0644(05)81302-2>. Survival falling by
-  minutes to CPR and to defibrillation. `src/health/health.c`.
+- Ian G. Stiell, Robert G. Walker, Lisa P. Nesbitt, Fred W. Chapman,
+  Donna Cousineau, James Christenson, Paul Bradford, Sunil Sookram, Ross
+  Berringer, Paula Lank and George A. Wells, "BIPHASIC Trial: a randomized
+  comparison of fixed lower versus escalating higher energy levels for
+  defibrillation in out-of-hospital cardiac arrest", *Circulation*
+  115(12):1511–1517, 2007. <https://doi.org/10.1161/circulationaha.106.648204>.
+  First-shock VF termination of 86.8% at 150 J against 88.8% escalating,
+  and 71.2% against 82.5% once VF needs more shocks: the energy curve of a
+  shock, and the AED's 150 J then 200 J ladder. `src/health/health.c`,
+  `tests/test_defib.c`.
+- Dana P. Edelson, Benjamin S. Abella, Jo Kramer-Johansen, Lars Wik, Helge
+  Myklebust, Anne M. Barry, Raina M. Merchant, Terry L. Vanden Hoek,
+  Petter A. Steen and Lance B. Becker, "Effects of compression depth and
+  pre-shock pauses predict defibrillation failure during cardiac arrest",
+  *Resuscitation* 71(2):137–145, 2006.
+  <https://doi.org/10.1016/j.resuscitation.2006.04.008>. The odds of a
+  shock working multiplied by 1.86 for every 5 s less pause between the
+  last compression and the shock. `src/health/health.c`,
+  `tests/test_defib.c`.
+- C. Young, J. Bisera, S. Gehman, D. Snyder, W. Tang and M. H. Weil,
+  "Amplitude spectrum area: measuring the probability of successful
+  defibrillation as applied to human data", *Critical Care Medicine*
+  32(9 Suppl):S356–S358, 2004.
+  <https://doi.org/10.1097/01.ccm.0000134353.55378.88>. Coarse VF shocks
+  far better than fine: why VF's fading amplitude (`vf_coarse`) sets a
+  shock's odds. `src/health/health.c`, `tests/test_defib.c`.
+- Myron L. Weisfeldt and Lance B. Becker, "Resuscitation after cardiac
+  arrest: a 3-phase time-sensitive model", *JAMA* 288(23):3035–3038,
+  2002. <https://doi.org/10.1001/jama.288.23.3035>. After the first
+  minutes a shock tends to leave asystole rather than a beat.
+  `src/health/health.c`.
+- Jasmeet Soar, Bernd W. Böttiger, Pierre Carli, Keith Couper, Charles D.
+  Deakin, Therese Djärv, Carsten Lott, Theresa Olasveengen, Peter Paal,
+  Tommaso Pellis, Gavin D. Perkins, Claudio Sandroni and Jerry P. Nolan,
+  "European Resuscitation Council Guidelines 2021: Adult advanced life
+  support", *Resuscitation* 161:115–151, 2021.
+  <https://doi.org/10.1016/j.resuscitation.2021.02.010>. A heart below
+  about 30 °C seldom answering a shock, and potassium out of range
+  keeping VF going. `src/health/health.c`.
 - Howard R. Guly, Omar Bouamra, Mark Spiers, Paul Dark, Tim Coats and
   Fiona E. Lecky, "Vital signs and estimated blood loss in patients with
   major trauma: testing the validity of the ATLS classification of

@@ -1549,7 +1549,7 @@ static void test_ui(void)
     for (s.sel = 0; s.sel < BP_COUNT; s.sel++) {
         ui_begin(&u, mem, MAXQ, 1280, 720);
         hud_draw(&u, h, &s);
-        CHECK(u.overflow == 0 && u.quads > 1000);
+        CHECK(u.overflow == 0 && u.quads > 600); /* no vest: no monitor */
     }
     health_env drown = calm_env();
     drown.airway = AIRWAY_WATER;

@@ -109,6 +109,10 @@ typedef enum {
     DEATH_OVERDOSE,
 } death_cause;
 
+/* The vest's knob, as the mockup's dial reads clockwise: OFF, MON, AED,
+ * then the manual energies 50-360 J. */
+#define DEFIB_POSITIONS 10
+
 typedef enum {
     TREAT_BANDAGE,
     TREAT_SPLINT,
@@ -121,12 +125,18 @@ typedef enum {
     TREAT_REDUCE,         /* pop a dislocated joint back in */
     TREAT_VEST,           /* the defibrillator vest on (a few seconds), or off again */
     TREAT_ADRENALINE,     /* adrenaline auto-injector into the thigh */
-    TREAT_SHOCK,          /* manual override: shock now, whatever the rhythm */
+    TREAT_SHOCK,          /* AED: override, shock now whatever the rhythm; manual: the shock button */
     TREAT_MORPHINE,       /* 10 mg of oral morphine */
     TREAT_NALOXONE,       /* naloxone nasal spray: blocks opioids for about an hour */
     TREAT_SPIRITS,        /* a drink of spirits (14 g of ethanol) */
-    TREAT_COUNT
+    TREAT_DEFIB_UP,       /* the vest's knob one position clockwise */
+    TREAT_DEFIB_DOWN,     /* and one back */
+    TREAT_DEFIB_CHARGE,   /* manual: charge to the dial */
+    TREAT_DEFIB_SYNC,     /* manual: synchronise shocks to the R wave, or not */
+    TREAT_DEFIB_DISARM,   /* manual: dump the charge */
+    TREAT_DEFIB_SET       /* + a knob position (0..DEFIB_POSITIONS-1): turn the knob straight there */
 } treatment;
+#define TREAT_COUNT ((int)TREAT_DEFIB_SET + DEFIB_POSITIONS)
 
 typedef struct {
     uint8_t part, kind, bandage, arterial;
@@ -173,17 +183,35 @@ typedef struct {
     float crush_next;     /* kg reported for the coming step (health_crush) */
 } body_part;
 
-/* An automated external defibrillator with its pads on the chest. */
-typedef enum { DEFIB_OFF, DEFIB_MONITOR, DEFIB_ANALYSE, DEFIB_CHARGE, DEFIB_CLEAR } defib_phase;
+/* The vest's defibrillator with its pads on the chest. Its knob picks
+ * what it does: only watch the rhythm, run as an AED (analyse, charge and
+ * shock by itself on an energy ladder), or manual, where the player reads
+ * the trace, sets the energy, charges and shocks, optionally synchronised
+ * to the R wave. */
+typedef enum {
+    DEFIB_OFF,     /* pads off */
+    DEFIB_MONITOR, /* watching the rhythm */
+    DEFIB_ANALYSE, /* AED: analysing */
+    DEFIB_CHARGE,  /* charging towards `joules` */
+    DEFIB_CLEAR,   /* AED: the stand-clear countdown */
+    DEFIB_READY,   /* manual: charged, waiting for the shock button */
+    DEFIB_SYNC     /* manual, synchronised: waiting for the next R wave to shock on */
+} defib_phase;
+
+/* The AED is first: the pads go on with the knob there. */
+typedef enum { DEFIB_KNOB_AED, DEFIB_KNOB_MONITOR, DEFIB_KNOB_MANUAL, DEFIB_KNOB_OFF } defib_knob;
 
 typedef struct {
-    int phase;            /* defib_phase; DEFIB_OFF while the pads are off */
-    int seen;             /* rhythm found by the last analysis, -1 before one */
-    int advice;           /* last analysis: 1 shock advised, 0 no shock advised */
-    int shocks;           /* delivered since the pads went on */
-    float timer;          /* s left in the phase */
-    float joules;         /* charge stored for the next shock */
-    float since_shock;    /* s since the last shock */
+    int phase;         /* defib_phase; DEFIB_OFF while the pads are off */
+    int seen;          /* rhythm found by the last analysis, -1 before one */
+    int advice;        /* last analysis: 1 shock advised, 0 no shock advised */
+    int shocks;        /* delivered since the pads went on */
+    float timer;       /* s left in the phase */
+    float joules;      /* charge stored for the next shock */
+    float since_shock; /* s since the last shock */
+    int knob;          /* defib_knob */
+    int sync;          /* manual shocks wait for the R wave */
+    float dial;        /* J the manual setting charges to, one of the dial's steps */
 } defib_state;
 
 /* The defibrillator vest: pads, monitor and AED in one, put on in a few
@@ -263,6 +291,8 @@ typedef struct health {
     float surge_ng; /* ng/mL/s it releases */
     int rhythm;
     float arrest_time;                /* s without circulation */
+    float vf_coarse; /* 0..1: VF's amplitude, 1 when it starts, fading as the myocardium tires */
+    float cpr_since; /* s since the last chest compression, large when none */
     int last_beat_pvc; /* the last beat was an ectopic one */
     double last_r, prev_r, next_r; /* s, ventricular activations: last, before it, expected next */
     defib_state defib;
@@ -646,13 +676,42 @@ float health_action_delay(const health *h);
  * as health_action_delay. */
 float health_panel_drift(const health *h);
 
-/* One unsynchronised 150 J biphasic shock through the pads. VF or
- * pulseless VT may stop and a beat return, less likely the longer the
- * arrest has lasted; asystole and PEA stay. A beating heart fibrillates
- * if the shock lands on the T wave; otherwise sinus rhythm and heart
- * block gain nothing, AF and VT may convert to sinus. The skin under the
- * pads burns a little each time. */
-void health_shock(health *h);
+/* One biphasic shock of `joules` through the pads, now. VF or pulseless
+ * VT may stop and a beat return: likelier with more energy (most on the
+ * first shock; refractory VF needs more), coarse rather than fine VF, a
+ * short pause since the last compression, and normal potassium, acidity
+ * and temperature; asystole and PEA stay. A beating heart fibrillates if
+ * the shock lands on the T wave (a synchronised shock lands on the R
+ * wave); otherwise sinus rhythm and heart block gain nothing, AF and VT
+ * may convert to sinus, likelier with more energy. The skin under the
+ * pads burns, more with more energy. h->defib.shocks counts the shocks
+ * before this one. */
+void health_shock(health *h, float joules);
+
+/* The knob: DEFIB_KNOB_AED, _MONITOR, _MANUAL or _OFF, and the manual
+ * energy, snapped to the dial's nearest step (health_defib_step). Turning
+ * it drops any charge. */
+void health_defib_knob(health *h, int knob, float joules);
+/* The knob as a position on the dial (0..DEFIB_POSITIONS-1: OFF, MON,
+ * AED, then 50-360 J), turning it to one, and a position's label. */
+int health_defib_position(const health *h);
+void health_defib_turn(health *h, int position);
+const char *health_defib_position_name(int position);
+/* The dial's next step up (dir > 0) or down from `joules`, within
+ * 50-360 J; dir = 0 snaps to the nearest step. */
+float health_defib_step(float joules, int dir);
+/* Manual shocks wait for the R wave (1) or go at once (0). */
+void health_defib_sync(health *h, int on);
+/* The manual charge button: starts charging to the dial (about 5 s).
+ * Returns 0 if the knob is not on manual or the pads are off. */
+int health_defib_charge(health *h);
+/* The manual shock button: shocks a charged device now, or, synchronised,
+ * on the next R wave (the press lapses after 3 s without one, the charge
+ * stays). Returns 0 when not charged. */
+int health_defib_shock(health *h);
+/* Dumps a manual charge, or a waiting synchronised shock, unused.
+ * Returns 0 when there is none. */
+int health_defib_disarm(health *h);
 
 /* ---------------------------------------------------------- display */
 

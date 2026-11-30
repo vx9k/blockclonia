@@ -112,28 +112,33 @@ static void test_vitals_fits(void)
     mem_free(h);
 }
 
-/* Regression for the bedside monitor's arterial pressure readout: it used
- * to be 5-6 px narrower than "200/120" needs at size 2, so three-digit
- * systolic and diastolic ran past the monitor's own frame. */
+/* Regression for the monitor's arterial pressure readout: three-digit
+ * systolic and diastolic once ran past the monitor's own frame. It now
+ * lives on the vest's screen, the panel's right-hand column. */
 static void test_monitor_bp_fits(void)
 {
     health *h = widest_vitals();
+    health_vest_wear(h);
     hud_state s;
     memset(&s, 0, sizeof s);
     s.panel = 1;
-    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 4096);
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 8192);
     for (size_t i = 0; i < sizeof SIZES / sizeof SIZES[0]; i++) {
         const screen_size *sz = &SIZES[i];
         ui u;
-        ui_begin(&u, mem, 4096, sz->w, sz->h);
+        ui_begin(&u, mem, 8192, sz->w, sz->h);
         ui_set_scale(&u, sz->gui, sz->w, sz->h);
-        /* Mirrors panel()'s own fit, to know where the monitor lands. */
-        ui_fit(&u, 628.0f + 8.0f, 348.0f + 8.0f);
-        float x0 = floorf((u.w - 628.0f) * 0.5f), y0 = floorf((u.h - 348.0f) * 0.5f);
-        float mx = x0 + 628.0f - 8.0f - 210.0f, my = y0 + 22.0f;
-        float edge = (mx + 210.0f) * u.scale;
+        /* Mirrors panel()'s own fit, 632 x 352 (the most a 640 x 360
+         * window holds), to know where the screen lands: the device's
+         * column is the last 218 px but an 8 px margin, its screen 10 px
+         * inside that, and the pressure row 82 px down it. */
+        ui probe = u;
+        ui_fit(&probe, 632.0f + 8.0f, 352.0f + 8.0f);
+        float x0 = floorf((probe.w - 632.0f) * 0.5f), y0 = floorf((probe.h - 352.0f) * 0.5f);
+        float sx = x0 + 632.0f - 8.0f - 218.0f + 10.0f, sy = y0 + 20.0f + 10.0f;
+        float edge = (sx + 218.0f - 20.0f) * probe.scale;
         hud_draw(&u, h, &s);
-        CHECK(!row_overflows(&u, u.quads, (my + 46.0f + 8.0f) * u.scale, (my + 46.0f + 30.0f) * u.scale, edge));
+        CHECK(!row_overflows(&u, u.quads, (sy + 80.0f) * probe.scale, (sy + 90.0f) * probe.scale, edge));
         CHECK(!any_off_screen(&u, u.quads, sz->w, sz->h));
         CHECK(u.overflow == 0);
     }

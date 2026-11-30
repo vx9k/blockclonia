@@ -473,7 +473,7 @@ static void test_hud(void)
     for (s.sel = 0; s.sel < BP_COUNT; s.sel++) {
         ui_begin(&u, mem, MAXQ, 1280, 720);
         hud_draw(&u, h, &s);
-        CHECK(u.overflow == 0 && u.quads > 1000);
+        CHECK(u.overflow == 0 && u.quads > 600); /* no vest: no monitor */
     }
     char buf[160] = {0};
     health_part_status(h, BP_RLEG, buf, sizeof buf);

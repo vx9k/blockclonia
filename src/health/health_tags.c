@@ -9,10 +9,10 @@
 #include "health.h"
 #include "tagged.h"
 
-_Static_assert(sizeof(health) == 30568, "a field changed in health: update HEALTH_F (health_tags.c)");
+_Static_assert(sizeof(health) == 30592, "a field changed in health: update HEALTH_F (health_tags.c)");
 _Static_assert(sizeof(body_part) == 80, "a field changed in body_part: update PART_F");
 _Static_assert(sizeof(wound) == 40, "a field changed in wound: update WOUND_F");
-_Static_assert(sizeof(defib_state) == 28, "a field changed in defib_state: update DEFIB_F");
+_Static_assert(sizeof(defib_state) == 40, "a field changed in defib_state: update DEFIB_F");
 _Static_assert(sizeof(vest_state) == 20, "a field changed in vest_state: update VEST_F");
 _Static_assert(sizeof(medbag) == 4 * MB_COUNT, "a field changed in medbag: update BAG_F");
 _Static_assert(sizeof(health_baseline) == 56, "a field changed in health_baseline: update BASE_F");
@@ -66,13 +66,16 @@ static const tag_field WOUND_F[] = {
 static const tag_table WOUND = TAG_TABLE(WOUND_F);
 
 static const tag_field DEFIB_F[] = {
-    TAG_I32R(defib_state, phase, DEFIB_OFF, DEFIB_CLEAR),
+    TAG_I32R(defib_state, phase, DEFIB_OFF, DEFIB_SYNC),
     TAG_I32R(defib_state, seen, -1, RHYTHM_COUNT - 1),
     TAG_I32R(defib_state, advice, 0, 1),
     TAG_I32R(defib_state, shocks, 0, 2147483647),
     TAG_F32(defib_state, timer),
     TAG_F32(defib_state, joules),
     TAG_F32(defib_state, since_shock),
+    TAG_I32R(defib_state, knob, DEFIB_KNOB_AED, DEFIB_KNOB_OFF),
+    TAG_I32R(defib_state, sync, 0, 1),
+    TAG_F32(defib_state, dial),
 };
 static const tag_table DEFIB = TAG_TABLE(DEFIB_F);
 
@@ -228,6 +231,8 @@ static const tag_field HEALTH_F[] = {
     TAG_F32(health, surge_ng),
     TAG_I32R(health, rhythm, 0, RHYTHM_COUNT - 1),
     TAG_F32(health, arrest_time),
+    TAG_F32(health, vf_coarse),
+    TAG_F32(health, cpr_since),
     TAG_I32R(health, last_beat_pvc, 0, 1),
     TAG_F64(health, last_r),
     TAG_F64(health, prev_r),
