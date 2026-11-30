@@ -29,7 +29,8 @@ message saying so.
 - LLVM: clang 21 or newer, lld and LLVM's binutils (`llvm-ar` and
   friends), plus CMake 3.21 or newer and Ninja. gcc is not supported; see
   [Toolchain](#toolchain). clang's profile runtime (for PGO) and BOLT
-  (`llvm-bolt`, 18 or newer) are optional and make release builds faster;
+  (`llvm-bolt`, 18 or newer) are optional and make release builds faster,
+  and `ccache` is optional and makes `dev` rebuilds faster;
 - the Vulkan headers and loader, and `glslc` (from shaderc) to compile
   the shaders;
 - libsodium 1.0.18 or newer (multiplayer encryption);
@@ -133,7 +134,7 @@ working or not. A native Metal renderer is deferred;
 |---|---|
 | `native` | Playing: optimised for the CPU you build on |
 | `release` | Packages: -O3, ThinLTO, PGO and BOLT, runs on any CPU of the architecture |
-| `dev` | Working on the code: debug build |
+| `dev` | Working on the code: debug build, compiled through `ccache` when it is installed |
 | `macos` | macOS with MoltenVK |
 | `core` | Everything except the game itself; needs no Vulkan, SDL3 or audio |
 | `asan` | AddressSanitizer and UBSan |
@@ -147,6 +148,9 @@ Options you can add when configuring, with `-D`:
 - `MC_CPU=native|x86-64-v2|x86-64-v3` picks the CPU to tune for.
 - `MC_SOUND=OFF` builds without sound output (SDL3 then only opens the window).
 - `MC_WERROR=ON` turns compiler warnings into errors.
+- `MC_CCACHE=ON|OFF` compiles through `ccache` when it is installed.
+  `dev` turns it on; `-DMC_CCACHE=OFF` turns it back off if the cache
+  ever gets in the way (`ccache -C` empties it).
 - `MC_PGO=AUTO|ON|OFF` compiles the game from a `--bench` profile
   (see [Toolchain](#toolchain)), in the same way as `MC_BOLT`.
 - `MC_BOLT=AUTO|ON|OFF` optimises the game with BOLT after linking

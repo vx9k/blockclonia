@@ -16,9 +16,9 @@
     },
     {
       "name": "dev",
-      "displayName": "Development: Debug, tests",
+      "displayName": "Development: Debug, tests, ccache",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "MC_CCACHE": "ON" }
     },
     {
       "name": "release",
