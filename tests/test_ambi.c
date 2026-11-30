@@ -199,6 +199,43 @@ static void test_hrtf_itd(void)
     mem_free(r);
 }
 
+/* The index where a click through the ear first reaches a fifth of its
+ * peak: when the sound arrives. */
+static int onset(hrtf_ear *e, float *y, int n)
+{
+    hrtf_clear(e);
+    float peak = 0.0f;
+    for (int i = 0; i < n; i++) {
+        y[i] = hrtf_process(e, i == 0 ? 1.0f : 0.0f);
+        peak = fmaxf(peak, fabsf(y[i]));
+    }
+    for (int i = 0; i < n; i++)
+        if (fabsf(y[i]) >= 0.2f * peak) return i;
+    return n;
+}
+
+/* An aligned far ear hears a click's edge at the common delay instead of
+ * its own, keeps its own delay for the low band, and clears like any
+ * other ear. */
+static void test_hrtf_align(void)
+{
+    hrtf_ear *e = mem_alloc(sizeof *e);
+    float y[256] = {0}, y2[256] = {0};
+    hrtf_design(e, PI_F / 2.0f, 0.0f, 1, HRTF_HEAD_RADIUS, 48000);
+    float own = e->delay;
+    CHECK(e->hf_delay == own && onset(e, y, 256) >= (int)own);
+    hrtf_align(e, 12.0f, 1500.0f, 48000);
+    CHECK(e->delay == own && e->hf_delay == 12.0f);
+    int at = onset(e, y, 256);
+    CHECK(at >= 12 && at <= 14);
+    int same = onset(e, y2, 256) == at; /* hrtf_clear resets the crossover */
+    for (int i = 0; i < 256; i++) same &= y[i] == y2[i];
+    CHECK(same);
+    hrtf_align(e, 1e6f, 1500.0f, 48000);
+    CHECK(e->hf_delay <= (float)(HRTF_RING - 2) / 2.0f); /* clamped into the ring */
+    mem_free(e);
+}
+
 /* The pinna echoes are the only thing that tells front from back. */
 static void test_hrtf_front_back(void)
 {
@@ -316,6 +353,27 @@ static void test_decode_binaural_left(void)
         r[i] = o[2 * i + 1];
     }
     CHECK(band_db(l, HN, 48000, 3000.0, 16000.0) - band_db(r, HN, 48000, 3000.0, 16000.0) >= 6.0);
+    mem_free(o);
+    mem_free(l);
+    mem_free(r);
+    ambi_decoder_destroy(d);
+}
+
+/* A source straight ahead keeps the head model's tone through the
+ * virtual loudspeakers: the presence band (1.5-4 kHz) against the low
+ * mids is within 3 dB of one ear pair aimed at it. Without the high
+ * band's common delay, the 26 speakers' interaural delays comb-filter
+ * it down by about 10 dB and the front sounds dull. */
+static void test_decode_binaural_front_tone(void)
+{
+    ambi_decoder *d = ambi_decoder_create(AMBI_OUT_HEADPHONES, 3, 48000);
+    float *o = mem_alloc(2 * HN * sizeof *o), *l = mem_alloc(HN * sizeof *l), *r = mem_alloc(HN * sizeof *r);
+    decode_noise(d, 0.0f, 0.0f, HN, o);
+    for (int i = 0; i < HN; i++) l[i] = o[2 * i];
+    double dec = band_db(l, HN, 48000, 1500.0, 4000.0) - band_db(l, HN, 48000, 200.0, 700.0);
+    ears(0.0f, 0.0f, 48000, l, r, HN);
+    double direct = band_db(l, HN, 48000, 1500.0, 4000.0) - band_db(l, HN, 48000, 200.0, 700.0);
+    CHECK(fabs(dec - direct) <= 3.0);
     mem_free(o);
     mem_free(l);
     mem_free(r);
@@ -441,12 +499,14 @@ void test_ambi_all(void)
     test_ambi_max_re();
     test_hrtf_ild();
     test_hrtf_itd();
+    test_hrtf_align();
     test_hrtf_front_back();
     test_hrtf_rate_44k();
     test_decode_stereo_side();
     test_decode_51_rear();
     test_decode_energy_flat();
     test_decode_binaural_left();
+    test_decode_binaural_front_tone();
     test_decode_order_switch();
     test_decode_ambix_identity();
     test_decoder_denormal_tail();

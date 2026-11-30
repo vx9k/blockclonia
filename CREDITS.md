@@ -119,6 +119,14 @@ The sound overhaul adds the next entries
   model: the head-shadow filter, the interaural delay round a sphere, the
   shoulder echo and the five pinna echoes with their constants.
   `src/audio/hrtf.c`.
+- Markus Zaunschirm, Christian Schörkhuber and Robert Höldrich,
+  "Binaural rendering of Ambisonic signals by head-related impulse
+  response time alignment and a diffuseness constraint", *Journal of the
+  Acoustical Society of America* 143(6):3616–3627, 2018.
+  <https://doi.org/10.1121/1.5040489>. Time alignment: above about
+  1.5 kHz every virtual loudspeaker's ears share one delay, so the
+  binaural decoder's sum keeps the head model's tone instead of
+  comb-filtering it. `src/audio/hrtf.c`, `src/audio/ambi_decode.c`.
 - George F. Kuhn, "Model for the interaural time differences in the
   azimuthal plane", *Journal of the Acoustical Society of America*
   62(1):157–167, 1977. <https://doi.org/10.1121/1.381498>. The

@@ -56,6 +56,21 @@ void hrtf_design(hrtf_ear *e, float az, float el, int right, float radius, uint3
     float most = (float)(HRTF_RING - 2);
     e->delay = fminf(e->delay, most / 2.0f);
     e->sh_delay = fminf(e->sh_delay, most / 2.0f);
+    e->hf_delay = e->delay;
+}
+
+void hrtf_align(hrtf_ear *e, float hf_delay, float fc, uint32_t rate)
+{
+    e->hf_delay = fminf(fmaxf(hf_delay, 0.0f), (float)(HRTF_RING - 2) / 2.0f);
+    /* A Butterworth low pass (Q = 1/sqrt 2): the bands meet at -3 dB in
+     * phase where the delays agree, and the split costs one biquad. */
+    double w = 2.0 * 3.14159265358979 * (double)fc / (double)rate, cw = cos(w), al = sin(w) / (2.0 * 0.70710678);
+    double a0 = 1.0 + al;
+    e->xb0 = (float)((1.0 - cw) / 2.0 / a0);
+    e->xb1 = (float)((1.0 - cw) / a0);
+    e->xa1 = (float)(-2.0 * cw / a0);
+    e->xa2 = (float)((1.0 - al) / a0);
+    e->x1 = e->x2 = 0.0f;
 }
 
 /* Reads a ring `d` samples back from the last write, linearly
@@ -74,6 +89,17 @@ float hrtf_process(hrtf_ear *e, float x)
     e->ring[e->pos] = x;
     float s = tap(e->ring, HRTF_RING, e->pos, e->delay) +
               e->sh_gain * tap(e->ring, HRTF_RING, e->pos, e->delay + e->sh_delay);
+    if (e->hf_delay != e->delay) {
+        /* hi + LP(lo - hi): the ear's own delay below the crossover and
+         * the common one above, with a single filter. */
+        float hi = tap(e->ring, HRTF_RING, e->pos, e->hf_delay) +
+                   e->sh_gain * tap(e->ring, HRTF_RING, e->pos, e->hf_delay + e->sh_delay);
+        float u = s - hi, lp = e->xb0 * u + e->x1;
+        e->x1 = e->xb1 * u - e->xa1 * lp + e->x2;
+        e->x2 = e->xb0 * u - e->xa2 * lp;
+        if (fabsf(e->x1) < 1e-20f) e->x1 = e->x2 = 0.0f;
+        s = hi + lp;
+    }
 
     float h = e->b0 * s + e->z1;
     e->z1 = e->b1 * s - e->a1 * h;
@@ -93,4 +119,5 @@ void hrtf_clear(hrtf_ear *e)
     memset(e->ring, 0, sizeof e->ring);
     memset(e->pinna, 0, sizeof e->pinna);
     e->z1 = 0.0f;
+    e->x1 = e->x2 = 0.0f;
 }

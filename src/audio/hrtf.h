@@ -23,12 +23,24 @@ typedef struct hrtf_ear {
     float delay, sh_delay, sh_gain; /* samples, samples, gain */
     float b0, b1, a1, z1;           /* the head-shadow pole and zero */
     float p_delay[HRTF_PINNA], p_gain[HRTF_PINNA];
+    float hf_delay;           /* samples: the delay above the crossover (= delay unless aligned) */
+    float xb0, xb1, xa1, xa2; /* the crossover's low pass (b2 = b0) */
+    float x1, x2;
 } hrtf_ear;
 
 /* Designs one ear (right = 0 left, 1 right) for a source at (az, el) in
  * radians, the ambi.h convention, for a head of `radius` m at `rate` Hz.
  * Clears the state. */
 void hrtf_design(hrtf_ear *e, float az, float el, int right, float radius, uint32_t rate);
+
+/* Gives the ear a common delay of `hf_delay` samples above `fc` Hz,
+ * keeping its own below. A binaural decoder sums many virtual
+ * loudspeakers whose interaural delays differ; above about 1.5 kHz,
+ * where hearing no longer follows the delay, those sums comb-filter
+ * the presence band away. Sharing one delay there keeps the head
+ * model's tone (time alignment, Zaunschirm et al. 2018, CREDITS.md).
+ * Call after hrtf_design. */
+void hrtf_align(hrtf_ear *e, float hf_delay, float fc, uint32_t rate);
 
 /* One sample through the ear. */
 float hrtf_process(hrtf_ear *e, float x);
