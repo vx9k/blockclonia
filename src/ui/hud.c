@@ -1254,9 +1254,10 @@ static void death_screen(ui *u, const health *h)
     }
 }
 
-/* Out cold with the vest on: the vest's screen seen through the dark, the
- * trace narrowing as the brain's reserve goes, and its two keys drifting
- * further from the hand (health_panel_drift). */
+/* Out cold in arrest with the vest or the compressor on: the vest's
+ * screen seen through the dark, the trace narrowing as the brain's
+ * reserve goes, and the devices' keys drifting further from the hand
+ * (health_panel_drift). */
 static void arrest_view(ui *u, const health *h, const hud_state *s)
 {
     const float drift = health_panel_drift(h), t = s->clock; /* the frame clock: smooth at any rate */
@@ -1279,13 +1280,14 @@ static void arrest_view(ui *u, const health *h, const hud_state *s)
     else snprintf(b, sizeof b, "Compressor off");
     ui_text(u, (u->w - ui_text_width(b, 1)) * 0.5f + dx, y + rh + 8 + dy, 1, ui_rgba(200, 200, 210, (int)(200.0f * a)),
             b);
-    const char *keys = h->vest.queued ? "..."
-                       : h->vest.worn && h->cpr.worn
-                           ? (h->cpr.running ? "J  shock now     Z  stop CPR" : "J  shock now     Z  start CPR")
-                       : h->cpr.worn ? (h->cpr.running ? "Z  stop CPR" : "Z  start CPR")
-                                     : "J  shock now";
-    ui_text(u, (u->w - ui_text_width(keys, 1)) * 0.5f - dx, y + rh + 24 + dy, 1,
-            ui_rgba(150, 150, 165, (int)(170.0f * a)), keys);
+    const char *vest = h->defib.knob == DEFIB_KNOB_MANUAL ? "[ ]  knob   K  charge   J  shock   Y  sync"
+                                                          : "[ ]  knob   J  shock now";
+    const char *cpr = h->cpr.running ? "Z  stop CPR   - =  depth" : "Z  start CPR   - =  depth";
+    const char *k1 = h->vest.queued ? "..." : h->vest.worn ? vest : cpr;
+    const char *k2 = h->vest.queued || !h->vest.worn || !h->cpr.worn ? "" : cpr;
+    const uint32_t kc = ui_rgba(150, 150, 165, (int)(170.0f * a));
+    ui_text(u, (u->w - ui_text_width(k1, 1)) * 0.5f - dx, y + rh + 24 + dy, 1, kc, k1);
+    ui_text(u, (u->w - ui_text_width(k2, 1)) * 0.5f - dx, y + rh + 36 + dy, 1, kc, k2);
 }
 
 void hud_draw(ui *u, const health *h, hud_state *s)
@@ -1296,8 +1298,9 @@ void hud_draw(ui *u, const health *h, hud_state *s)
         return;
     }
     effects(u, h, s);
-    /* Out cold, only what the senses still reach: the vest's screen if it
-     * is worn, else nothing but the depth word effects() drew. */
+    /* Out cold, only what the senses still reach: in arrest, the worn
+     * devices' screen and keys; with a beating heart (watch only) nothing
+     * but the depth word effects() drew. */
     if (!health_awake(h)) {
         if (health_can_operate(h)) arrest_view(u, h, s);
     } else if (s->panel) panel(u, h, s);

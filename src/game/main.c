@@ -87,7 +87,7 @@ typedef struct {
     int panel;          /* health panel open */
     int sel_part;       /* body part selected in the panel */
     int treat;          /* treatment requested, -1 none */
-    int vest_key;       /* the vest's G or J, the compressor's U or Z, outside the panel; -1 none */
+    int vest_key;       /* a vest or compressor key (G J [ ] K Y, U Z - =) outside the panel; -1 none */
     int respawn;
     int give_up;        /* Space held long enough while dying */
     int screen;         /* menu screen, SCREEN_NONE while playing */
@@ -275,6 +275,16 @@ static void key_cb(SDL_Window *win, int key, int sc, int action, int mods)
         g_in.vest_key = TREAT_CPR;
     } else if (key == SDL_SCANCODE_Z) {
         g_in.vest_key = TREAT_CPR_RUN;
+    } else if (key == SDL_SCANCODE_RIGHTBRACKET || key == SDL_SCANCODE_LEFTBRACKET) {
+        /* The rest of the devices' controls, for when the heart stops:
+         * health_quick_key ignores them otherwise. */
+        g_in.vest_key = key == SDL_SCANCODE_RIGHTBRACKET ? TREAT_DEFIB_UP : TREAT_DEFIB_DOWN;
+    } else if (key == SDL_SCANCODE_K) {
+        g_in.vest_key = TREAT_DEFIB_CHARGE;
+    } else if (key == SDL_SCANCODE_Y) {
+        g_in.vest_key = TREAT_DEFIB_SYNC;
+    } else if (key == SDL_SCANCODE_MINUS || key == SDL_SCANCODE_EQUALS) {
+        g_in.vest_key = key == SDL_SCANCODE_EQUALS ? TREAT_CPR_DEEPER : TREAT_CPR_SHALLOWER;
     } else if (key == SDL_SCANCODE_T && g_in.mp_active) {
         g_in.chat_open = 2; /* 2: the T itself must not be typed */
         g_in.chat_len = 0;
@@ -1598,6 +1608,14 @@ static void frame_menus(game *g, double dt)
         }
         g->acc += dt;
     }
+    /* A stopped heart is the whole game while it lasts: no inventory and
+     * no hotbar, only the vest and the compressor (health_treat). */
+    const int arrest = mode_body(g->pl.mode) && health_heart_stopped(&g->hl);
+    if (arrest) {
+        g_in.inv_open = 0;
+        g_in.slot = -1;
+        if (!g_in.panel) g_in.scroll = 0;
+    }
     /* The inventory screen frees the cursor; closing it takes it back. */
     if (g_in.inv_open && !g->inv_was_open) {
         set_captured(g->win, 0);
@@ -2803,7 +2821,10 @@ static int draw_overlay(game *g, double dt, double alpha)
     if (!on_title) hud_draw(&u, &g->hl, hs);
     if (hs->pick_part >= 0) g_in.sel_part = hs->pick_part;
     if (hs->pick_treat >= 0) g_in.treat = hs->pick_treat;
-    if (!on_title && !g->hl.dead && !g_in.panel && !g_in.inv_open) invui_hotbar(&u, &g->iu, &g->inv, (float)dt);
+    /* No hotbar while the heart is stopped: nothing in it answers then. */
+    const int stopped = mode_body(g->pl.mode) && health_heart_stopped(&g->hl);
+    if (!on_title && !g->hl.dead && !g_in.panel && !g_in.inv_open && !stopped)
+        invui_hotbar(&u, &g->iu, &g->inv, (float)dt);
     if (g_in.inv_open && !g->in_menu && !g->hl.dead) {
         invui_input in = {mx,
                           my,

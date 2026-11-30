@@ -170,7 +170,7 @@ gives the drug something to act on, and so when it lands.
 ## Order
 
 1. **The engine and the arrest drugs,** inside the resuscitation
-   series (its step 4), with the old drug code migrated onto the
+   series (its step 5), with the old drug code migrated onto the
    engine.
 2. **Then themed pull requests next to the illness each group needs:**
    - heart attack with aspirin and nitroglycerin;

@@ -230,6 +230,27 @@ player how bad it is, with no number.
 
 ### After you pass out
 
+Why you are out decides what you can do (decided 2026-11-30):
+
+- **Out cold because the heart has stopped** (VF, pulseless VT, PEA,
+  asystole): the arrest view, with the heart view below and the
+  resuscitation panels beside it. This is the only case where the
+  realism break applies.
+- **Out cold with a beating heart** (a faint, hypoxia, a head blow,
+  drugs, cold): watch only. The heart view shows it beating, and no
+  control answers, not even the vest's keys. You wait to come round, or
+  hold Space to give up when dying.
+
+In the arrest itself:
+
+- **Only the resuscitation panels answer:** AED, manual and
+  synchronised defibrillation (mode, energy dial, charge, shock,
+  disarm) and the compression device (start, stop, depth). Nothing
+  else: no bandages, splints or other treatments, no medical bag, no
+  inventory, no hotbar. It holds awake or out cold, from the moment the
+  heart stops until a pulse returns, so a stopped heart is the whole
+  game while it lasts. Drugs join these panels in step 5, the arrest
+  drugs only.
 - **The defibrillator panel stays usable** (the deliberate break from
   realism), shown in a dim arrest view.
 - **It degrades** as the brain starves:
@@ -242,6 +263,69 @@ player how bad it is, with no number.
 - **With no vest on,** nothing is operable: watch, or hold Space to
   give up.
 - **Death** stays the brain's call (#148).
+
+### The heart view
+
+An anatomically correct heart, drawn live from the simulation, shown
+whenever the heart has stopped: beside the alarm while you are still
+awake, and as the centre of the arrest view once you are out. With a
+beating heart it shows only when you are out cold (watch only, above).
+It is hidden the rest of the time.
+
+- **What is drawn:** a frontal cutaway with:
+  - the four chambers, the septum, and walls of true relative
+    thickness (the left ventricle about three times the right);
+  - the four valves (tricuspid, pulmonary, mitral, aortic) with
+    leaflets that open and close;
+  - the great vessels (venae cavae, pulmonary trunk and arteries,
+    pulmonary veins, aorta and its arch);
+  - the coronary arteries on the surface;
+  - the conduction system (sinus node, AV node, His bundle, bundle
+    branches, Purkinje fibres) as a faint line that lights up as
+    each activation passes.
+- **Everything moves from the simulation, nothing is canned:**
+  - *Chamber size* follows the volumes `circulation.c` integrates
+    for RA, RV, LA and LV, so filling, ejection, a heart that barely
+    fills (PVT) and a heart that fills and never ejects (PEA) look
+    like what they are.
+  - *Valves* open when blood crosses them (the flow between
+    compartments) and shut when it stops.
+  - *The conduction lights* follow the activation times
+    `conduction.c` already keeps: a sinus beat sweeps from the sinus
+    node down, complete heart block shows the atria and ventricles out
+    of step, and AF sets the atria flickering.
+  - *VF* is a fast, uneven shimmer across the ventricular walls, its
+    size following `vf_coarse` (coarse at first, fine as it tires).
+    Asystole is still.
+  - *Compressions* squeeze both ventricles at the device's rate and
+    depth. A shock flashes the whole conduction system white, and the
+    walls jolt.
+  - *Damage* tints the wall: `ischemia` as dusky blue-red, `stun` as a
+    paler, slower-moving region, `scar` as fixed grey that does not
+    contract.
+  - *Blood colour:* oxygenated red on the left, dark venous red on the
+    right, both darkening as saturation falls.
+- **Readable, not a lecture:** small labels for the chambers and the
+  rhythm name sit at the edge. The labels go with the Guided help level
+  (step 5). On Reference and None the heart is drawn without them.
+- **Out cold** it is seen through the same darkness as the rest of the
+  view (the narrowing tunnel, blur and drift that grow as the brain
+  starves), so it fades as the code drags on.
+- **The look of the arrest is its own** (decided 2026-11-30): it does
+  not use the field-kit plates from [ui.md](ui.md). It is meant to be
+  frightening, so almost all of the interface is stripped away:
+  - a dark, wet, organic ground of flesh and blood, with veins that
+    creep in from the edges as the brain starves;
+  - the heart as the only large thing on screen;
+  - the controls as a few faint words in the dark (the dial's
+    positions, charge, shock, compressions, depth), with no boxes,
+    bevels or buttons, and a thin red ECG line at the bottom;
+  - a shock flashes the screen white and jolts it.
+- **How it is drawn:** 2D vector shapes in the `ui` batch (quads), no
+  new shader, so it costs nothing on the renderer and stays testable
+  headless: the geometry is a pure function of the health state, and
+  tests check that it follows the state (chamber area with volume,
+  valve open and shut, conduction timing).
 
 ### The gear
 
@@ -415,13 +499,18 @@ Each step is one playable pull request:
    - Ribs.
    - Myocardial stunning and scar, brain after-effects, the
      post-pulse spell.
-4. **Drugs and the guide.**
+4. **The heart view and cardiac-only control.**
+   - The rule above: in arrest, only the AED, manual and compression
+     panels answer, awake or out cold; a beating heart out cold is
+     watch-only.
+   - The live anatomical heart view, beside the panels.
+5. **Drugs and the guide.**
    - The shared drug engine from [drugs.md](drugs.md): routes,
      kinetics, interactions, the chart, and picking a drug, a dose and a
      route.
    - The rack and the five arrest drugs.
    - The help-level setting.
-5. **Rescuing others.**
+6. **Rescuing others.**
    - Targeting another player and the new multiplayer operation.
    - Hands-on CPR with rescuer fatigue.
    - Putting gear on another player.
