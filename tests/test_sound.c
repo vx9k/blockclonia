@@ -74,7 +74,7 @@ static void test_bank(void)
     CHECK(synth_build(bp, 7) == 0);
     printf("  sound bank: %.1f ms to synthesise, %.2f MB of samples\n", bp->build_ms,
            (double)bp->used * 2.0 / 1048576.0);
-    CHECK(bp->used * 2u < 5u * 1048576u);
+    CHECK(bp->used * 2u < 6u * 1048576u);
     /* Every sound and material has a playable, non-silent clip. */
     for (int id = 0; id < SND_COUNT; id++)
         for (int m = 0; m < MAT_COUNT; m++)
@@ -108,6 +108,156 @@ static void test_bank(void)
     synth_free(bp);
     mem_free(cp);
     mem_free(bp);
+}
+
+/* Every clip rings out before it ends: what its closing 6 ms fade
+ * touches is already 50 dB under its peak, so the fade never cuts a sound
+ * that is still ringing (footsteps were faded out 44-49 dB down). */
+static void test_bank_tails(void)
+{
+    synth_bank *bp = mem_alloc(sizeof *bp);
+    CHECK(synth_build(bp, 7) == 0);
+    const uint32_t fade = SYNTH_RATE * 6u / 1000u;
+    int cut = 0;
+    for (int id = 0; id < SND_COUNT; id++)
+        for (int m = 0; m < MAT_COUNT; m++)
+            for (int v = 0; v < SYNTH_VARIANTS; v++) {
+                const synth_clip *c = synth_get(bp, id, (synth_material)m, v);
+                int peak = 1, end = 0;
+                for (uint32_t i = 0; i < c->len; i++) peak = abs(c->pcm[i]) > peak ? abs(c->pcm[i]) : peak;
+                for (uint32_t i = c->len > fade ? c->len - fade : 0; i < c->len; i++)
+                    end = abs(c->pcm[i]) > end ? abs(c->pcm[i]) : end;
+                if (end * 316 > peak) { /* -50 dB */
+                    if (cut < 8) printf("  cut while ringing: sound %d material %d: %d of %d\n", id, m, end, peak);
+                    cut++;
+                }
+            }
+    CHECK(cut == 0);
+    synth_free(bp);
+    mem_free(bp);
+}
+
+/* A clip's level over `len` samples from `at`, in dB under its peak. */
+static double clip_db(const synth_clip *c, uint32_t at, uint32_t len)
+{
+    double peak = 1.0, sum = 0.0;
+    for (uint32_t i = 0; i < c->len; i++) peak = fmax(peak, fabs((double)c->pcm[i]));
+    for (uint32_t i = at; i < at + len && i < c->len; i++) sum += (double)c->pcm[i] * c->pcm[i];
+    return 10.0 * log10(sum / (double)len + 1e-9) - 20.0 * log10(peak);
+}
+
+/* No clip stops mid-ring: past its peak, while it is above -60 dB, no
+ * 10 ms falls 30 dB under the 10 ms before it while that one was still at
+ * full level in its last 2.5 ms (a taper is not a cut). The shot's late
+ * rumble used to stop dead 0.85 s in, 47 dB down, and leave the clip
+ * silent. Material sounds are left out: a crunch ends with its last
+ * grain, as a real one does, and so does chewing between bites. */
+static void test_bank_no_cliffs(void)
+{
+    synth_bank *bp = mem_alloc(sizeof *bp);
+    CHECK(synth_build(bp, 7) == 0);
+    const uint32_t block = SYNTH_RATE / 100u; /* 10 ms */
+    int cliffs = 0;
+    for (int id = 0; id < SND_COUNT; id++)
+        for (int v = 0; v < SYNTH_VARIANTS && !synth_has_materials(id) && id != SND_EAT; v++) {
+            const synth_clip *c = synth_get(bp, id, MAT_GENERIC, v);
+            double prev = -200.0, top = -200.0;
+            for (uint32_t at = 0; at + block <= c->len; at += block) {
+                const double db = clip_db(c, at, block);
+                if (top > db && prev > -60.0 && db < prev - 30.0 &&
+                    clip_db(c, at - block / 4u, block / 4u) > prev - 6.0) {
+                    if (cliffs < 8)
+                        printf("  cliff: sound %d at %.2f s: %.1f -> %.1f dB\n", id, (double)at / SYNTH_RATE, prev, db);
+                    cliffs++;
+                }
+                top = fmax(top, db);
+                prev = db;
+            }
+        }
+    CHECK(cliffs == 0);
+    synth_free(bp);
+    mem_free(bp);
+}
+
+/* The hurt grunt, which its recipe stops mid-voice, dies away over its
+ * last 100 ms: every 25 ms is quieter than the one before, and the last
+ * is 60 dB under the voice. */
+static void test_bank_voice_fades(void)
+{
+    synth_bank *bp = mem_alloc(sizeof *bp);
+    CHECK(synth_build(bp, 7) == 0);
+    const uint32_t block = SYNTH_RATE / 40u; /* 25 ms */
+    for (int v = 0; v < SYNTH_VARIANTS; v++) {
+        const synth_clip *c = synth_get(bp, SND_HURT, MAT_GENERIC, v);
+        CHECK(c->len > 4u * block);
+        double prev = 0.0;
+        for (uint32_t k = 4; k >= 1; k--) {
+            const double db = clip_db(c, c->len - k * block, block);
+            printf("  hurt %d: %.1f dB %u ms from the end\n", v, db, k * 25u);
+            CHECK(db < prev);
+            prev = db;
+        }
+        CHECK(prev < -60.0);
+    }
+    synth_free(bp);
+    mem_free(bp);
+}
+
+/* Clips end where they fall silent, not after a stretch of silence: the
+ * 24 ms before the closing fade still holds the last of the sound. A
+ * clip padded with silence would cost memory and voices for nothing. */
+static void test_bank_trimmed(void)
+{
+    synth_bank *bp = mem_alloc(sizeof *bp);
+    CHECK(synth_build(bp, 7) == 0);
+    const uint32_t fade = SYNTH_RATE * 6u / 1000u, win = SYNTH_RATE * 24u / 1000u;
+    int padded = 0;
+    for (int id = 0; id < SND_COUNT; id++)
+        for (int m = 0; m < MAT_COUNT; m++)
+            for (int v = 0; v < SYNTH_VARIANTS; v++) {
+                const synth_clip *c = synth_get(bp, id, (synth_material)m, v);
+                if (c->len < fade + win) continue;
+                int last = 0;
+                for (uint32_t i = c->len - fade - win; i < c->len - fade; i++)
+                    last = abs(c->pcm[i]) > last ? abs(c->pcm[i]) : last;
+                padded += last < 16; /* 32000 is the peak: -66 dB */
+            }
+    CHECK(padded == 0);
+    synth_free(bp);
+    mem_free(bp);
+}
+
+/* Banks baked on two threads at once match one baked alone: the reach
+ * each bake keeps of its scratch buffer is its own. */
+typedef struct {
+    synth_bank *bank;
+    uint32_t seed;
+} bake_job;
+
+static void bake_run(void *arg)
+{
+    bake_job *j = arg;
+    synth_build(j->bank, j->seed);
+}
+
+static void test_bank_threads(void)
+{
+    synth_bank *alone = mem_alloc(sizeof *alone), *a = mem_alloc(sizeof *a), *b = mem_alloc(sizeof *b);
+    CHECK(synth_build(alone, 7) == 0);
+    bake_job ja = {a, 7}, jb = {b, 7};
+    os_thread t = {0};
+    CHECK(os_thread_start(&t, bake_run, &ja) == 0);
+    bake_run(&jb);
+    os_thread_join(t);
+    CHECK(a->used == alone->used && b->used == alone->used);
+    CHECK(memcmp(a->pcm, alone->pcm, (size_t)alone->used * 2u) == 0);
+    CHECK(memcmp(b->pcm, alone->pcm, (size_t)alone->used * 2u) == 0);
+    synth_free(alone);
+    synth_free(a);
+    synth_free(b);
+    mem_free(alone);
+    mem_free(a);
+    mem_free(b);
 }
 
 static void test_mixing(void)
@@ -504,6 +654,11 @@ void test_sound_all(void)
     test_mix_degrade_hysteresis();
     test_mix_take();
     test_bank();
+    test_bank_tails();
+    test_bank_no_cliffs();
+    test_bank_voice_fades();
+    test_bank_trimmed();
+    test_bank_threads();
     test_mixing();
     test_mix_binaural_side();
     test_mix_ambix_direction();

@@ -20,8 +20,12 @@
  * - chirps (swept sines) for bubbles and pops, and a pulse train through
  *   two formant filters for the hurt grunt.
  *
- * Every clip gets a DC blocker, short fades so it never clicks, and is
- * normalised to full 16-bit scale; its playback gain lives in the clip.
+ * Every component rings out to 60 dB under its peak, past the length
+ * its recipe gives the clip if need be, and the clip ends where the
+ * whole has fallen 60 dB under its peak: cutting a sound that is still
+ * ringing is audible however short the fade. Every clip gets a DC
+ * blocker, short fades so it never clicks, and is normalised to full
+ * 16-bit scale; its playback gain lives in the clip.
  * Everything is deterministic for a seed. */
 
 _Static_assert(SND_COUNT <= 32, "synth_bank.clip has room for 32 sound ids");
@@ -48,6 +52,30 @@ static float rnd(rng_t *r) /* 0..1 */
 static float rnd_s(rng_t *r) { return rnd(r) * 2.0f - 1.0f; } /* -1..1 */
 
 static int secs(float s) { return (int)(s * FS); }
+
+/* A component's length: at least `len`, and long enough for a decay of
+ * time constant d to fall 60 dB under its peak, so it never stops
+ * mid-ring. e^-8.3 is 72 dB under the start: an attack as slow as the
+ * decay holds the envelope's peak 12 dB under it. Capped at the scratch
+ * buffer: a near-endless decay (a sustained component) would overflow. */
+static int ring(int len, float d)
+{
+    const int rung = secs(fminf(d * 8.3f, MAX_CLIP_S));
+    return len > rung ? len : rung;
+}
+
+/* How far the clip being built reaches into the scratch buffer, so finish
+ * need not search it for the end. Per thread: banks may bake in parallel. */
+static _Thread_local int g_reach;
+
+/* A component of `len` samples at `at`: clipped to the scratch buffer, and
+ * its end noted in g_reach. */
+static int clip_span(int at, int len)
+{
+    int end = at + len < MAX_CLIP ? at + len : MAX_CLIP;
+    if (end > g_reach) g_reach = end;
+    return end - at;
+}
 
 /* Attack-decay envelope, (1 - e^(-t/a)) e^(-t/d), stepped by running
  * products instead of two exponentials a sample. */
@@ -92,11 +120,12 @@ static float pole(float f) { return 1.0f - expf(-TAU * f / FS); }
 
 /* Noise shaped by a high pass (hp Hz, 0 none) and a two-pole low pass (lp
  * Hz), under an attack/decay envelope, added at `at`. */
-static void add_noise(float *buf, int n, int at, int len, float amp, float hp, float lp, float a, float d, rng_t *r)
+static void add_noise(float *buf, int at, int len, float amp, float hp, float lp, float a, float d, rng_t *r)
 {
     float ch = hp > 0.0f ? pole(hp) : 0.0f, cl = pole(lp), h = 0.0f, l1 = 0.0f, l2 = 0.0f;
     env e = env_start(a, d);
-    for (int i = 0; i < len && at + i < n; i++) {
+    len = clip_span(at, ring(len, d));
+    for (int i = 0; i < len; i++) {
         float x = rnd_s(r);
         h += ch * (x - h);
         x -= h; /* high pass: what the slow follower misses */
@@ -107,11 +136,12 @@ static void add_noise(float *buf, int n, int at, int len, float amp, float hp, f
 }
 
 /* Band-passed noise (centre f, quality q) under an envelope. */
-static void add_band(float *buf, int n, int at, int len, float amp, float f, float q, float a, float d, rng_t *r)
+static void add_band(float *buf, int at, int len, float amp, float f, float q, float a, float d, rng_t *r)
 {
     biquad b = bandpass(f, q);
     env e = env_start(a, d);
-    for (int i = 0; i < len && at + i < n; i++) buf[at + i] += amp * bq_run(&b, rnd_s(r)) * env_next(&e);
+    len = clip_span(at, ring(len, d));
+    for (int i = 0; i < len; i++) buf[at + i] += amp * bq_run(&b, rnd_s(r)) * env_next(&e);
 }
 
 /* Damped modes: frequency, decay (s), relative amplitude. */
@@ -119,7 +149,7 @@ typedef struct {
     float f, tau, amp;
 } mode;
 
-static void add_modes(float *buf, int n, int at, float amp, const mode *m, int count, float pitch, rng_t *r)
+static void add_modes(float *buf, int at, float amp, const mode *m, int count, float pitch, rng_t *r)
 {
     for (int k = 0; k < count; k++) {
         float f = m[k].f * pitch * (1.0f + 0.03f * rnd_s(r)), w = TAU * f / FS, ph = rnd(r) * TAU;
@@ -130,7 +160,8 @@ static void add_modes(float *buf, int n, int at, float amp, const mode *m, int c
         float c = expf(-1.0f / (m[k].tau * FS)), g = amp * m[k].amp;
         float k1 = 2.0f * c * cosf(w), k2 = c * c;
         float y0 = g * sinf(ph), y1 = g * c * sinf(ph + w);
-        for (int i = 0; i < len && at + i < n; i++) {
+        len = clip_span(at, len);
+        for (int i = 0; i < len; i++) {
             buf[at + i] += y0;
             float y2 = k1 * y1 - k2 * y0;
             y0 = y1;
@@ -140,8 +171,7 @@ static void add_modes(float *buf, int n, int at, float amp, const mode *m, int c
 }
 
 /* Many tiny bursts spread over `span` samples: crunch and crumble. */
-static void add_grains(float *buf, int n, int at, int span, int count, float grain_s, float f, float q, float amp,
-                       rng_t *r)
+static void add_grains(float *buf, int at, int span, int count, float grain_s, float f, float q, float amp, rng_t *r)
 {
     for (int g = 0; g < count; g++) {
         /* Grains bunch towards the start, like a foot settling. */
@@ -150,7 +180,8 @@ static void add_grains(float *buf, int n, int at, int span, int count, float gra
         float a = amp * (0.3f + 0.7f * rnd(r));
         biquad b = bandpass(f * (0.7f + 0.6f * rnd(r)), q);
         int len = secs(grain_s * (0.5f + rnd(r)));
-        for (int i = 0; i < len && start + i < n; i++) {
+        len = clip_span(start, len);
+        for (int i = 0; i < len; i++) {
             float w = sinf(3.14159265f * (float)i / (float)len); /* half-sine window */
             buf[start + i] += a * w * bq_run(&b, rnd_s(r));
         }
@@ -158,35 +189,38 @@ static void add_grains(float *buf, int n, int at, int span, int count, float gra
 }
 
 /* A sine sweeping f0 -> f1, decaying with d: bubbles, pops, squeaks. */
-static void add_chirp(float *buf, int n, int at, int len, float f0, float f1, float amp, float d)
+static void add_chirp(float *buf, int at, int len, float f0, float f1, float amp, float d)
 {
     float ph = 0.0f;
     env e = env_start(0.002f, d);
-    for (int i = 0; i < len && at + i < n; i++) {
-        float t = (float)i / (float)len, f = f0 + (f1 - f0) * t;
+    const int sweep = len;
+    len = clip_span(at, ring(len, d));
+    for (int i = 0; i < len; i++) {
+        float t = fminf(1.0f, (float)i / (float)sweep), f = f0 + (f1 - f0) * t;
         ph += TAU * f / FS;
         buf[at + i] += amp * sinf(ph) * env_next(&e);
     }
 }
 
 /* A low body thump: a sine that drops in pitch, plus a little noise. */
-static void add_thump(float *buf, int n, int at, float f, float amp, float d, rng_t *r)
+static void add_thump(float *buf, int at, float f, float amp, float d, rng_t *r)
 {
-    int len = secs(d * 6.0f);
+    int len = ring(0, d);
     float ph = 0.0f, fall = 1.0f, dc = expf(-1.0f / (0.015f * FS));
     env e = env_start(0.002f, d);
-    for (int i = 0; i < len && at + i < n; i++) {
+    len = clip_span(at, len);
+    for (int i = 0; i < len; i++) {
         ph += TAU * f * (1.0f + 0.6f * fall) / FS;
         fall = fall > 1e-20f ? fall * dc : 0.0f;
         buf[at + i] += amp * sinf(ph) * env_next(&e);
     }
-    add_noise(buf, n, at, len, amp * 0.3f, 0.0f, f * 3.0f, 0.001f, d * 0.6f, r);
+    add_noise(buf, at, len, amp * 0.3f, 0.0f, f * 3.0f, 0.001f, d * 0.6f, r);
 }
 
 /* A very short broadband click: the contact of two hard things. */
-static void add_click(float *buf, int n, int at, float amp, float bright, rng_t *r)
+static void add_click(float *buf, int at, float amp, float bright, rng_t *r)
 {
-    add_noise(buf, n, at, secs(0.006f), amp, 400.0f, 3000.0f + 9000.0f * bright, 0.0002f, 0.0012f, r);
+    add_noise(buf, at, secs(0.006f), amp, 400.0f, 3000.0f + 9000.0f * bright, 0.0002f, 0.0012f, r);
 }
 
 /* ------------------------------------------------------------ finishing */
@@ -201,21 +235,44 @@ static float level_to(const float *buf, int n, float k, float lufs)
     return fminf(8.0f, powf(10.0f, (lufs - now) / 20.0f));
 }
 
-/* DC blocker, fades, normalisation to full scale; appends to the bank. */
+/* DC blocker, then the clip ends where it has fallen 60 dB under its
+ * peak, with a 6 ms fade. A recipe that stops while its sound still rings
+ * (a voice synthesized for a fixed time) instead fades over its last
+ * 100 ms, so it dies away rather than stopping. Normalised to full scale,
+ * appended to the bank, and buf is left zeroed for the next clip. n is
+ * the recipe's length, which the rings of its components may outlast. */
 static synth_clip finish(synth_bank *b, float *buf, int n, float lufs)
 {
     synth_clip c = {NULL, 0, 0.0f};
-    if (n <= 0 || b->used + (uint32_t)n > b->cap) return c;
-    float x1 = 0.0f, y1 = 0.0f, peak = 1e-9f, rdc = 1.0f - TAU * 25.0f / FS;
-    int fin = secs(0.0015f), fout = secs(0.006f);
-    for (int i = 0; i < n; i++) {
+    const int all = g_reach > n ? g_reach : n;
+    g_reach = 0;
+    float x1 = 0.0f, y1 = 0.0f, top = 1e-9f, rdc = 1.0f - TAU * 25.0f / FS;
+    for (int i = 0; i < all; i++) {
         float y = buf[i] - x1 + rdc * y1;
         x1 = buf[i];
         y1 = y;
-        if (i < fin) y *= (float)i / (float)fin;
-        if (i >= n - fout) y *= (float)(n - 1 - i) / (float)fout;
         buf[i] = y;
-        peak = fmaxf(peak, fabsf(y));
+        top = fmaxf(top, fabsf(y));
+    }
+    int quiet = all, fin = secs(0.0015f), fout = secs(0.006f);
+    while (quiet > 0 && fabsf(buf[quiet - 1]) < top * 1e-3f) quiet--;
+    if (quiet + fout <= all) n = quiet + fout;
+    else {
+        n = all;
+        fout = secs(0.1f) < n / 3 ? secs(0.1f) : n / 3;
+    }
+    if (n <= 0 || b->used + (uint32_t)n > b->cap) {
+        memset(buf, 0, sizeof(float) * (size_t)all);
+        return c;
+    }
+    float peak = 1e-9f;
+    for (int i = 0; i < n; i++) {
+        if (i < fin) buf[i] *= (float)i / (float)fin;
+        if (i >= n - fout) {
+            float w = (float)(n - 1 - i) / (float)fout;
+            buf[i] *= w * w;
+        }
+        peak = fmaxf(peak, fabsf(buf[i]));
     }
     int16_t *dst = b->pcm + b->used;
     float k = 32000.0f / peak;
@@ -224,6 +281,7 @@ static synth_clip finish(synth_bank *b, float *buf, int n, float lufs)
     c.pcm = dst;
     c.len = (uint32_t)n;
     c.gain = level_to(buf, n, k, lufs);
+    memset(buf, 0, sizeof(float) * (size_t)all);
     return c;
 }
 
@@ -306,46 +364,45 @@ static int material_hit(float *buf, synth_material m, hit_style s, rng_t *r)
     int crumble = (int)(s.crumble * 30.0f);
     switch (m) {
     case MAT_GRASS:
-        add_noise(buf, n, 0, n, 0.8f, 1800.0f, 7000.0f, 0.004f, d * 0.8f, r);
-        add_grains(buf, n, 0, n / 2, 6 + crumble, 0.004f, 3000.0f, 1.5f, 0.5f, r);
-        add_thump(buf, n, 0, 110.0f * low, body * 0.5f, d * 0.5f, r);
+        add_noise(buf, 0, n, 0.8f, 1800.0f, 7000.0f, 0.004f, d * 0.8f, r);
+        add_grains(buf, 0, n / 2, 6 + crumble, 0.004f, 3000.0f, 1.5f, 0.5f, r);
+        add_thump(buf, 0, 110.0f * low, body * 0.5f, d * 0.5f, r);
         break;
     case MAT_LEAVES:
-        add_noise(buf, n, 0, n, 0.7f, 2500.0f, 9000.0f, 0.006f, d * 1.2f, r);
-        add_grains(buf, n, 0, n * 3 / 4, 18 + crumble, 0.003f, 4200.0f, 2.0f, 0.4f, r);
+        add_noise(buf, 0, n, 0.7f, 2500.0f, 9000.0f, 0.006f, d * 1.2f, r);
+        add_grains(buf, 0, n * 3 / 4, 18 + crumble, 0.003f, 4200.0f, 2.0f, 0.4f, r);
         break;
     case MAT_SAND:
-        add_grains(buf, n, 0, n * 2 / 3, 55 + crumble * 3, 0.0015f, 4200.0f, 1.2f, 0.5f, r);
-        add_noise(buf, n, 0, n, 0.35f, 0.0f, 700.0f, 0.004f, d * 0.6f, r);
+        add_grains(buf, 0, n * 2 / 3, 55 + crumble * 3, 0.0015f, 4200.0f, 1.2f, 0.5f, r);
+        add_noise(buf, 0, n, 0.35f, 0.0f, 700.0f, 0.004f, d * 0.6f, r);
         break;
     case MAT_GRAVEL:
-        add_grains(buf, n, 0, n * 2 / 3, 24 + crumble * 2, 0.004f, 2200.0f, 1.5f, 0.8f, r);
-        add_thump(buf, n, 0, 120.0f * low, body * 0.5f, d * 0.4f, r);
+        add_grains(buf, 0, n * 2 / 3, 24 + crumble * 2, 0.004f, 2200.0f, 1.5f, 0.8f, r);
+        add_thump(buf, 0, 120.0f * low, body * 0.5f, d * 0.4f, r);
         break;
     case MAT_SNOW:
-        add_grains(buf, n, 0, n * 2 / 3, 34 + crumble * 2, 0.003f, 1400.0f, 2.0f, 0.6f, r);
+        add_grains(buf, 0, n * 2 / 3, 34 + crumble * 2, 0.003f, 1400.0f, 2.0f, 0.6f, r);
         for (int k = 0; k < 2; k++)
-            add_chirp(buf, n, secs(0.01f + 0.04f * rnd(r)), secs(0.025f), 800.0f, 1300.0f + 300.0f * rnd(r), 0.08f,
-                      0.01f);
-        add_noise(buf, n, 0, n, 0.25f, 0.0f, 900.0f, 0.004f, d * 0.6f, r);
+            add_chirp(buf, secs(0.01f + 0.04f * rnd(r)), secs(0.025f), 800.0f, 1300.0f + 300.0f * rnd(r), 0.08f, 0.01f);
+        add_noise(buf, 0, n, 0.25f, 0.0f, 900.0f, 0.004f, d * 0.6f, r);
         break;
     case MAT_STONE: {
         static const mode M[] = {{1900, 0.010f, 1.0f},
                                  {3100, 0.007f, 0.6f},
                                  {4700, 0.005f, 0.4f},
                                  {6200, 0.004f, 0.3f}};
-        add_click(buf, n, 0, 0.9f, s.bright, r);
-        add_modes(buf, n, 0, 0.45f, M, 4, low, r);
-        add_thump(buf, n, 0, 140.0f * low, body * 0.6f, d * 0.35f, r);
-        add_grains(buf, n, secs(0.01f), n * 3 / 4, crumble * 2, 0.003f, 3500.0f, 1.8f, 0.6f, r);
+        add_click(buf, 0, 0.9f, s.bright, r);
+        add_modes(buf, 0, 0.45f, M, 4, low, r);
+        add_thump(buf, 0, 140.0f * low, body * 0.6f, d * 0.35f, r);
+        add_grains(buf, secs(0.01f), n * 3 / 4, crumble * 2, 0.003f, 3500.0f, 1.8f, 0.6f, r);
         break;
     }
     case MAT_WOOD: {
         static const mode M[] = {
             {190, 0.045f, 1.0f}, {430, 0.030f, 0.7f}, {760, 0.020f, 0.5f}, {1350, 0.012f, 0.35f}, {2100, 0.008f, 0.2f}};
-        add_click(buf, n, 0, 0.5f, s.bright * 0.6f, r);
-        add_modes(buf, n, 0, 0.8f, M, 5, low * (0.9f + 0.2f * rnd(r)), r);
-        add_grains(buf, n, secs(0.02f), n * 3 / 4, crumble, 0.006f, 1600.0f, 1.2f, 0.5f, r); /* splinters */
+        add_click(buf, 0, 0.5f, s.bright * 0.6f, r);
+        add_modes(buf, 0, 0.8f, M, 5, low * (0.9f + 0.2f * rnd(r)), r);
+        add_grains(buf, secs(0.02f), n * 3 / 4, crumble, 0.006f, 1600.0f, 1.2f, 0.5f, r); /* splinters */
         break;
     }
     case MAT_GLASS: {
@@ -354,24 +411,24 @@ static int material_hit(float *buf, synth_material m, hit_style s, rng_t *r)
                                  {5900, 0.05f, 0.5f},
                                  {8200, 0.035f, 0.35f},
                                  {10400, 0.025f, 0.2f}};
-        add_click(buf, n, 0, 0.5f, 1.0f, r);
-        add_modes(buf, n, 0, 0.5f, M, 5, 0.85f + 0.3f * rnd(r), r);
+        add_click(buf, 0, 0.5f, 1.0f, r);
+        add_modes(buf, 0, 0.5f, M, 5, 0.85f + 0.3f * rnd(r), r);
         break;
     }
     case MAT_WATER:
-        add_band(buf, n, 0, n, 0.9f, 700.0f, 0.8f, 0.01f, d, r);
+        add_band(buf, 0, n, 0.9f, 700.0f, 0.8f, 0.01f, d, r);
         for (int k = 0; k < 4; k++)
-            add_chirp(buf, n, secs(0.02f + s.dur * 0.6f * rnd(r)), secs(0.03f), 350.0f + 200.0f * rnd(r),
+            add_chirp(buf, secs(0.02f + s.dur * 0.6f * rnd(r)), secs(0.03f), 350.0f + 200.0f * rnd(r),
                       800.0f + 400.0f * rnd(r), 0.3f, 0.012f);
         break;
     default: /* dirt, and anything else */
-        add_band(buf, n, 0, n, 0.9f, 380.0f * low, 0.7f, 0.003f, d * 0.7f, r);
-        add_band(buf, n, 0, n, 0.4f, 950.0f, 1.0f, 0.002f, d * 0.4f, r);
-        add_grains(buf, n, 0, n / 2, 5 + crumble, 0.005f, 1300.0f, 1.2f, 0.5f, r);
-        add_thump(buf, n, 0, 90.0f * low, body * 0.6f, d * 0.5f, r);
+        add_band(buf, 0, n, 0.9f, 380.0f * low, 0.7f, 0.003f, d * 0.7f, r);
+        add_band(buf, 0, n, 0.4f, 950.0f, 1.0f, 0.002f, d * 0.4f, r);
+        add_grains(buf, 0, n / 2, 5 + crumble, 0.005f, 1300.0f, 1.2f, 0.5f, r);
+        add_thump(buf, 0, 90.0f * low, body * 0.6f, d * 0.5f, r);
         break;
     }
-    if (s.heavy > 1.2f) add_thump(buf, n, 0, 55.0f, 0.9f, 0.12f, r); /* a big block: the ground booms */
+    if (s.heavy > 1.2f) add_thump(buf, 0, 55.0f, 0.9f, 0.12f, r); /* a big block: the ground booms */
     return n;
 }
 
@@ -381,12 +438,12 @@ static int shatter(float *buf, rng_t *r)
 {
     int n = secs(0.9f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_noise(buf, n, 0, secs(0.2f), 0.8f, 2000.0f, 12000.0f, 0.001f, 0.05f, r);
+    add_noise(buf, 0, secs(0.2f), 0.8f, 2000.0f, 12000.0f, 0.001f, 0.05f, r);
     for (int k = 0; k < 70; k++) {
         float u = rnd(r);
         mode m[2] = {{3000.0f + 6000.0f * rnd(r), 0.02f + 0.1f * rnd(r), 1.0f},
                      {5000.0f + 5000.0f * rnd(r), 0.01f + 0.05f * rnd(r), 0.5f}};
-        add_modes(buf, n, (int)((float)secs(0.6f) * u * u), 0.12f + 0.2f * rnd(r), m, 2, 1.0f, r);
+        add_modes(buf, (int)((float)secs(0.6f) * u * u), 0.12f + 0.2f * rnd(r), m, 2, 1.0f, r);
     }
     return n;
 }
@@ -395,11 +452,11 @@ static int splash(float *buf, rng_t *r)
 {
     int n = secs(0.9f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_noise(buf, n, 0, secs(0.35f), 1.0f, 300.0f, 5000.0f, 0.005f, 0.08f, r);
-    add_band(buf, n, 0, secs(0.5f), 0.6f, 500.0f, 0.7f, 0.01f, 0.15f, r);
+    add_noise(buf, 0, secs(0.35f), 1.0f, 300.0f, 5000.0f, 0.005f, 0.08f, r);
+    add_band(buf, 0, secs(0.5f), 0.6f, 500.0f, 0.7f, 0.01f, 0.15f, r);
     for (int k = 0; k < 18; k++) {
         float u = rnd(r);
-        add_chirp(buf, n, secs(0.05f + 0.7f * u * u), secs(0.02f + 0.03f * rnd(r)), 300.0f + 300.0f * rnd(r),
+        add_chirp(buf, secs(0.05f + 0.7f * u * u), secs(0.02f + 0.03f * rnd(r)), 300.0f + 300.0f * rnd(r),
                   700.0f + 900.0f * rnd(r), 0.25f * (1.0f - u * 0.7f), 0.012f);
     }
     return n;
@@ -411,9 +468,9 @@ static int shot(float *buf, rng_t *r)
 {
     int n = secs(1.2f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_noise(buf, n, 0, secs(0.05f), 1.0f, 800.0f, 14000.0f, 0.0005f, 0.02f, r);
-    add_noise(buf, n, 0, secs(0.4f), 0.9f, 60.0f, 600.0f, 0.002f, 0.12f, r);
-    add_noise(buf, n, secs(0.25f), secs(0.6f), 0.2f, 150.0f, 2500.0f, 0.05f, 0.25f, r);
+    add_noise(buf, 0, secs(0.05f), 1.0f, 800.0f, 14000.0f, 0.0005f, 0.02f, r);
+    add_noise(buf, 0, secs(0.4f), 0.9f, 60.0f, 600.0f, 0.002f, 0.12f, r);
+    add_noise(buf, secs(0.25f), secs(0.6f), 0.2f, 150.0f, 2500.0f, 0.05f, 0.25f, r);
     return n;
 }
 
@@ -422,8 +479,8 @@ static int hit(float *buf, rng_t *r)
 {
     int n = secs(0.3f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_noise(buf, n, 0, secs(0.12f), 0.9f, 80.0f, 700.0f, 0.002f, 0.05f, r);
-    add_noise(buf, n, 0, secs(0.03f), 0.4f, 1500.0f, 6000.0f, 0.0005f, 0.01f, r);
+    add_noise(buf, 0, secs(0.12f), 0.9f, 80.0f, 700.0f, 0.002f, 0.05f, r);
+    add_noise(buf, 0, secs(0.03f), 0.4f, 1500.0f, 6000.0f, 0.0005f, 0.01f, r);
     return n;
 }
 
@@ -431,9 +488,9 @@ static int swim(float *buf, rng_t *r)
 {
     int n = secs(0.5f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_band(buf, n, 0, n, 1.0f, 650.0f, 0.6f, 0.08f, 0.12f, r);
+    add_band(buf, 0, n, 1.0f, 650.0f, 0.6f, 0.08f, 0.12f, r);
     for (int k = 0; k < 3; k++)
-        add_chirp(buf, n, secs(0.1f + 0.25f * rnd(r)), secs(0.03f), 400.0f, 900.0f + 300.0f * rnd(r), 0.2f, 0.012f);
+        add_chirp(buf, secs(0.1f + 0.25f * rnd(r)), secs(0.03f), 400.0f, 900.0f + 300.0f * rnd(r), 0.2f, 0.012f);
     return n;
 }
 
@@ -453,7 +510,7 @@ static int hurt(float *buf, rng_t *r)
         float x = pulse + 0.15f * rnd_s(r);                  /* breathiness */
         buf[i] = (bq_run(&f1, x) + 0.6f * bq_run(&f2, x)) * env_next(&e) * 2.0f;
     }
-    add_thump(buf, n, 0, 90.0f, 0.4f, 0.03f, r);
+    add_thump(buf, 0, 90.0f, 0.4f, 0.03f, r);
     return n;
 }
 
@@ -463,8 +520,8 @@ static int eat(float *buf, rng_t *r)
     memset(buf, 0, sizeof(float) * (size_t)n);
     for (int c = 0; c < 3; c++) {
         int at = secs(0.05f + 0.3f * (float)c);
-        add_grains(buf, n, at, secs(0.12f), 16, 0.004f, 2600.0f, 1.3f, 0.7f - 0.15f * (float)c, r);
-        add_thump(buf, n, at, 180.0f, 0.2f, 0.02f, r);
+        add_grains(buf, at, secs(0.12f), 16, 0.004f, 2600.0f, 1.3f, 0.7f - 0.15f * (float)c, r);
+        add_thump(buf, at, 180.0f, 0.2f, 0.02f, r);
     }
     return n;
 }
@@ -475,8 +532,8 @@ static int drink(float *buf, rng_t *r)
     memset(buf, 0, sizeof(float) * (size_t)n);
     for (int g = 0; g < 3; g++) {
         int at = secs(0.08f + 0.28f * (float)g);
-        add_chirp(buf, n, at, secs(0.09f), 190.0f, 120.0f, 0.8f, 0.04f);
-        add_band(buf, n, at, secs(0.08f), 0.3f, 500.0f, 1.5f, 0.005f, 0.02f, r);
+        add_chirp(buf, at, secs(0.09f), 190.0f, 120.0f, 0.8f, 0.04f);
+        add_band(buf, at, secs(0.08f), 0.3f, 500.0f, 1.5f, 0.005f, 0.02f, r);
     }
     return n;
 }
@@ -499,14 +556,14 @@ static int pour(float *buf, rng_t *r, int fill)
         buf[i] = bq_run(&b, rnd_s(r)) * env_next(&e) * 1.5f;
     }
     for (int k = 0; k < 8; k++)
-        add_chirp(buf, n, secs(0.05f + 0.5f * rnd(r)), secs(0.025f), 400.0f, 900.0f + 500.0f * rnd(r), 0.2f, 0.01f);
+        add_chirp(buf, secs(0.05f + 0.5f * rnd(r)), secs(0.025f), 400.0f, 900.0f + 500.0f * rnd(r), 0.2f, 0.01f);
     return n;
 }
 
 static int fire_feed(float *buf, rng_t *r)
 {
     int n = material_hit(buf, MAT_WOOD, style_of(SND_PLACE), r);
-    for (int k = 0; k < 10; k++) add_click(buf, n, secs(0.03f + 0.15f * rnd(r)), 0.35f * rnd(r), 0.6f, r);
+    for (int k = 0; k < 10; k++) add_click(buf, secs(0.03f + 0.15f * rnd(r)), 0.35f * rnd(r), 0.6f, r);
     return n;
 }
 
@@ -514,7 +571,7 @@ static int fire_out(float *buf, rng_t *r)
 {
     int n = secs(1.0f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_noise(buf, n, 0, n, 1.0f, 2500.0f, 9000.0f, 0.02f, 0.3f, r); /* steam hiss */
+    add_noise(buf, 0, n, 1.0f, 2500.0f, 9000.0f, 0.02f, 0.3f, r); /* steam hiss */
     return n;
 }
 
@@ -525,11 +582,11 @@ static int heartbeat(float *buf, rng_t *r)
 {
     int n = secs(0.5f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_thump(buf, n, 0, 55.0f, 1.0f, 0.045f, r);
-    add_thump(buf, n, 0, 115.0f, 0.35f, 0.03f, r);
+    add_thump(buf, 0, 55.0f, 1.0f, 0.045f, r);
+    add_thump(buf, 0, 115.0f, 0.35f, 0.03f, r);
     int at = secs(0.19f);
-    add_thump(buf, n, at, 70.0f, 0.7f, 0.035f, r);
-    add_thump(buf, n, at, 140.0f, 0.25f, 0.02f, r);
+    add_thump(buf, at, 70.0f, 0.7f, 0.035f, r);
+    add_thump(buf, at, 140.0f, 0.25f, 0.02f, r);
     return n;
 }
 
@@ -554,7 +611,7 @@ static int blip(float *buf, float f0, float f1, float len_s, float amp)
 {
     int n = secs(len_s);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_chirp(buf, n, 0, n, f0, f1, amp, len_s * 0.35f);
+    add_chirp(buf, 0, n, f0, f1, amp, len_s * 0.35f);
     return n;
 }
 
@@ -562,8 +619,8 @@ static int ui_click(float *buf, rng_t *r)
 {
     int n = secs(0.05f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_chirp(buf, n, 0, secs(0.02f), 2100.0f, 1900.0f, 0.8f, 0.004f);
-    add_click(buf, n, 0, 0.3f, 0.5f, r);
+    add_chirp(buf, 0, secs(0.02f), 2100.0f, 1900.0f, 0.8f, 0.004f);
+    add_click(buf, 0, 0.3f, 0.5f, r);
     return n;
 }
 
@@ -575,15 +632,15 @@ static int craft(float *buf, rng_t *r)
         memset(buf + n, 0, sizeof(float) * (size_t)(m - n));
         n = m;
     }
-    add_chirp(buf, n, secs(0.08f), secs(0.3f), 880.0f, 880.0f, 0.35f, 0.1f);
-    add_chirp(buf, n, secs(0.14f), secs(0.3f), 1320.0f, 1320.0f, 0.3f, 0.1f);
+    add_chirp(buf, secs(0.08f), secs(0.3f), 880.0f, 880.0f, 0.35f, 0.1f);
+    add_chirp(buf, secs(0.14f), secs(0.3f), 1320.0f, 1320.0f, 0.3f, 0.1f);
     return n;
 }
 
 static int pickup(float *buf, rng_t *r)
 {
     int n = blip(buf, 600.0f, 1500.0f, 0.07f, 0.8f);
-    add_click(buf, n, 0, 0.2f, 0.4f, r);
+    add_click(buf, 0, 0.2f, 0.4f, r);
     return n;
 }
 
@@ -591,7 +648,7 @@ static int drop(float *buf, rng_t *r)
 {
     int n = secs(0.16f);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_band(buf, n, 0, n, 1.0f, 900.0f, 0.8f, 0.03f, 0.04f, r); /* a short whoosh */
+    add_band(buf, 0, n, 1.0f, 900.0f, 0.8f, 0.03f, 0.04f, r); /* a short whoosh */
     return n;
 }
 
@@ -628,9 +685,9 @@ static int water(float *buf, rng_t *r)
 {
     int n = secs(LOOP_S + LOOP_XF_S);
     memset(buf, 0, sizeof(float) * (size_t)n);
-    add_noise(buf, n, 0, n, 0.35f, 200.0f, 1400.0f, 0.001f, 1e6f, r);
+    add_noise(buf, 0, n, 0.35f, 200.0f, 1400.0f, 0.001f, 1e6f, r);
     for (int k = 0; k < 90; k++)
-        add_chirp(buf, n, (int)(rnd(r) * (float)(n - secs(0.05f))), secs(0.015f + 0.03f * rnd(r)),
+        add_chirp(buf, (int)(rnd(r) * (float)(n - secs(0.05f))), secs(0.015f + 0.03f * rnd(r)),
                   250.0f + 400.0f * rnd(r), 600.0f + 1400.0f * rnd(r), 0.08f + 0.12f * rnd(r), 0.01f);
     return n;
 }
@@ -651,10 +708,10 @@ static int fire(float *buf, rng_t *r)
     for (int k = 0; k < 220; k++) {
         float size = rnd(r);
         size = size * size * size; /* mostly small */
-        add_click(buf, n, (int)(rnd(r) * (float)(n - secs(0.01f))), 0.1f + 0.9f * size, 0.3f + 0.5f * rnd(r), r);
+        add_click(buf, (int)(rnd(r) * (float)(n - secs(0.01f))), 0.1f + 0.9f * size, 0.3f + 0.5f * rnd(r), r);
     }
     for (int k = 0; k < 4; k++)
-        add_thump(buf, n, (int)(rnd(r) * (float)(n - secs(0.2f))), 200.0f + 100.0f * rnd(r), 0.3f, 0.01f, r);
+        add_thump(buf, (int)(rnd(r) * (float)(n - secs(0.2f))), 200.0f + 100.0f * rnd(r), 0.3f, 0.01f, r);
     return n;
 }
 
@@ -726,12 +783,12 @@ int synth_build(synth_bank *b, uint32_t seed)
 {
     double t0 = os_now() * 1e3;
     memset(b, 0, sizeof *b);
-    /* Material sounds: ~4.7 s per material over the six ids and their
-     * variants, 11 materials; the rest ~20 s; three 3 s loops: ~85 s, 4 MB
-     * of 16-bit samples. The cap leaves a margin. */
-    b->cap = (uint32_t)(SYNTH_RATE * 100);
+    g_reach = 0;
+    /* Rung out to -60 dB, the clips and three 3 s loops come to ~110 s,
+     * 5 MB of 16-bit samples. The cap leaves a margin. */
+    b->cap = (uint32_t)(SYNTH_RATE * 150);
     b->pcm = mem_alloc(sizeof(int16_t) * b->cap);
-    float *buf = mem_alloc(sizeof(float) * (size_t)MAX_CLIP);
+    float *buf = mem_calloc((size_t)MAX_CLIP, sizeof(float)); /* finish leaves it zeroed */
     rng_t r = {seed ? seed : 0x5EEDu};
     for (int id = 0; id < SND_COUNT; id++) {
         int mats = synth_has_materials(id) ? MAT_COUNT : 1;
