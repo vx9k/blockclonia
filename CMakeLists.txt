@@ -237,7 +237,12 @@ mc_add_core(mccore)
 if(MC_SANITIZE)
   # -fno-sanitize-recover: a UBSan finding fails the test instead of
   # printing a line nobody reads.
-  set(_san -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+  # Beyond UBSan's default set: a float division by zero, where an inf or
+  # NaN starts that would otherwise surface far downstream in physics or
+  # health; out-of-bounds indexing of local arrays; and integer truncation
+  # the code didn't spell out as a cast.
+  set(_san -fsanitize=address,undefined,float-divide-by-zero,local-bounds,implicit-integer-truncation
+           -fno-sanitize-recover=undefined,float-divide-by-zero,local-bounds,implicit-integer-truncation)
   target_compile_options(mccore PUBLIC ${_san} -fno-omit-frame-pointer)
   target_link_options(mccore PUBLIC ${_san})
 endif()
