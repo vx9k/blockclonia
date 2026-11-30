@@ -3,6 +3,8 @@
 # clang-tidy, cppcheck, shader checks, the CI and release tools' tests,
 # clang-format on the working-tree diff.
 # Usage: [MC_FORMAT_BASE=<commit>] tools/lint.sh [build-root]   (default: ./build-lint)
+#        MC_LINT_SKIP_TESTS=1 leaves out the unit tests, for CI, where the
+#        sanitize job runs them under ASan and UBSan anyway.
 # Needs: cmake, ninja, clang, lld, llvm, run-clang-tidy (from any clang-tidy
 #        package), cppcheck 2.13+, glslc, glslangValidator (optional), git (for
 #        the format step), python3 3.8+ with venv, and network the first time:
@@ -36,7 +38,7 @@ fi
 step "build (clang, -Werror)"
 cmake -S "$src" -B "$out/clang" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMC_WERROR=ON >/dev/null
 cmake --build "$out/clang" || fail=1
-"$out/clang/mc_tests" || fail=1
+[ -n "${MC_LINT_SKIP_TESTS:-}" ] || "$out/clang/mc_tests" || fail=1
 
 step "clang-tidy (config: .clang-tidy)"
 tidy_log="$out/clang-tidy.log"

@@ -98,6 +98,22 @@ class CiPassed(unittest.TestCase):
         self.assertEqual(needs(CI, 'release'), {'ci-passed'})
 
 
+class UnitTests(unittest.TestCase):
+    """Lint leaves the unit tests to the jobs that run them anyway."""
+
+    def test_lint_skips_them_in_ci(self):
+        self.assertIn('          MC_LINT_SKIP_TESTS: 1\n', job(CI, 'lint'))
+
+    def test_sanitize_and_macos_still_run_them(self):
+        self.assertIn('      - run: ctest --preset asan\n', job(CI, 'sanitize'))
+        self.assertIn('      - run: ctest --test-dir build/macos', job(CI, 'macos'))
+        self.assertTrue({'sanitize', 'macos'} <= needs(CI, 'ci-passed'))
+
+    def test_lint_sh_runs_them_unless_told_not_to(self):
+        lint = (ROOT / 'tools/lint.sh').read_text()
+        self.assertIn('[ -n "${MC_LINT_SKIP_TESTS:-}" ] || "$out/clang/mc_tests" || fail=1', lint)
+
+
 class Triggers(unittest.TestCase):
     def test_pushes_run_only_on_main_so_pull_requests_run_once(self):
         self.assertEqual(trigger('push').strip(), 'branches: [main]')
