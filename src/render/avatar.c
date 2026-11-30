@@ -413,11 +413,14 @@ static void pose_joints(const avatar_anim *a, joints *j)
     mix(j, &KNEEL, kneel);
     mix(j, &CRAWL, crawl);
     mix(j, &PRONE, prop);
-    /* Crawling, each knee comes forward with the opposite hand; prone, the
+    /* Crawling, each knee comes forward with the opposite hand, the knee
+     * bending with the hip so the shin stays flat behind it; prone, the
      * elbows drag the body on the same beat. */
     float swing = 20.0f * smooth(0.05f, 0.3f, v) * fminf(crawl + prop, 1.0f) * sinf(2.0f * PI_F * phase);
     j->hip[0] += swing;
     j->hip[1] -= swing;
+    j->knee[0] += swing * crawl;
+    j->knee[1] -= swing * crawl;
     j->shoulder[0] -= swing;
     j->shoulder[1] += swing;
 }

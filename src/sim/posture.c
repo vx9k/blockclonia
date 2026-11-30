@@ -332,6 +332,7 @@ static posture_shape settled_shape(int kind, int other, float crouch)
     case POSTURE_KNEEL: s.kneel = 1.0f; break;
     case POSTURE_CRAWL: s.kneel = s.crawl = 1.0f; break;
     case POSTURE_PRONE: s.kneel = s.crawl = s.lie = s.prop = 1.0f; break;
+    case POSTURE_LIE_BACK: s.sit = s.lie = 1.0f; break; /* lain back from the seat: hidden while flat */
     default: s.lie = 1.0f; break;
     }
     return s;

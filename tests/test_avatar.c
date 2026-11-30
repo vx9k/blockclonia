@@ -747,6 +747,41 @@ static void test_avatar_low(void)
     CHECK(s.kind == POSTURE_STAND);
 }
 
+/* Crawling along: each knee comes forward with the opposite hand, the
+ * reach swinging both ways through a stride and gone standing still, and
+ * the head stays about level all the while. */
+static void test_avatar_crawl_gait(void)
+{
+    posture ps = {.kind = POSTURE_CRAWL, .from = POSTURE_CRAWL};
+    posture_shape sh = posture_get_shape(&ps);
+    float lo_reach = 1e9f, hi_reach = -1e9f, lifted = 0.0f;
+    avatar_anim a = {0};
+    for (int f = 0; f < 120; f++) {
+        avatar_anim_update(&a, 0.0, -0.01 * (double)f, 0, 0, 1.0f / 60.0f);
+        avatar_anim_hold(&a, &sh);
+        avatar_pose p = {0};
+        avatar_pose_get(&a, 0.0f, 0.0f, 0, &p);
+        float reach = p.at[AV_SHOULDER_R + 2][2] - p.at[AV_HIP_L + 1][2]; /* right hand to left knee */
+        if (f > 30) {
+            lo_reach = fminf(lo_reach, reach);
+            hi_reach = fmaxf(hi_reach, reach);
+            CHECK(fabsf((p.at[AV_SHOULDER_R + 2][2] - p.at[AV_SHOULDER_L + 2][2]) +
+                        (p.at[AV_HIP_R + 1][2] - p.at[AV_HIP_L + 1][2])) < 0.4f);
+        }
+        if (f > 30) lifted = fmaxf(lifted, fabsf(p.eyes[1] - posture_eye(&ps)));
+    }
+    CHECK(hi_reach - lo_reach > 0.05f && lifted < 0.04f);
+    /* Still, nothing swings. */
+    avatar_anim s = {0};
+    avatar_anim_hold(&s, &sh);
+    s.phase = 0.25f;
+    avatar_pose p0 = {0}, p1 = {0};
+    avatar_pose_get(&s, 0.0f, 0.0f, 0, &p0);
+    s.phase = 0.75f;
+    avatar_pose_get(&s, 0.0f, 0.0f, 0, &p1);
+    CHECK(fabsf(p0.at[AV_SHOULDER_R + 2][2] - p1.at[AV_SHOULDER_R + 2][2]) < 1e-5f);
+}
+
 /* Lying: flat and low, its head toward the yaw it is built with; looking
  * at the sky on its back, at the ground on its front, the left shoulder
  * under the right on its left side. Its eyes are where posture.c puts
@@ -803,6 +838,7 @@ void test_avatar_all(void)
     test_avatar_sits();
     test_avatar_lies();
     test_avatar_low();
+    test_avatar_crawl_gait();
     test_avatar_pose_bones();
     test_avatar_pose_map();
     test_avatar_symmetry();
