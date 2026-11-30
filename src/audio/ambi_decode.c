@@ -203,14 +203,14 @@ ambi_decoder *ambi_decoder_create(ambi_out out, int max_order, uint32_t rate)
         const ambi_point *p = NULL;
         int n = ambi_lebedev26(&p);
         d->ears = mem_calloc(2u * (size_t)n, sizeof *d->ears);
-        /* Above 1.5 kHz every speaker's ears take the delay of a source
+        /* Above 1 kHz every speaker's ears take the delay of a source
          * straight ahead (hrtf_align). */
         float common = HRTF_HEAD_RADIUS / 343.0f * (float)rate;
         for (int k = 0; k < n; k++) {
             float az = atan2f(p[k].y, p[k].x), el = asinf(p[k].z);
             for (int e = 0; e < 2; e++) {
                 hrtf_design(&d->ears[2 * k + e], az, el, e, HRTF_HEAD_RADIUS, rate);
-                hrtf_align(&d->ears[2 * k + e], common, 1500.0f, rate);
+                hrtf_align(&d->ears[2 * k + e], common, 1000.0f, rate);
             }
         }
     }

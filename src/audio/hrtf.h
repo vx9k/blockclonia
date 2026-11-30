@@ -35,7 +35,7 @@ void hrtf_design(hrtf_ear *e, float az, float el, int right, float radius, uint3
 
 /* Gives the ear a common delay of `hf_delay` samples above `fc` Hz,
  * keeping its own below. A binaural decoder sums many virtual
- * loudspeakers whose interaural delays differ; above about 1.5 kHz,
+ * loudspeakers whose interaural delays differ; above about 1 kHz,
  * where hearing no longer follows the delay, those sums comb-filter
  * the presence band away. Sharing one delay there keeps the head
  * model's tone (time alignment, Zaunschirm et al. 2018, CREDITS.md).

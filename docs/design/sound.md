@@ -20,7 +20,7 @@ verdict (2026-11-23) is that they all sound artificial:
 - The engine under them is new (S0 and S1, 2026-11-29). Voices,
   baked and live, mix into a third-order AmbiX bus. The bus is decoded
   for headphones (binaural, 26 virtual speakers through a spherical-head
-  ear pair, time-aligned above 1.5 kHz), for stereo, 5.1 and 7.1
+  ear pair, time-aligned above 1 kHz), for stereo, 5.1 and 7.1
   speakers, or written out as AmbiX. Levels follow BS.1770 loudness, the
   voice count and order follow `sys_plan`'s audio budget, and the mix
   sheds load under pressure. `--sound-render DIR` writes every sound in
