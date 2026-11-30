@@ -342,12 +342,13 @@ static void test_cons_wake_flash(void)
     }
     h->defib.shocks = 1;
     h->defib.since_shock = 5.0f;
-    float flash = 0.0f;
+    float flash = 0.0f, hurt = 0.0f;
     for (int i = 0; i < 60 * 60 && !health_awake(h); i++) {
         health_step(h, &e, PHYS_DT);
-        flash = h->hurt_flash;
+        flash = h->wake_flash;
+        hurt = h->hurt_flash;
     }
-    CHECK(health_awake(h) && flash > 0.5f);
+    CHECK(health_awake(h) && flash > 0.5f && hurt < 0.1f); /* white, not the red of a wound */
     mem_free(h);
 }
 

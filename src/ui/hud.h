@@ -51,6 +51,7 @@ typedef struct {
     hud_alert alerts[HUD_ALERTS];
     int alert_count;
     int animated;           /* hud_update has run: draw the animated list */
+    float clock;            /* s of real time hud_update has seen: smooth motion at any frame rate */
 } hud_state;
 
 /* Advances the alert animation and the inner voice by dt seconds of real

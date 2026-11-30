@@ -168,7 +168,7 @@ button or its key: B bandage, S splint, D disinfect, P painkiller, A
 antibiotics, C cool a burn, X reduce a dislocation, N adrenaline
 injector, J shock now (the vest's override), M morphine, O naloxone
 spray, L a drink of spirits, and G to put the defibrillator vest on or
-take it off. G also works with the panel closed, J once the heart has stopped, and both out cold while
+take it off. G also works with the panel closed, J once the heart has stopped, and J out cold while
 the vest is on, only slower the longer the brain goes without oxygen. Hovering a button says what it does and what it
 risks: some treatments harm when they are the wrong thing. More than 4
 painkillers a day damage the liver a day later; antibiotics with no

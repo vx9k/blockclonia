@@ -359,6 +359,41 @@ static float tunnel_closed(const health *h, ui_vertex *mem)
     return w;
 }
 
+/* Where the arrest view's text sits: the sum of its glyph positions. */
+static float arrest_text_x(const health *h, hud_state *s, ui_vertex *mem)
+{
+    ui u;
+    ui_begin(&u, mem, 4096, 1280, 720);
+    ui_set_scale(&u, 2, 1280, 720);
+    hud_draw(&u, h, s);
+    float x = 0.0f;
+    for (int q = 0; q < u.quads; q++) x += quad_box(&u, q).x0;
+    return x;
+}
+
+/* The drift out cold follows the frame clock, not the 60 Hz body: it
+ * moves while the body has not stepped at all. */
+static void test_arrest_drift_smooth(void)
+{
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 4096);
+    health *h = new_body(83);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    health_env e = calm_env();
+    for (int i = 0; health_awake(h) && i < 30 * 60; i++) health_step(h, &e, PHYS_DT);
+    live(h, &e, 40.0);
+    hud_state s;
+    memset(&s, 0, sizeof s);
+    hud_update(&s, h, 1.0f / 144.0f);
+    const float a = arrest_text_x(h, &s, mem);
+    hud_update(&s, h, 0.25f);
+    const float b = arrest_text_x(h, &s, mem);
+    CHECK(health_panel_drift(h) > 0.2f);
+    CHECK(fabsf(a - b) > 0.01f);
+    mem_free(h);
+    mem_free(mem);
+}
+
 /* The tunnel is open as consciousness goes and narrows as the brain
  * starves, so the ECG is not a fixed sliver from the first frame. */
 static void test_arrest_tunnel(void)
@@ -390,6 +425,7 @@ static void test_arrest_view(void)
 void test_hud_all(void)
 {
     test_arrest_tunnel();
+    test_arrest_drift_smooth();
     test_arrest_view();
     test_give_up_line();
     test_thought_style_drawn();

@@ -882,7 +882,7 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
      * at a time and as slowly as the starving brain allows (step_vest
      * carries it out). Held here, so the panel and a host wait too. */
     if (!health_awake(h)) {
-        if (!h->vest.worn || (what != TREAT_SHOCK && what != TREAT_VEST)) {
+        if (!h->vest.worn || what != TREAT_SHOCK) {
             snprintf(msg, msg_size, "You are unconscious");
             return 0;
         }
@@ -1974,7 +1974,7 @@ int health_heart_stopped(const health *h) { return !h->dead && !health_rhythm_pe
 int health_quick_key(const health *h, int what)
 {
     if (!health_can_operate(h)) return 0;
-    if (what == TREAT_VEST) return 1;
+    if (what == TREAT_VEST) return health_awake(h); /* off out cold, it could never go back on */
     return what == TREAT_SHOCK && h->vest.worn && (health_heart_stopped(h) || !health_awake(h));
 }
 
@@ -2501,7 +2501,7 @@ static void step_brain(health *h, float cao2_rel, float dehyd, double dt)
     if (cons < CONS_DROWSY && health_awake(h)) health_log(h, "Lost consciousness");
     /* Coming round soon after a shock: a sharp flash of the pain of it. */
     if (cons >= CONS_DROWSY && !health_awake(h) && h->defib.shocks > 0 && h->defib.since_shock < 30.0f)
-        h->hurt_flash = 1.0f;
+        h->wake_flash = 1.0f;
     /* Someone who fainted comes round lying where they fell and stays
      * down a while: lying is what brought the blood back to the brain,
      * and getting up at once would only drop them again. */
@@ -2546,7 +2546,15 @@ void health_step(health *h, const health_env *e, double dt)
     h->t += dt;
     for (int i = 0; i < HEALTH_LOG; i++) h->log_age[i] += (float)dt;
     h->hurt_flash = maxf(0.0f, h->hurt_flash - (float)dt * 0.8f);
+    h->wake_flash = maxf(0.0f, h->wake_flash - (float)dt * 0.8f);
     if (h->dead) {
+        /* Death takes the vest off, so nothing half-fitted or armed waits
+         * on the body for the respawn. */
+        if (h->vest.worn || h->vest.fitting > 0.0f || h->vest.queued) {
+            health_vest(h, 0);
+            h->vest.queued = 0;
+            h->vest.wait = 0.0f;
+        }
         h->hr = h->rr = 0.0f;
         h->breathing = 0;
         h->map = lag(h->map, 0.0f, dt, 20.0);
@@ -3657,6 +3665,7 @@ static const wire_field HEALTH_FIELDS[] = {
     HI(dead),
     WIRE_I32R(health, cause, DEATH_NONE, DEATH_OVERDOSE),
     H(hurt_flash),
+    H(wake_flash),
     HD(t),
     WIRE_U32(health, rng),
     H(base.hr_rest),

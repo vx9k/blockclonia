@@ -517,6 +517,38 @@ static void test_vest_water(void)
 
 /* A fit cut short leaves no half-worn vest: passing out mid-fit, or a new
  * body on respawn. */
+/* Out cold, G no longer takes the vest off: once off it could never go
+ * back on, so only the shock answers. */
+static void test_vest_stays_out_cold(void)
+{
+    health_env e = calm_env();
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(76);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    CHECK(!health_quick_key(h, TREAT_VEST) && health_quick_key(h, TREAT_SHOCK));
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_VEST, 0, msg, sizeof msg) == 0);
+    live(h, &e, 5.0);
+    CHECK(h->vest.worn && h->defib.phase != DEFIB_OFF);
+    mem_free(h);
+}
+
+/* Death takes the vest off: no half-fitted or armed vest waits on a dead
+ * body for the respawn. */
+static void test_vest_off_at_death(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(77);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    live(h, &e, 1200.0);
+    CHECK(h->dead && !h->vest.worn && h->vest.fitting == 0.0f && !h->vest.queued && h->defib.phase == DEFIB_OFF);
+    mem_free(h);
+}
+
 static void test_vest_interrupt(void)
 {
     health_env e = calm_env();
@@ -643,6 +675,8 @@ void test_defib_all(void)
     TEST_PART(test_vest_aed);
     TEST_PART(test_vest_water);
     TEST_PART(test_vest_interrupt);
+    TEST_PART(test_vest_stays_out_cold);
+    TEST_PART(test_vest_off_at_death);
     TEST_PART(test_vest_weight);
     TEST_PART(test_vest_treat);
 }
