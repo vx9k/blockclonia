@@ -1,4 +1,5 @@
 /* Unit tests for the engine core (no GPU, no window). */
+#include "ambi_decode.h"
 #include "bloom.h"
 #include "camera.h"
 #include "debug.h"
@@ -2026,6 +2027,7 @@ static void test_settings(void)
     s.camera_distance = 6;
     s.collapse_camera = COLLAPSE_LOOK;
     s.camera_side = CAM_SIDE_LEFT;
+    s.audio_output = AMBI_OUT_71;
     int n = settings_format(&s, buf, (int)sizeof buf);
     CHECK(n > 0 && n < (int)sizeof buf);
     CHECK(strstr(buf, "smooth_light 0\n") != NULL); /* saved under its key */
@@ -2042,6 +2044,10 @@ static void test_settings(void)
     CHECK(t.camera_distance == 4 && t.collapse_camera == COLLAPSE_OFF && t.camera_side == CAM_SIDE_RIGHT);
     CHECK(settings_parse(&t, "camera_side 3\n") == 0 && settings_parse(&t, "camera_side 2\n") == 1);
     CHECK(t.camera_side == CAM_SIDE_LEFT);
+    /* Headphones unless chosen; AmbiX is a file format, not a device. */
+    CHECK(t.audio_output == AMBI_OUT_HEADPHONES);
+    CHECK(settings_parse(&t, "audio_output 4\n") == 0 && settings_parse(&t, "audio_output 2\n") == 1);
+    CHECK(t.audio_output == AMBI_OUT_51);
     CHECK(settings_parse(&t, "camera_distance 1\ncamera_distance 9\ncollapse_camera 3\n") == 0);
     CHECK(settings_parse(&t, "camera_distance 8\ncollapse_camera 1\n") == 2);
     CHECK(t.camera_distance == 8 && t.collapse_camera == COLLAPSE_BEHIND);

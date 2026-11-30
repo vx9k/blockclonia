@@ -87,9 +87,9 @@ static void noise_fill(float *x, int n, uint32_t seed)
 /* One RBJ biquad section, run in place. */
 static void biquad(float *x, int n, double f0, uint32_t rate, int high)
 {
-    double w = 2.0 * 3.14159265358979 * f0 / (double)rate, cw = cos(w), al = sin(w) / (2.0 * 0.7071);
+    double w = 2.0 * 3.14159265358979 * f0 / (double)rate, cw = cos(w), alpha = sin(w) / (2.0 * 0.7071);
     double b0 = high ? (1.0 + cw) / 2.0 : (1.0 - cw) / 2.0, b1 = high ? -(1.0 + cw) : 1.0 - cw, b2 = b0;
-    double a0 = 1.0 + al, a1 = -2.0 * cw, a2 = 1.0 - al;
+    double a0 = 1.0 + alpha, a1 = -2.0 * cw, a2 = 1.0 - alpha;
     double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
     for (int i = 0; i < n; i++) {
         double xi = (double)x[i];
@@ -123,19 +123,19 @@ static double band_db(const float *x, int n, uint32_t rate, double lo, double hi
 /* Runs noise from (az, el) through both ears. */
 static void ears(float az, float el, uint32_t rate, float *l, float *r, int n)
 {
-    hrtf_ear *el_ = mem_alloc(sizeof *el_), *er = mem_alloc(sizeof *er);
-    hrtf_design(el_, az, el, 0, HRTF_HEAD_RADIUS, rate);
+    hrtf_ear *left = mem_alloc(sizeof *left), *er = mem_alloc(sizeof *er);
+    hrtf_design(left, az, el, 0, HRTF_HEAD_RADIUS, rate);
     hrtf_design(er, az, el, 1, HRTF_HEAD_RADIUS, rate);
-    hrtf_clear(el_);
+    hrtf_clear(left);
     hrtf_clear(er);
     float *x = mem_alloc(mem_array_size((size_t)n, sizeof *x));
     noise_fill(x, n, 7u);
     for (int i = 0; i < n; i++) {
-        l[i] = hrtf_process(el_, x[i]);
+        l[i] = hrtf_process(left, x[i]);
         r[i] = hrtf_process(er, x[i]);
     }
     mem_free(x);
-    mem_free(el_);
+    mem_free(left);
     mem_free(er);
 }
 
@@ -207,7 +207,8 @@ static void test_hrtf_front_back(void)
     ears(0.0f, 0.0f, 48000, l, r, HN);
     ears(PI_F, 0.0f, 48000, l2, r2, HN);
     double most = 0.0;
-    for (double f = 5000.0; f < 12000.0; f *= 1.19) {
+    for (int b = 0; b < 6; b++) { /* 5 to 12 kHz in steps of 1.19 */
+        double f = 5000.0 * pow(1.19, (double)b);
         double d = fabs(band_db(l, HN, 48000, f, f * 1.19) - band_db(l2, HN, 48000, f, f * 1.19));
         if (d > most) most = d;
     }

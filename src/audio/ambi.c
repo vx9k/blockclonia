@@ -57,10 +57,10 @@ void ambi_max_re(int order, float *w)
  * corners, exact for polynomials to degree 7, so products of harmonics up
  * to order 3 integrate exactly. */
 static const ambi_point LEBEDEV26[26] = {
-    {1, 0, 0, AX},   {-1, 0, 0, AX},  {0, 1, 0, AX},   {0, -1, 0, AX},  {0, 0, 1, AX},   {0, 0, -1, AX},
-    {H, H, 0, ED},   {H, -H, 0, ED},  {-H, H, 0, ED},  {-H, -H, 0, ED}, {H, 0, H, ED},   {H, 0, -H, ED},
-    {-H, 0, H, ED},  {-H, 0, -H, ED}, {0, H, H, ED},   {0, H, -H, ED},  {0, -H, H, ED},  {0, -H, -H, ED},
-    {T, T, T, CO},   {T, T, -T, CO},  {T, -T, T, CO},  {T, -T, -T, CO}, {-T, T, T, CO},  {-T, T, -T, CO},
+    {1, 0, 0, AX},   {-1, 0, 0, AX},   {0, 1, 0, AX},  {0, -1, 0, AX},  {0, 0, 1, AX},  {0, 0, -1, AX},
+    {H, H, 0, ED},   {H, -H, 0, ED},   {-H, H, 0, ED}, {-H, -H, 0, ED}, {H, 0, H, ED},  {H, 0, -H, ED},
+    {-H, 0, H, ED},  {-H, 0, -H, ED},  {0, H, H, ED},  {0, H, -H, ED},  {0, -H, H, ED}, {0, -H, -H, ED},
+    {T, T, T, CO},   {T, T, -T, CO},   {T, -T, T, CO}, {T, -T, -T, CO}, {-T, T, T, CO}, {-T, T, -T, CO},
     {-T, -T, T, CO}, {-T, -T, -T, CO},
 };
 

@@ -516,6 +516,7 @@ starts with the defaults and doesn't save changes over it.
 | Audio | Master, effects, ambience volume | 0–100% |
 | Audio | Interface, body (heartbeat, breathing) volume | 0–100%, on top of effects |
 | Audio | Mute in background | on (default)/off: silent while the window is not focused |
+| Audio | Output | Headphones (default): binaural, through a model of the head and ears; Stereo, 5.1 or 7.1 speakers. Every sound is placed in a third-order ambisonic field and decoded for this output |
 
 ## Sound
 

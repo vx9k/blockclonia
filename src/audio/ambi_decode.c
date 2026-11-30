@@ -61,12 +61,19 @@ typedef struct {
  * solved by Cramer's rule. Returns 0 if d lies outside it. */
 static int vbap3(const spk *a, const spk *b, const spk *c, const float *d, float *g)
 {
-    float det = a->x * (b->y * c->z - b->z * c->y) - a->y * (b->x * c->z - b->z * c->x) + a->z * (b->x * c->y - b->y * c->x);
+    float det = a->x * (b->y * c->z - b->z * c->y) - a->y * (b->x * c->z - b->z * c->x) +
+                a->z * (b->x * c->y - b->y * c->x);
     if (fabsf(det) < 1e-9f) return 0;
     /* Rows of the inverse's columns: g_i = d . (cofactor column i) / det. */
-    g[0] = (d[0] * (b->y * c->z - b->z * c->y) - d[1] * (b->x * c->z - b->z * c->x) + d[2] * (b->x * c->y - b->y * c->x)) / det;
-    g[1] = (a->x * (d[1] * c->z - d[2] * c->y) - a->y * (d[0] * c->z - d[2] * c->x) + a->z * (d[0] * c->y - d[1] * c->x)) / det;
-    g[2] = (a->x * (b->y * d[2] - b->z * d[1]) - a->y * (b->x * d[2] - b->z * d[0]) + a->z * (b->x * d[1] - b->y * d[0])) / det;
+    g[0] = (d[0] * (b->y * c->z - b->z * c->y) - d[1] * (b->x * c->z - b->z * c->x) +
+            d[2] * (b->x * c->y - b->y * c->x)) /
+           det;
+    g[1] = (a->x * (d[1] * c->z - d[2] * c->y) - a->y * (d[0] * c->z - d[2] * c->x) +
+            a->z * (d[0] * c->y - d[1] * c->x)) /
+           det;
+    g[2] = (a->x * (b->y * d[2] - b->z * d[1]) - a->y * (b->x * d[2] - b->z * d[0]) +
+            a->z * (b->x * d[1] - b->y * d[0])) /
+           det;
     return g[0] >= -1e-4f && g[1] >= -1e-4f && g[2] >= -1e-4f;
 }
 
@@ -172,9 +179,7 @@ ambi_decoder *ambi_decoder_create(ambi_out out, int max_order, uint32_t rate)
     d->order = d->max_order;
     const float *layout = NULL;
     switch (out) {
-    case AMBI_OUT_HEADPHONES:
-        d->ch = 2;
-        break;
+    case AMBI_OUT_HEADPHONES: d->ch = 2; break;
     case AMBI_OUT_STEREO:
         d->ch = 2;
         layout = LAYOUT_STEREO;
@@ -188,9 +193,7 @@ ambi_decoder *ambi_decoder_create(ambi_out out, int max_order, uint32_t rate)
         layout = LAYOUT_71;
         break;
     case AMBI_OUT_AMBIX:
-    case AMBI_OUT_COUNT:
-        d->ch = AMBI_MAX_CH;
-        break;
+    case AMBI_OUT_COUNT: d->ch = AMBI_MAX_CH; break;
     }
     for (int o = 1; o <= d->max_order; o++) {
         if (out == AMBI_OUT_HEADPHONES) sample_decoder(o, d->mat[o - 1]);
@@ -199,7 +202,7 @@ ambi_decoder *ambi_decoder_create(ambi_out out, int max_order, uint32_t rate)
     if (out == AMBI_OUT_HEADPHONES) {
         const ambi_point *p = NULL;
         int n = ambi_lebedev26(&p);
-        d->ears = mem_calloc((size_t)(2 * n), sizeof *d->ears);
+        d->ears = mem_calloc(2u * (size_t)n, sizeof *d->ears);
         for (int k = 0; k < n; k++) {
             float az = atan2f(p[k].y, p[k].x), el = asinf(p[k].z);
             hrtf_design(&d->ears[2 * k], az, el, 0, HRTF_HEAD_RADIUS, rate);

@@ -3,9 +3,12 @@
  * Every sound is synthesized at start-up from noise, oscillators and
  * envelopes shaped for its material and event (no audio files, like the
  * textures), then played by a fixed pool of voices with distance
- * attenuation, stereo panning and a low-pass that muffles everything under
- * water. The game thread only posts commands into a lock-free queue; the
- * audio thread mixes in its callback without locks or allocation.
+ * attenuation and a low-pass that muffles everything under water. Each
+ * voice is encoded into a third-order ambisonic bus at its direction
+ * from the listener, and one decoder (ambi_decode.h) turns the bus into
+ * headphones, speakers or AmbiX. The game thread only posts commands
+ * into a lock-free queue; the audio thread mixes in its callback without
+ * locks or allocation.
  *
  * The output device is separate (audio_device.h), so this module runs in
  * the unit tests, which mix into a buffer. */
@@ -16,8 +19,8 @@
 #include <stdint.h>
 
 #define SOUND_RATE 48000
-#define SOUND_CHANNELS 2
 #define SOUND_MAX_FIRES 8
+#define SOUND_MAX_VOICES 96
 
 /* One-shot events. Material variants come from the block id passed with
  * the event (grass, stone, wood, sand, gravel, snow, glass, leaves, ...). */
@@ -54,10 +57,25 @@ typedef enum {
 
 typedef struct sound sound;
 
-/* rate and channels are the mixer's output format (the device converts if
- * it has to). Never fails: without a device the game just renders nothing. */
-sound *sound_create(uint32_t seed, uint32_t rate, int channels);
+typedef struct {
+    uint32_t rate; /* output rate in Hz; 0: SOUND_RATE */
+    int output;    /* an ambi_out (ambi_decode.h): headphones, stereo, 5.1, 7.1, AmbiX */
+    int order;     /* ambisonic order 1..3 (sys_plan's audio_order) */
+    int voices;    /* one-shot voices 16..SOUND_MAX_VOICES (sys_plan's audio_voices) */
+} sound_config;
+
+/* The device opens at cfg->rate with sound_channels() channels. Never
+ * fails: without a device the game just renders nothing. */
+sound *sound_create(uint32_t seed, const sound_config *cfg);
 void sound_destroy(sound *s);
+
+/* Output channels: 2, 6, 8 or 16, interleaved in miniaudio's order. */
+int sound_channels(const sound *s);
+
+/* Switches the output (an ambi_out). Rebuilds the decoder on the calling
+ * thread, so only while no device renders: close it, switch, reopen with
+ * the new sound_channels(). What is playing keeps playing. */
+void sound_set_output(sound *s, int output);
 
 /* 0..1 each; effective volume is master * effects (or * ambient). The
  * interface (SND_UI_*) and body (heartbeat, breathing) sounds are effects
@@ -70,6 +88,15 @@ void sound_listener(sound *s, dvec3 pos, float yaw, float pitch, int underwater)
 /* Plays a one-shot at a world position, or at the listener when pos is
  * NULL (UI, the body's own sounds). material is a block id or 0. */
 void sound_play(sound *s, int id, const dvec3 *pos, uint8_t material, float intensity);
+
+/* One exact take for the listening tool (audition.h) and the tests:
+ * material is a synth_material class (not a block id), variant
+ * 0..SYNTH_VARIANTS-1, at its own pitch rather than a random one. Plays
+ * nothing for a take that has no clip of its own. */
+void sound_play_take(sound *s, int id, const dvec3 *pos, int material, int variant, float intensity);
+/* That take's length in synth samples, 0 if it has no clip of its own
+ * (sound_play would fall back to another material or variant). */
+uint32_t sound_take_len(const sound *s, int id, int material, int variant);
 
 /* Continuous ambience, set every frame (0 silences): wind strength 0..1,
  * nearby water 0..1. Burning campfires as positions (crackle loops). */
@@ -84,7 +111,8 @@ void sound_update(sound *s, float dt);
  * on the audio thread (or by tests); lock-free, allocation-free. */
 void sound_render(void *user, float *out, uint32_t frames);
 
-/* For the F3 overlay: voices playing, the mixer's share of real time. */
-void sound_stats(const sound *s, int *voices, float *load);
+/* For the F3 overlay: voices playing, the mixer's share of real time and
+ * the ambisonic order it runs at. */
+void sound_stats(const sound *s, int *voices, float *load, int *order);
 
 #endif
