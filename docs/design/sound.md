@@ -17,14 +17,19 @@ verdict (2026-11-23) is that they all sound artificial:
   filtered noise, a few decaying sine modes, swept sines, envelopes.
   Each is recognisable as what it stands for, but none sounds like a
   recording of it.
-- `src/audio/sound.c` is the mixer. It plays 48 voices of fixed 24 kHz
-  mono clips, with only inverse-distance falloff, equal-power panning, a
-  slightly quieter level behind the listener and one low-pass under
-  water.
-- There are no walls, no echo, and no sense of a cave or a field.
-  Distance changes the level but never the tone.
-- The three loops (wind, water, fire) repeat, and they don't follow the
-  world.
+- The engine under them is new (S0 and S1, 2026-11-29). Voices,
+  baked and live, mix into a third-order AmbiX bus. The bus is decoded
+  for headphones (binaural, 26 virtual speakers through a spherical-head
+  ear pair, time-aligned above 1.5 kHz), for stereo, 5.1 and 7.1
+  speakers, or written out as AmbiX. Levels follow BS.1770 loudness, the
+  voice count and order follow `sys_plan`'s audio budget, and the mix
+  sheds load under pressure. `--sound-render DIR` writes every sound in
+  every scene to WAV files, and `tools/sound_ab.py` turns two renders
+  into a before/after listening page.
+- There are still no walls, no echo, and no sense of a cave or a field.
+  Distance changes the level but never the tone (S2).
+- The three loops (wind, water, fire) now run live, but they are still
+  the old recipes and don't follow the world (S3).
 
 So:
 
