@@ -2,6 +2,7 @@
  * head model (hrtf.c), the decoders (ambi_decode.c) and loudness
  * (loudness.c). All offline, no audio device. */
 #include "ambi.h"
+#include "ambi_decode.h"
 #include "hrtf.h"
 #include "mem.h"
 #include "test_util.h"
@@ -231,6 +232,145 @@ static void test_hrtf_rate_44k(void)
     mem_free(r);
 }
 
+/* Decodes one frame of a plane wave from (az, el) and returns the
+ * output's energy, filling out[]. */
+static float decode_frame(ambi_decoder *d, float az, float el, float *out)
+{
+    float g[AMBI_MAX_CH] = {0}, *bus[AMBI_MAX_CH] = {0};
+    ambi_encode(AMBI_MAX_ORDER, az, el, g);
+    for (int c = 0; c < AMBI_MAX_CH; c++) bus[c] = &g[c];
+    ambi_decode(d, bus, 1, out);
+    float e = 0.0f;
+    for (int c = 0; c < ambi_decoder_channels(d); c++) e += out[c] * out[c];
+    return e;
+}
+
+static void test_decode_stereo_side(void)
+{
+    ambi_decoder *d = ambi_decoder_create(AMBI_OUT_STEREO, 3, 48000);
+    float o[16] = {0};
+    CHECK(ambi_decoder_channels(d) == 2);
+    decode_frame(d, 30.0f * PI_F / 180.0f, 0.0f, o);
+    CHECK(10.0f * log10f(o[0] * o[0] / fmaxf(o[1] * o[1], 1e-12f)) > 10.0f);
+    decode_frame(d, 0.0f, 0.0f, o);
+    CHECK(fabsf(10.0f * log10f(o[0] * o[0] / (o[1] * o[1]))) < 0.5f);
+    ambi_decoder_destroy(d);
+}
+
+static void test_decode_51_rear(void)
+{
+    ambi_decoder *d = ambi_decoder_create(AMBI_OUT_51, 3, 48000);
+    float o[16] = {0};
+    CHECK(ambi_decoder_channels(d) == 6);
+    float e = decode_frame(d, PI_F, 0.0f, o);
+    CHECK(o[4] * o[4] + o[5] * o[5] >= 0.8f * e);
+    CHECK(o[3] == 0.0f); /* the LFE takes nothing from the bus */
+    ambi_decoder_destroy(d);
+}
+
+/* A source anywhere on the sphere comes out at the same total energy. */
+static void test_decode_energy_flat(void)
+{
+    const ambi_out outs[3] = {AMBI_OUT_STEREO, AMBI_OUT_51, AMBI_OUT_71};
+    for (int k = 0; k < 3; k++) {
+        ambi_decoder *d = ambi_decoder_create(outs[k], 3, 48000);
+        float lo = 1e9f, hi = 0.0f, o[16] = {0};
+        for (int i = 0; i < 200; i++) {
+            float z = 1.0f - (2.0f * (float)i + 1.0f) / 200.0f;
+            float az = fmodf((float)i * 2.3999632f, 2.0f * PI_F) - PI_F; /* the golden angle */
+            float e = decode_frame(d, az, asinf(z), o);
+            lo = fminf(lo, e);
+            hi = fmaxf(hi, e);
+        }
+        CHECK(10.0f * log10f(hi / lo) <= 3.0f);
+        ambi_decoder_destroy(d);
+    }
+}
+
+/* Runs `n` frames of noise from (az, el) through a decoder. */
+static void decode_noise(ambi_decoder *d, float az, float el, int n, float *out)
+{
+    float g[AMBI_MAX_CH] = {0}, *bus[AMBI_MAX_CH] = {0};
+    float *x = mem_alloc(mem_array_size((size_t)n, sizeof *x));
+    noise_fill(x, n, 11u);
+    ambi_encode(AMBI_MAX_ORDER, az, el, g);
+    for (int c = 0; c < AMBI_MAX_CH; c++) {
+        bus[c] = mem_alloc(mem_array_size((size_t)n, sizeof *bus[c]));
+        for (int i = 0; i < n; i++) bus[c][i] = g[c] * x[i];
+    }
+    ambi_decode(d, bus, n, out);
+    for (int c = 0; c < AMBI_MAX_CH; c++) mem_free(bus[c]);
+    mem_free(x);
+}
+
+static void test_decode_binaural_left(void)
+{
+    ambi_decoder *d = ambi_decoder_create(AMBI_OUT_HEADPHONES, 3, 48000);
+    CHECK(ambi_decoder_channels(d) == 2);
+    float *o = mem_alloc(2 * HN * sizeof *o), *l = mem_alloc(HN * sizeof *l), *r = mem_alloc(HN * sizeof *r);
+    decode_noise(d, PI_F / 2.0f, 0.0f, HN, o);
+    for (int i = 0; i < HN; i++) {
+        l[i] = o[2 * i];
+        r[i] = o[2 * i + 1];
+    }
+    CHECK(band_db(l, HN, 48000, 3000.0, 16000.0) - band_db(r, HN, 48000, 3000.0, 16000.0) >= 6.0);
+    mem_free(o);
+    mem_free(l);
+    mem_free(r);
+    ambi_decoder_destroy(d);
+}
+
+static void test_decode_order_switch(void)
+{
+    ambi_decoder *d = ambi_decoder_create(AMBI_OUT_STEREO, 3, 48000);
+    float g[AMBI_MAX_CH] = {0}, *bus[AMBI_MAX_CH] = {0}, o[16] = {0};
+    ambi_decoder_set_order(d, 1);
+    ambi_encode(1, PI_F / 2.0f, 0.0f, g);
+    for (int c = 4; c < AMBI_MAX_CH; c++) g[c] = 1000.0f; /* must be ignored */
+    for (int c = 0; c < AMBI_MAX_CH; c++) bus[c] = &g[c];
+    ambi_decode(d, bus, 1, o);
+    CHECK(o[0] > o[1] && o[0] < 2.0f);
+    ambi_decoder_destroy(d);
+}
+
+static void test_decode_ambix_identity(void)
+{
+    ambi_decoder *d = ambi_decoder_create(AMBI_OUT_AMBIX, 3, 48000);
+    float g[AMBI_MAX_CH] = {0}, o[16] = {0};
+    CHECK(ambi_decoder_channels(d) == 16);
+    decode_frame(d, 0.7f, 0.3f, o);
+    ambi_encode(3, 0.7f, 0.3f, g);
+    int same = 1;
+    for (int c = 0; c < 16; c++)
+        if (o[c] != g[c]) same = 0;
+    CHECK(same);
+    ambi_decoder_set_order(d, 2);
+    decode_frame(d, 0.7f, 0.3f, o);
+    CHECK(o[8] == g[8] && o[9] == 0.0f && o[15] == 0.0f);
+    ambi_decoder_destroy(d);
+}
+
+/* After loud input stops, the head-model filters must reach exact zero
+ * instead of decaying through subnormals. */
+static void test_decoder_denormal_tail(void)
+{
+    ambi_decoder *d = ambi_decoder_create(AMBI_OUT_HEADPHONES, 3, 48000);
+    const int loud = 24000, quiet = 96000;
+    float *o = mem_alloc(2 * (size_t)(loud > quiet ? loud : quiet) * sizeof *o);
+    decode_noise(d, 1.0f, 0.2f, loud, o);
+    float *bus[AMBI_MAX_CH] = {0};
+    float *zeros = mem_calloc((size_t)quiet, sizeof *zeros);
+    for (int c = 0; c < AMBI_MAX_CH; c++) bus[c] = zeros;
+    ambi_decode(d, bus, quiet, o);
+    int clean = 1;
+    for (int i = 2 * (quiet - 4800); i < 2 * quiet; i++)
+        if (o[i] != 0.0f) clean = 0;
+    CHECK(clean);
+    mem_free(zeros);
+    mem_free(o);
+    ambi_decoder_destroy(d);
+}
+
 void test_ambi_all(void)
 {
     test_ambi_known_values();
@@ -241,4 +381,11 @@ void test_ambi_all(void)
     test_hrtf_itd();
     test_hrtf_front_back();
     test_hrtf_rate_44k();
+    test_decode_stereo_side();
+    test_decode_51_rear();
+    test_decode_energy_flat();
+    test_decode_binaural_left();
+    test_decode_order_switch();
+    test_decode_ambix_identity();
+    test_decoder_denormal_tail();
 }

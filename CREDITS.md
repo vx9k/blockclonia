@@ -124,3 +124,18 @@ The sound overhaul adds the next entries
   62(1):157–167, 1977. <https://doi.org/10.1121/1.381498>. The
   low-frequency ITD running longer than the high-frequency one, which the
   head-model test allows for. `tests/test_ambi.c`.
+- Franz Zotter and Matthias Frank, "All-round ambisonic panning and
+  decoding", *Journal of the Audio Engineering Society* 60(10):807–820,
+  2012. <https://www.aes.org/e-lib/browse.cfm?elib=16554>. AllRAD:
+  decoding to a virtual sphere of speakers, then panning each onto the
+  real layout, with imaginary speakers filling its gaps.
+  `src/audio/ambi_decode.c`.
+- Ville Pulkki, "Virtual sound source positioning using vector base
+  amplitude panning", *Journal of the Audio Engineering Society*
+  45(6):456–466, 1997. <https://www.aes.org/e-lib/browse.cfm?elib=7853>.
+  VBAP, which pans the virtual speakers onto the 5.1 and 7.1 layouts.
+  `src/audio/ambi_decode.c`.
+- ITU-R, Recommendation BS.775-4, "Multichannel stereophonic sound
+  system with and without accompanying picture", 2022.
+  <https://www.itu.int/rec/R-REC-BS.775>. The speaker angles of the
+  stereo, 5.1 and 7.1 layouts. `src/audio/ambi_decode.c`.
