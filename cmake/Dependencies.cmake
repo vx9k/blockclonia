@@ -403,6 +403,15 @@ if(MC_BUILD_GAME)
       set(SDL_OPENGL OFF)
       set(SDL_OPENGLES OFF)
       set(SDL_VULKAN ON)
+      # SDL refuses to configure when any X11 extension it wants has no
+      # headers. These four serve nothing the game does (XScreenSaver's
+      # suspend call, where SDL falls back to D-Bus and resetting the
+      # timer; shaped windows; synthetic input; double-buffered message
+      # boxes), so builds don't need libxss, libxtst and the rest.
+      set(SDL_X11_XSCRNSAVER OFF)
+      set(SDL_X11_XSHAPE OFF)
+      set(SDL_X11_XTEST OFF)
+      set(SDL_X11_XDBE OFF)
       _mc_hash_arg(hash "${MC_SDL3_SHA256}")
       FetchContent_Declare(SDL3
         URL https://github.com/libsdl-org/SDL/releases/download/release-${MC_SDL3_VERSION}/SDL3-${MC_SDL3_VERSION}.tar.gz
