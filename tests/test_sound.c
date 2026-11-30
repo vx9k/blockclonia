@@ -241,6 +241,35 @@ static void test_mix_binaural_side(void)
     mem_free(buf);
 }
 
+/* AmbiX: a source to the left, above or in front of the listener
+ * (facing -Z) lands in the first-order channel for that axis (ACN 1 Y
+ * left, 2 Z up, 3 X front) in phase with W, and turning round flips the
+ * left one to the right. */
+static void test_mix_ambix_direction(void)
+{
+    float *buf = mem_alloc(sizeof(float) * FRAMES / 4 * 16);
+    const dvec3 at[4] = {dv3(-4, 0, 0), dv3(0, 4, 0), dv3(0, 0, -4), dv3(-4, 0, 0)};
+    const int axis[4] = {1, 2, 3, 1}, sign[4] = {1, 1, 1, -1};
+    int wrong = 0;
+    for (int k = 0; k < 4; k++) {
+        sound *s = fresh_out(26, AMBI_OUT_AMBIX);
+        sound_listener(s, dv3(0, 0, 0), k == 3 ? 3.14159265f : 0.0f, 0.0f, 0);
+        sound_update(s, 0.016f);
+        sound_play(s, SND_STEP, &at[k], B_STONE, 1.0f);
+        for (int done = 0; done < FRAMES / 4; done += 480) sound_render(s, buf + 16 * done, 480);
+        double corr[4] = {0};
+        for (int i = 0; i < FRAMES / 4; i++)
+            for (int c = 1; c < 4; c++) corr[c] += (double)(buf[16 * i] * buf[16 * i + c]);
+        int best = 1;
+        for (int c = 2; c < 4; c++)
+            if (fabs(corr[c]) > fabs(corr[best])) best = c;
+        if (best != axis[k] || corr[best] * sign[k] <= 0.0) wrong++;
+        sound_destroy(s);
+    }
+    CHECK(wrong == 0);
+    mem_free(buf);
+}
+
 /* A source inside the head or straight above or below has no azimuth;
  * it must still play, finite and bounded. */
 static void test_mix_source_at_head(void)
@@ -472,6 +501,7 @@ void test_sound_all(void)
     test_bank();
     test_mixing();
     test_mix_binaural_side();
+    test_mix_ambix_direction();
     test_mix_source_at_head();
     test_mix_head_locked();
     test_mix_channels();

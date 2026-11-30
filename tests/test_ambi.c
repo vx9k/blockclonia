@@ -307,6 +307,50 @@ static void test_decode_51_rear(void)
     ambi_decoder_destroy(d);
 }
 
+/* The loudest channel, skipping the LFE (channel 3) of 5.1 and 7.1. */
+static int loudest(const float *o, int ch)
+{
+    int best = 0;
+    for (int c = 1; c < ch; c++)
+        if ((ch < 6 || c != 3) && fabsf(o[c]) > fabsf(o[best])) best = c;
+    return best;
+}
+
+/* A source at each loudspeaker's direction comes out loudest on that
+ * loudspeaker, at every order down to the lowest the mixer sheds to
+ * that still separates them, and one straight ahead is centred. */
+static void test_decode_speakers_point(void)
+{
+    static const float AZ_51[6] = {30.0f, -30.0f, 0.0f, 0.0f, 110.0f, -110.0f};
+    static const float AZ_71[8] = {30.0f, -30.0f, 0.0f, 0.0f, 150.0f, -150.0f, 90.0f, -90.0f};
+    const ambi_out outs[2] = {AMBI_OUT_51, AMBI_OUT_71};
+    const float *az[2] = {AZ_51, AZ_71};
+    int wrong = 0;
+    for (int k = 0; k < 2; k++)
+        for (int order = 2; order <= 3; order++) {
+            ambi_decoder *d = ambi_decoder_create(outs[k], 3, 48000);
+            ambi_decoder_set_order(d, order);
+            int ch = ambi_decoder_channels(d);
+            float o[16] = {0};
+            for (int c = 0; c < ch; c++) {
+                if (c == 3) continue;
+                decode_frame(d, az[k][c] * PI_F / 180.0f, 0.0f, o);
+                if (loudest(o, ch) != c) wrong++;
+            }
+            ambi_decoder_destroy(d);
+        }
+    CHECK(wrong == 0);
+    ambi_decoder *d = ambi_decoder_create(AMBI_OUT_STEREO, 3, 48000);
+    float o[16] = {0};
+    decode_frame(d, 0.0f, 0.0f, o);
+    CHECK(o[0] > 0.1f && fabsf(o[0] - o[1]) <= 1e-3f * o[0]);
+    decode_frame(d, 30.0f * PI_F / 180.0f, 0.0f, o);
+    /* +30 degrees is the left speaker; the bus's max-rE spread at third
+     * order leaves about 11 dB, not silence, in the right one. */
+    CHECK(o[0] > 3.0f * fabsf(o[1]));
+    ambi_decoder_destroy(d);
+}
+
 /* A source anywhere on the sphere comes out at the same total energy. */
 static void test_decode_energy_flat(void)
 {
@@ -505,6 +549,7 @@ void test_ambi_all(void)
     test_decode_stereo_side();
     test_decode_51_rear();
     test_decode_energy_flat();
+    test_decode_speakers_point();
     test_decode_binaural_left();
     test_decode_binaural_front_tone();
     test_decode_order_switch();
