@@ -495,6 +495,16 @@ static void test_device_only_with_vest(void)
     const device_at d = device_where(mem);
     CHECK(u.overflow == 0 && fills_in(&u, T_PLATE) > 0);
     CHECK(glyphs_in(&u, T_PHOS, &y0, &y1) > 10);
+    /* The plate fills its column exactly: the grid's last 218 px, from
+     * under the title to above the buttons. */
+    int plate = 0;
+    for (int q = 0; q < u.quads && !plate; q++) {
+        if (is_glyph(&u, q) || (quad_v(&u, q)[0].rgba & 0xFFFFFFu) != (T_PLATE & 0xFFFFFFu)) continue;
+        const box b = quad_box(&u, q);
+        plate = fabsf(b.x0 - d.x * d.scale) < 0.5f && fabsf(b.x1 - b.x0 - d.w * d.scale) < 0.5f &&
+                fabsf(b.y0 - d.y * d.scale) < 0.5f && fabsf(b.y1 - b.y0 - d.hh * d.scale) < 0.5f;
+    }
+    CHECK(plate);
     /* The phosphor stays on the screen: inside the plate's top 160 px. */
     CHECK(y0 >= d.y * d.scale && y1 <= (d.y + 170.0f) * d.scale);
 
