@@ -44,7 +44,7 @@ concurrency:
 
 jobs:
   sanitize:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     # Instrumented tests run a few times slower; SDL3 and mimalloc build too.
     timeout-minutes: 45
     steps:
@@ -69,7 +69,7 @@ jobs:
       - run: ctest --preset asan
 
   lint:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -99,7 +99,7 @@ jobs:
     uses: ./.github/workflows/package.yml
 
   macos:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -148,7 +148,7 @@ jobs:
     name: CI passed
     needs: [sanitize, lint, package, macos]
     if: always()
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check every job succeeded
@@ -168,7 +168,7 @@ jobs:
   nightly:
     needs: [ci-passed]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
@@ -212,7 +212,7 @@ jobs:
     # release.sh decides whether this run releases: weekly, or a push with a
     # security fix or after a missed week.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
@@ -243,7 +243,7 @@ jobs:
 
   release-publish:
     needs: [release, release-package]
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write

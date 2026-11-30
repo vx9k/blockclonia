@@ -55,7 +55,7 @@ run (a screenshot through `--frames`/`--screenshot` is the cheapest proof).
 The compiler enforces most of these: `cmake/warnings.cmake` turns on
 `-Wconversion -Wsign-conversion -Wdouble-promotion -Wshadow -Wvla
 -Wframe-larger-than=262144` and more, and CI builds with `-Werror` on
-clang 21 (Ubuntu 26.04), clang 22 (Alpine 3.24) and macOS's Apple clang.
+clang 21 (Ubuntu 26.04), Alpine edge's clang and macOS's Apple clang.
 `.clang-tidy` and `cppcheck` run in `tools/lint.sh`.
 
 - **Where code goes**: `src/<subsystem>/` (`core`, `world`, `sim`,
@@ -131,7 +131,7 @@ clang 21 (Ubuntu 26.04), clang 22 (Alpine 3.24) and macOS's Apple clang.
   1.2 device. Add a feature by adding a `GPUCAP_*` bit, its rule in
   `gpucaps_choose`, a test in `tests/test_gpucaps.c`, and the fallback.
 - **Load newer entry points at run time.** Every platform CI builds on
-  (Ubuntu 26.04, Alpine 3.24, Homebrew) ships Vulkan 1.4 headers, so no
+  (Ubuntu 26.04, Alpine edge, Homebrew) ships Vulkan 1.4 headers, so no
   header guards are needed, but load entry points newer than 1.0 (the
   1.2 ones included) with
   `vkGetDeviceProcAddr`/`vkGetInstanceProcAddr`, never by linking.
