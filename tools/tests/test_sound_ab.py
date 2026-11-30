@@ -241,6 +241,24 @@ class Errors(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn('index.csv', text)
 
+    def test_index_names_stay_inside(self):
+        # A shared render or manifest must not read or write outside its folders.
+        bad_after = NEW_HEAD + 'binaural,../../escape,step-stone-1,0.442,-12.9,-32.9,1312,0.0\n'
+        bad_take = NEW_HEAD + 'binaural,dry,../../../escape,0.442,-12.9,-32.9,1312,0.0\n'
+        bad_ref = ('family,file,title,author,licence,seconds,query,url\n'
+                   'step-stone,../after/binaural/dry/step-stone-1.wav,x,x,CC0 1.0,1,x,https://example.org/\n')
+        bad_abs = ('family,file,title,author,licence,seconds,query,url\n'
+                   'step-stone,/etc/passwd,x,x,CC0 1.0,1,x,https://example.org/\n')
+        for where, text in (('after', bad_after), ('after', bad_take), ('refs', bad_ref), ('refs', bad_abs)):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
+                t = Tree(tmp)
+                name = 'manifest.csv' if where == 'refs' else 'index.csv'
+                (getattr(t, where) / name).write_text(text)
+                rc, msg = t.run('--refs', str(t.refs))
+                self.assertEqual(rc, 1)
+                self.assertIn('outside', msg)
+                self.assertFalse(t.out.exists())
+
 
 if __name__ == '__main__':
     unittest.main()

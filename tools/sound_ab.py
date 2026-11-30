@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import html
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,19 @@ def number(text, gated):
     return None if gated and v <= GATED else v
 
 
+NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
+
+
+def inside(text, sub=False):
+    """An index field as a path that stays under its folder: one plain name, or
+    with `sub` several joined by '/', never absolute or '..'. A shared render or
+    manifest is untrusted, and these fields become paths we read and write."""
+    parts = text.split('/') if sub else [text]
+    if not all(NAME.fullmatch(p) and p != '..' for p in parts):
+        raise ValueError(f'{text!r} would reach outside its folder')
+    return text
+
+
 def read_index(folder, output):
     """The takes one render lists for `output`, in either index layout."""
     folder = Path(folder)
@@ -76,12 +90,12 @@ def read_index(folder, output):
             scene = OLD_SCENES.get(r['setting'])
             if scene is None:
                 continue
-            path = folder / r['setting'] / f"{r['take']}.wav"
+            path = folder / inside(r['setting']) / f"{inside(r['take'])}.wav"
         else:
             if r.get('output') != output:
                 continue
-            scene = r['scene']
-            path = folder / output / scene / f"{r['take']}.wav"
+            scene = inside(r['scene'])
+            path = folder / inside(output) / scene / f"{inside(r['take'])}.wav"
         takes.append(Take(scene, r['take'], path, number(r.get('peak_db'), False), number(r.get('lufs'), True),
                           number(r.get('centroid_hz'), False)))
     return takes
@@ -98,7 +112,7 @@ def pair(before, after):
 
 def read_refs(folder):
     with open(Path(folder) / 'manifest.csv', newline='') as f:
-        return [Ref(r['family'], r['file'], r.get('title', ''), r.get('author', ''), r.get('licence', ''),
+        return [Ref(r['family'], inside(r['file'], sub=True), r.get('title', ''), r.get('author', ''), r.get('licence', ''),
                     r.get('url', '')) for r in csv.DictReader(f)]
 
 
@@ -266,7 +280,7 @@ def main(argv):
         before = read_index(args.before, args.output)
         after = read_index(args.after, args.output)
         refs = read_refs(args.refs) if args.refs else []
-    except (OSError, KeyError, csv.Error) as e:
+    except (OSError, KeyError, ValueError, csv.Error) as e:
         print(f'sound_ab: cannot read the index.csv or manifest.csv: {e}', file=sys.stderr)
         return 1
     copy = Copier(args.out, args.mp3, args.before, args.after, args.refs)
