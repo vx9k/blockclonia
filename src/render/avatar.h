@@ -36,6 +36,8 @@ typedef struct {
     double x, z;   /* feet last frame */
     int seen;      /* x, z hold a position */
     float sit;     /* 0..1 sat down on the ground (avatar_anim_hold) */
+    float lie;     /* 0 upright .. 1 lying flat, the head toward the facing yaw */
+    float roll;    /* radians about the body's length: 0 face down, pi on the back */
 } avatar_anim;
 
 /* Moves the stride on by how far the feet went since the last call (a jump
@@ -43,14 +45,16 @@ typedef struct {
  * keep pace with the ground at any frame rate. Flying figures stand. */
 void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int flying, float dt);
 
-/* Holds the figure in a posture after avatar_anim_update: crouched and
- * sat, 0..1 each (posture_get_shape), for a body whose posture is known
- * rather than guessed from it sneaking. */
-void avatar_anim_hold(avatar_anim *a, float crouch, float sit);
+/* Holds the figure in a posture after avatar_anim_update: crouched, sat
+ * and lying, 0..1 each, and rolled (posture_get_shape), for a body whose
+ * posture is known rather than guessed from it sneaking. Lying, the yaw
+ * the figure is built with is the way its head points. */
+void avatar_anim_hold(avatar_anim *a, float crouch, float sit, float lie, float roll);
 
 /* The figure with its feet at feet (relative to the camera), facing yaw
  * (radians; 0 looks toward -z, turning toward +x) with the head pitched up
- * by pitch, lying on its front when dead. Writes AVATAR_BOXES instances
+ * by pitch, lying as avatar_anim_hold put it, or on its front when dead
+ * and not held lying. Writes AVATAR_BOXES instances
  * (fewer if max is smaller) and returns how many. */
 int avatar_build(const avatar_anim *a, const float feet[3], float yaw, float pitch, int dead, float light,
                  entity_instance *out, int max);

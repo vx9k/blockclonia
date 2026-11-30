@@ -89,7 +89,8 @@ typedef struct {
      * the player, and while sneaking. */
     int sprint;
     int sneak;           /* crouch: a slow walk that will not step off an edge */
-    int sit;             /* wants to sit on the ground (held until it wants up again) */
+    int pose;            /* posture_kind the body wants to get to (held until it wants another) */
+    int down;            /* POSTURE_FREE .. POSTURE_OUT: how far health lets the body up */
     float weak;          /* 0..1 how much the body holds back changes of posture; 0 is full strength */
 } player_input;
 

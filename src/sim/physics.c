@@ -470,9 +470,22 @@ static void player_step(const physics *ph, player *p, const player_input *in)
      * player, or they sneak. */
     int held = 0; /* sitting, or getting down or up: the legs are busy */
     if (p->height <= 0.0f) {
-        posture_input pi = {in->sneak && sub <= 0.5, in->sit, p->on_ground && sub <= 0.3,
-                            1.0f - (float)clampd((double)in->weak, 0.0, 1.0), (float)headroom(ph, p)};
+        /* A body that drops goes the way it leans: its momentum along the
+         * way it faces (1 m/s is a stagger) and its head tipped down. */
+        double ahead = p->vel.x * sy - p->vel.z * cy;
+        posture_input pi = {in->sneak && sub <= 0.5,
+                            in->pose,
+                            p->on_ground && sub <= 0.3,
+                            1.0f - (float)clampd((double)in->weak, 0.0, 1.0),
+                            (float)headroom(ph, p),
+                            in->down,
+                            p->yaw,
+                            (float)clampd(ahead - 0.6 * (double)p->pitch, -1.0, 1.0),
+                            hypot(p->vel.x, p->vel.z) > 0.3};
         posture_step(&p->posture, &pi, (float)dt);
+        /* Sitting up from the back, the body faces its feet. */
+        if (p->posture.kind == POSTURE_SIT && p->posture.from == POSTURE_LIE_BACK && !posture_settled(&p->posture))
+            p->yaw = (float)fmod((double)p->posture.facing + MC_PI, 2.0 * MC_PI);
         held = p->posture.kind != POSTURE_STAND || !posture_settled(&p->posture);
         p->sneaking = !held && p->posture.crouch > 0.5f && sub <= 0.5;
     } else {

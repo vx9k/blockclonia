@@ -719,24 +719,6 @@ static float cam_ease(const world *w, dvec3 head, float from, float secs, int fp
     return arm;
 }
 
-/* A body giving way slumps over most of a second and is helped back up
- * over a second and a half, the same at 30 and 144 fps. */
-static float sag_for(int down, float from, float secs, int fps)
-{
-    float st = from, v = 0.0f;
-    for (int i = 0; i < (int)(secs * (float)fps + 0.5f); i++) v = camera_sag(&st, down, 1.0f / (float)fps);
-    return v;
-}
-
-static void test_camera_sag(void)
-{
-    const float slow = sag_for(1, 0.0f, 0.8f, 30), fast = sag_for(1, 0.0f, 0.8f, 144);
-    CHECK(fabsf(slow - fast) < 0.02f && slow >= 0.95f && fast >= 0.95f);
-    CHECK(sag_for(1, 0.0f, 0.1f, 60) < 0.5f); /* a slump, not a cut */
-    CHECK(sag_for(0, 1.0f, 1.5f, 30) <= 0.05f && sag_for(0, 1.0f, 1.5f, 144) <= 0.05f);
-    CHECK(sag_for(0, 1.0f, 0.2f, 60) > 0.4f);
-}
-
 static void test_camera_shoulder(void)
 {
     test_world o = {0};
@@ -2495,6 +2477,7 @@ static void test_stack_scratch(void)
 #define SPLIT(f, n) {#f, f, n}
 static const test_suite SUITES[] = {
     SPLIT(test_cardio_all, 6),
+    SPLIT(test_posture_all, 5),
     SPLIT(test_audition_all, 10),
     SPLIT(test_health2_all, 15),
     SPLIT(test_circulation_all, 27),
@@ -2526,7 +2509,6 @@ static const test_suite SUITES[] = {
     SUITE(test_camera),
     SUITE(test_camera_third),
     SUITE(test_camera_shoulder),
-    SUITE(test_camera_sag),
     SUITE(test_structure),
     SUITE(test_structure_budget),
     SUITE(test_buoyancy),
@@ -2596,7 +2578,6 @@ static const test_suite SUITES[] = {
     SUITE(test_fluid_all),
     SUITE(test_liquids_all),
     SUITE(test_faint_all),
-    SUITE(test_posture_all),
     SUITE(test_impair_all),
     SUITE(test_dark_all),
     SUITE(test_lamps_all),

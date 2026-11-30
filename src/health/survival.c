@@ -29,7 +29,8 @@ void survival_env(const world *w, const player *p, const survival_before *b, int
     e->invulnerable = p->flying || !mode_body(p->mode);
     if (!p->flying) {
         posture_heights ph = posture_get_heights(&p->posture);
-        e->posture = (health_posture){1, ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded};
+        e->posture = (health_posture){1,        ph.h_head, ph.h_neck, ph.h_legs, ph.h_splanch, ph.legs_folded,
+                                      ph.lying, ph.still_s};
     }
     e->water_temp = SURVIVAL_WATER_TEMP;
     e->air_temp = e->contact_temp = SURVIVAL_AIR_TEMP;
@@ -105,15 +106,23 @@ void survival_limit_input(const health *h, const player *p, player_input *in)
 {
     if (p->flying || !mode_body(p->mode)) return; /* flight and creative ignore the body */
     health_limits l = health_get_limits(h);
+    /* Out cold, the body drops; coming round, health says how far up it
+     * may get (posture.c does the getting up). */
+    int rise = health_rise(h);
+    int down = !health_awake(h) || h->dead
+                   ? POSTURE_OUT
+                   : (rise == 0 ? POSTURE_STAY_DOWN : (rise == 1 ? POSTURE_UP_TO_SIT : POSTURE_FREE));
     if (!l.has_control) {
         /* A body that has lost control can't get up either: it stays
-         * sitting if it sat. */
-        int sit = in->sit;
+         * where it is held. */
+        int pose = in->pose;
         memset(in, 0, sizeof *in);
-        in->sit = sit;
+        in->pose = pose;
         in->weak = 1.0f;
+        in->down = down > POSTURE_STAY_DOWN ? down : POSTURE_STAY_DOWN;
         return;
     }
+    in->down = down;
     in->weak = 1.0f - fminf(fmaxf(l.move_scale, 0.0f), 1.0f);
     /* Cap the direction at full speed before the body slows it. Physics
      * caps it too, but after this scaling that would stretch a hurt
@@ -181,9 +190,13 @@ static const tag_field PLAYER_F[] = {
     TAG_F32R(player, posture.t, 0.0, 60.0),
     TAG_F32R(player, posture.dur, 0.0, 60.0),
     TAG_F32R(player, posture.crouch, 0.0, 1.0),
+    TAG_F32R(player, posture.facing, -20.0, 20.0),
+    TAG_I32R(player, posture.fell, 0, 1),
+    TAG_F32R(player, posture.still, 0.0, 1e7),
+    TAG_U32(player, posture.falls),
 };
 static const tag_table PLAYER_TAGS = TAG_TABLE(PLAYER_F);
-_Static_assert(sizeof(player) == 160, "a field changed in player: update PLAYER_F (survival.c)");
+_Static_assert(sizeof(player) == 176, "a field changed in player: update PLAYER_F (survival.c)");
 
 static const uint8_t PLAYER_MAGIC[4] = {'M', 'C', 'P', 'R'};
 

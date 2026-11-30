@@ -92,6 +92,10 @@ SIT_EDGE  SIT ───────┘                       LIE_SIDE_L/R
                                               LIE_BACK
 ```
 
+- Until kneeling and the hands exist, P2 joins SIT straight to LIE_BACK
+  (lying back from sitting, sitting up from the back), and the four
+  lying kinds form a ring that Alt + A / D rolls around. X steps
+  STAND → SIT → LIE_BACK; Space steps back up the same way.
 - Lying down goes through kneeling and the hands; getting up reverses
   it: roll to the side, push up onto the hands, kneel, stand. This is
   the staged getting-up #132 §3.6 asks for, and each step can fail once

@@ -216,9 +216,10 @@ static void test_values_stored(void)
         CHECK(g_run.o.camera == camera_mode_parse(CAMS[c]) + 1);
     }
     {
-        static const char *const POSES[] = {"stand", "crouch", "sit"};
-        static const int WANT[] = {OPTION_POSE_STAND, OPTION_POSE_CROUCH, OPTION_POSE_SIT};
-        for (int k = 0; k < 3; k++) {
+        static const char *const POSES[] = {"stand", "crouch", "sit", "back", "side", "front"};
+        static const int WANT[] = {OPTION_POSE_STAND, OPTION_POSE_CROUCH, OPTION_POSE_SIT,
+                                   OPTION_POSE_BACK,  OPTION_POSE_SIDE,   OPTION_POSE_FRONT};
+        for (int k = 0; k < 6; k++) {
             CHECK(RUN("--pose", POSES[k]) == OPTIONS_RUN);
             CHECK(g_run.o.pose == WANT[k]);
         }
@@ -724,8 +725,9 @@ static const char *const HELP_LINES[] = {
     "  --debug                 start with the F3 overlay on\n",
     "  --camera NAME           start in this view (free: the debug camera); one of\n"
     "                          first, back, front, free (default: first)\n",
-    "  --pose NAME             start in this posture (crouch: held until the end);\n"
-    "                          one of stand, crouch, sit (default: stand)\n",
+    "  --pose NAME             start in this posture (crouch: held until the end;\n"
+    "                          back, side, front: lying); one of stand, crouch, sit,\n"
+    "                          back, side, front (default: stand)\n",
     "  --mobs LIST             stand these creatures 4 m in front of you; any of\n"
     "                          boar, wolf; e.g. wolf,boar\n",
     "  --figures LIST          stand players' figures 4 m in front of you, moving on\n"

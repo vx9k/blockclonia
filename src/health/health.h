@@ -268,10 +268,14 @@ typedef struct {
 
 /* How the body is held, as the circulation feels it: m above the heart of
  * the head, the carotid sinus, the legs' veins and the gut's, and how
- * folded the legs are (0..1). Unless given is set, the body stands. */
+ * folded the legs are (0..1); how it lies (HEALTH_LIE_*), and s it has
+ * stood still. Unless given is set, the body stands. */
+enum { HEALTH_UPRIGHT, HEALTH_LIE_BACK, HEALTH_LIE_SIDE, HEALTH_LIE_FRONT };
 typedef struct {
     int given;
     float h_head, h_neck, h_legs, h_splanch, legs_folded;
+    int lying;
+    float still_s;
 } health_posture;
 
 typedef struct {
@@ -395,6 +399,8 @@ typedef struct health {
     float faint_drive; /* s left of what set it off */
     float blood_seen; /* mL/min of bleeding the eyes have got used to */
     float down; /* s a body that came round stays lying before it can get up */
+    float tongue; /* 0..1 of the throat the tongue closes while out cold on the back, drawn each time */
+    float leg_pool; /* mL of plasma filtered into the legs' tissues standing still */
     float empty_t; /* s the heart has been firing with nothing to pump */
     /* Fear of a hunting predator: fight-or-flight without a wound. */
     float fear; /* 0..1 felt now */
@@ -589,6 +595,10 @@ float health_sedation(const health *h);
 int health_cons_of(float level);
 /* Eyes open and in control: drowsy or better. */
 int health_awake(const health *h);
+/* How far a body may get up: 0 not at all (out cold, or lying a while
+ * after coming round, which is what brought the blood back to the head),
+ * 1 as far as sitting up, 2 to its feet. */
+int health_rise(const health *h);
 /* Awake but not clear: confused or drowsy. */
 int health_impaired(const health *h);
 /* "Alert", "Confused", "Drowsy", "Voice only", "Pain only", "Unresponsive". */

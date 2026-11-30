@@ -78,7 +78,7 @@ typedef struct {
     int click_break, click_place, click_pick;
     int attack;         /* left button held in the game */
     int aim_down;       /* right button held in the game (raises a rifle to the eye) */
-    int toggle_fly, toggle_sit, want_shot, resized;
+    int toggle_fly, toggle_sit, step_down, roll, want_shot, resized;
     int slot;           /* hotbar slot chosen with a number key, -1 none */
     int inv_open;       /* inventory screen (Tab / I) */
     int drop;           /* Q: 1 one item, 2 the whole stack */
@@ -294,6 +294,10 @@ static void key_cb(SDL_Window *win, int key, int sc, int action, int mods)
         g_in.toggle_fly = 1;
     } else if (key == SDL_SCANCODE_C) {
         g_in.toggle_sit = 1;
+    } else if (key == SDL_SCANCODE_X) {
+        g_in.step_down = 1;
+    } else if ((key == SDL_SCANCODE_A || key == SDL_SCANCODE_D) && (mods & (int)SDL_KMOD_ALT)) {
+        g_in.roll = key == SDL_SCANCODE_A ? -1 : 1;
     } else if (key == SDL_SCANCODE_Q) {
         g_in.drop = (mods & (int)SDL_KMOD_CTRL) ? 2 : 1;
     } else if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_9) {
@@ -729,6 +733,7 @@ typedef struct {
     float aim;                /* 0 rifle at the hip .. 1 down its sights */
     float flash;              /* the last muzzle flash's light, 1 when fired, fading */
     recoil rc;                /* the muzzle's climb and the hold bringing it back */
+    int want_pose;            /* posture_kind the player wants (posture.c gets there) */
     impair imp;               /* a clouded mind's lag, fumbles and stumbles */
     world_rules rules;        /* the world's mode and whether it may switch */
     float bolt_t;             /* 0..1 through the cycle after a shot, 1 when done */
@@ -739,9 +744,7 @@ typedef struct {
     menu mn;
     camera_anim cam;
     camera_mode cam_mode;                 /* F5: first person, behind, in front, or the free camera */
-    int want_sit;                         /* C: the player wants to sit (posture.c gets there) */
     float cam_arm;                        /* m, the third-person arm's eased length */
-    float sag;                            /* camera_sag: how far the body has slumped, seen from its head */
     float cam_focus;                      /* m along the look to what it hits, eased (camera_shoulder) */
     dvec3 free_at;                        /* the free camera, once placed (free_set) */
     float free_yaw, free_pitch;
@@ -1137,6 +1140,8 @@ static void restart_blood(game *g)
     blood_init(g->blood, g->plan.blood_stains, g->seed);
 }
 
+static void self_pose(const game *g, avatar_pose *out);
+
 /* This frame's blood from the player's wounds, the arteries surging with
  * the pressure wave in the aorta. It leaves the body as it is drawn:
  * crouched, walking, or lying on the ground once it is down; seen from
@@ -1146,9 +1151,8 @@ static void bleed(game *g, double dt)
 {
     blood_source src[BLOOD_SOURCES] = {0};
     const player *pl = &g->pl;
-    int lying = body_down(g);
     avatar_pose pose = {0};
-    avatar_pose_get(&g->self_anim, pl->yaw, lying ? 0.0f : pl->pitch, lying, &pose);
+    self_pose(g, &pose);
     dvec3 feet = pl->pos;
     if (view_mode(g) == CAM_FIRST && !g->hl.dead) {
         feet.x -= (double)pose.eyes[0];
@@ -1509,6 +1513,10 @@ static void refresh_worlds(game *g);
 
 static void refresh_backups(game *g, const world_entry *sel);
 
+/* The posture each --pose starts in (OPTION_POSE_*; crouch is a held key). */
+static const int POSE_OPTION[] = {POSTURE_STAND,    POSTURE_STAND,      POSTURE_STAND,    POSTURE_SIT,
+                                  POSTURE_LIE_BACK, POSTURE_LIE_SIDE_L, POSTURE_LIE_FRONT};
+
 static void game_init(game *g)
 {
     g->win = open_window(&g->o);
@@ -1544,7 +1552,7 @@ static void game_init(game *g)
     g_in.panel = g->o.open_panel;
     g_in.debug = g->o.debug;
     g->cam_mode = g->o.camera ? (camera_mode)(g->o.camera - 1) : CAM_FIRST;
-    g->want_sit = g->o.pose == OPTION_POSE_SIT;
+    g->want_pose = POSE_OPTION[g->o.pose < 0 || g->o.pose > OPTION_POSE_FRONT ? 0 : g->o.pose];
     open_start_screen(g);
     refresh_worlds(g); /* --screen worlds opens the list without asking for it */
     if (g->mn.screen == SCREEN_BACKUPS) refresh_backups(g, g->world_count ? &g->world_list[0] : NULL);
@@ -1733,17 +1741,20 @@ static player_input frame_input(game *g, double now, double dt)
         g_in.toggle_fly = 0;
     }
 
-    /* C sits down or gets up; Space gets up too. Nobody sits in the air,
-     * in the water or in flight. */
-    if (g_in.toggle_sit) g->want_sit = !g->want_sit;
-    g_in.toggle_sit = 0;
-    if (g->want_sit && pl->posture.kind == POSTURE_SIT && posture_settled(&pl->posture) &&
-        g_in.keys[SDL_SCANCODE_SPACE])
-        g->want_sit = 0;
-    if (pl->flying || pl->submerged > 0.3 || !mode_body(pl->mode)) g->want_sit = 0;
+    /* C sits down or gets up, X goes a step further down, Space a step
+     * back up, and Alt with A or D rolls over while lying. Nobody sits or
+     * lies in the air, in the water or in flight. */
+    const int at = pl->posture.kind;
+    if (g_in.toggle_sit) g->want_pose = g->want_pose == POSTURE_STAND ? POSTURE_SIT : POSTURE_STAND;
+    if (g_in.step_down) g->want_pose = at == POSTURE_STAND ? POSTURE_SIT : (at == POSTURE_SIT ? POSTURE_LIE_BACK : at);
+    if (g_in.roll && posture_lying(at)) g->want_pose = posture_roll(at, g_in.roll);
+    if (at != POSTURE_STAND && posture_settled(&pl->posture) && g_in.keys[SDL_SCANCODE_SPACE] && !g->frozen)
+        g->want_pose = posture_next(at, POSTURE_STAND);
+    g_in.toggle_sit = g_in.step_down = g_in.roll = 0;
+    if (pl->flying || pl->submerged > 0.3 || !mode_body(pl->mode)) g->want_pose = POSTURE_STAND;
 
     player_input in = {0};
-    in.sit = g->want_sit;
+    in.pose = g->want_pose;
     in.forward = (float)(g_in.keys[SDL_SCANCODE_W] - g_in.keys[SDL_SCANCODE_S]);
     in.right = (float)(g_in.keys[SDL_SCANCODE_D] - g_in.keys[SDL_SCANCODE_A]);
     in.jump = g_in.keys[SDL_SCANCODE_SPACE];
@@ -1754,7 +1765,7 @@ static player_input frame_input(game *g, double now, double dt)
     if (!st->sprint_toggle) g_in.sprint_latch = 0;
     in.sprint = (st->sprint_toggle ? g_in.sprint_latch : g_in.keys[SDL_SCANCODE_LCTRL]) || g_in.sprint_tap;
     if (g->frozen) memset(&in, 0, sizeof in);
-    in.sit = g->want_sit; /* a frozen body or a free camera leaves it sitting */
+    in.pose = g->want_pose; /* a frozen body or a free camera leaves it where it is */
     if (g->cam_mode == CAM_FREE && !g->frozen) {
         /* The free camera takes the keys and the mouse; the body stands. */
         float up = (float)(g_in.keys[SDL_SCANCODE_SPACE] - g_in.keys[SDL_SCANCODE_LSHIFT]);
@@ -1764,7 +1775,7 @@ static player_input frame_input(game *g, double now, double dt)
         g->free_pitch = clampf(g->free_pitch - g->look_dy * (st->invert_y ? -1.0f : 1.0f), -1.55f, 1.55f);
         g->look_dx = g->look_dy = 0.0f;
         memset(&in, 0, sizeof in);
-        in.sit = g->want_sit;
+        in.pose = g->want_pose;
         g_in.click_break = g_in.click_place = 0;
     }
     /* A clouded mind acts on the player's hands late and not always: the
@@ -2115,8 +2126,25 @@ static void self_anim_update(game *g, dvec3 ip, float dt)
     avatar_anim_update(&g->self_anim, ip.x, ip.z, pl->sneaking, pl->flying, dt);
     if (!pl->flying) {
         posture_shape sh = posture_get_shape(&pl->posture);
-        avatar_anim_hold(&g->self_anim, sh.crouch, sh.sit);
+        avatar_anim_hold(&g->self_anim, sh.crouch, sh.sit, sh.lie, sh.roll);
     }
+}
+
+/* The yaw the player's figure is built with: where it faces, or once it
+ * is going down, where its head points. */
+static float body_yaw(const game *g)
+{
+    const player *pl = &g->pl;
+    posture_shape sh = posture_get_shape(&pl->posture);
+    return !pl->flying && (sh.lie > 0.0f || sh.roll != 0.0f) ? pl->posture.facing : pl->yaw;
+}
+
+/* The figure's pose this frame, relative to its feet; the head follows the
+ * look up or down, less the further the body is down. */
+static void self_pose(const game *g, avatar_pose *out)
+{
+    float lie = g->pl.flying ? 0.0f : posture_get_shape(&g->pl.posture).lie;
+    avatar_pose_get(&g->self_anim, body_yaw(g), g->pl.pitch * (1.0f - lie), g->hl.dead, out);
 }
 
 /* The player's own body, seen from its eyes: the figure the others see,
@@ -2133,8 +2161,9 @@ static void add_self(game *g, dvec3 eye, double alpha, const lightfx_frame *lf, 
     const float at[3] = {(float)(ip.x - eye.x), 0.0f, (float)(ip.z - eye.z)};
     float rgb[3] = {1.0f, 1.0f, 1.0f};
     float lit = figure_light(g, lf, eye, dv3(ip.x, ip.y + 1.0, ip.z), rgb);
-    int k = avatar_build_self(&g->self_anim, at, (float)(ip.y - eye.y), pl->yaw, pl->pitch, lit, g->ents + *n_op,
-                              AVATAR_BOXES);
+    float lie = pl->flying ? 0.0f : posture_get_shape(&pl->posture).lie;
+    int k = avatar_build_self(&g->self_anim, at, (float)(ip.y - eye.y), body_yaw(g), pl->pitch * (1.0f - lie), lit,
+                              g->ents + *n_op, AVATAR_BOXES);
     memmove(g->ents + *n_op + k, g->ents + *n_op + AVATAR_BOXES, sizeof g->ents[0] * (size_t)n_tr);
     entity_shine(g->ents + *n_op, k, rgb);
     *n_op += k;
@@ -2157,7 +2186,7 @@ static double hit_distance(dvec3 o, vec3 dir, ray_hit h, double max_dist)
 }
 
 /* The player's whole figure, for the third-person and free cameras: head
- * and all, lying on its front while the body is down. */
+ * and all, held as the posture is. */
 static void add_self_whole(game *g, dvec3 eye, double alpha, const lightfx_frame *lf, float dt, int lying, int *n_op,
                            int n_tr)
 {
@@ -2169,7 +2198,7 @@ static void add_self_whole(game *g, dvec3 eye, double alpha, const lightfx_frame
     const float feet[3] = {(float)(ip.x - eye.x), (float)(ip.y - eye.y), (float)(ip.z - eye.z)};
     float rgb[3] = {1.0f, 1.0f, 1.0f};
     float lit = figure_light(g, lf, eye, dv3(ip.x, ip.y + 1.0, ip.z), rgb);
-    int k = avatar_build(&g->self_anim, feet, pl->yaw, lying ? 0.0f : pl->pitch, lying, lit, g->ents + *n_op,
+    int k = avatar_build(&g->self_anim, feet, body_yaw(g), lying ? 0.0f : pl->pitch, g->hl.dead, lit, g->ents + *n_op,
                          AVATAR_BOXES);
     memmove(g->ents + *n_op + k, g->ents + *n_op + AVATAR_BOXES, sizeof g->ents[0] * (size_t)n_tr);
     entity_shine(g->ents + *n_op, k, rgb);
@@ -2215,6 +2244,41 @@ static void add_tracers(game *g, dvec3 eye, double alpha, int *n_op, int n_tr)
 
 _Static_assert(VIEWMODEL_MAX <= RENDER_MAX_VIEW_MODEL, "the renderer draws every part of the view model");
 
+/* The view from a head turned by q: its yaw and pitch, and the roll that
+ * keeps the head's crown at the top of the view. Looking near straight up
+ * or down, the yaw comes from the crown instead, which still points
+ * somewhere level. */
+static void head_view(quat q, float *yaw, float *pitch, float *roll)
+{
+    const float f0[3] = {0.0f, 0.0f, -1.0f}, u0[3] = {0.0f, 1.0f, 0.0f};
+    float f[3] = {0}, u[3] = {0};
+    quat_apply(q, f0, f);
+    quat_apply(q, u0, u);
+    float flat = sqrtf(f[0] * f[0] + f[2] * f[2]);
+    float y = flat > 0.2f ? atan2f(f[0], -f[2]) : atan2f(f[1] > 0.0f ? u[0] : -u[0], f[1] > 0.0f ? -u[2] : u[2]);
+    float p = clampf(asinf(clampf(f[1], -1.0f, 1.0f)), -1.56f, 1.56f);
+    vec3 look = look_dir(y, p), right = v3(cosf(y), 0.0f, sinf(y));
+    vec3 up = v3(right.y * look.z - right.z * look.y, right.z * look.x - right.x * look.z,
+                 right.x * look.y - right.y * look.x);
+    *yaw = y;
+    *pitch = p;
+    *roll = atan2f(-(u[0] * right.x + u[1] * right.y + u[2] * right.z), u[0] * up.x + u[1] * up.y + u[2] * up.z);
+}
+
+/* The camera is far enough from the posed head for the whole figure to
+ * be drawn; closer, it is inside the head. Measured to the head and not
+ * along the arm, so a body lying against a wall stays drawn. */
+static int head_clear(const game *g, dvec3 eye, double alpha)
+{
+    const player *pl = &g->pl;
+    dvec3 ip = dv3_lerp(pl->prev_pos, pl->pos, alpha);
+    avatar_pose hp = {0};
+    self_pose(g, &hp);
+    double dx = ip.x + (double)hp.eyes[0] - eye.x, dy = ip.y + (double)hp.eyes[1] - eye.y;
+    double dz = ip.z + (double)hp.eyes[2] - eye.z;
+    return dx * dx + dy * dy + dz * dz > 0.6 * 0.6;
+}
+
 /* Camera, sky, entities and the first-person arm for the renderer. */
 static render_view build_view(game *g, double now, double dt, double alpha)
 {
@@ -2255,13 +2319,20 @@ static render_view build_view(game *g, double now, double dt, double alpha)
          * above, around its middle, and the mouse may turn the view. */
         dvec3 head = dv3(ip.x, ip.y + PLAYER_EYE - (double)g->cam.crouch, ip.z);
         float yaw = pl->yaw, pitch = pl->pitch;
+        /* A body on the ground is seen from its side, where its length
+         * shows; lying by choice, the look turns and tips the view. */
+        int lying = !pl->flying && posture_get_shape(&pl->posture).lie > 0.5f, low = body_down(g) || lying;
+        if (lying) yaw += 0.5f * (float)MC_PI;
         if (body_down(g)) {
             head = camera_body_pivot(&g->w, ip, pl->yaw);
             yaw += g->orbit_yaw;
             pitch = -0.6f - g->orbit_pitch;
+        } else if (low) {
+            head = camera_body_pivot(&g->w, ip, pl->yaw);
+            pitch = clampf(pl->pitch - 0.6f, -1.4f, -0.2f);
         }
         camera_view cv = {0};
-        if (cm == CAM_BEHIND && !body_down(g)) {
+        if (cm == CAM_BEHIND && !low) {
             /* Over a shoulder, turned in on what the look hits, so the
              * crosshair marks where the player aims. Eased, or the view
              * would jump as the look slides off an edge onto the distance. */
@@ -2272,8 +2343,10 @@ static render_view build_view(game *g, double now, double dt, double alpha)
             cv = camera_shoulder(&g->w, &g->cam_arm, head, yaw, pitch, camera_side_offset(g->st.camera_side),
                                  g->cam_focus, (float)g->st.camera_distance, (float)dt);
         } else {
-            cv = camera_third(&g->w, &g->cam_arm, head, yaw, pitch, cm == CAM_FRONT, (float)g->st.camera_distance,
-                              (float)dt);
+            /* From the front the view mirrors the pitch; over a body on the
+             * ground it still looks down on it. */
+            cv = camera_third(&g->w, &g->cam_arm, head, yaw, cm == CAM_FRONT && low ? -pitch : pitch, cm == CAM_FRONT,
+                              (float)g->st.camera_distance, (float)dt);
         }
         v.eye = cv.eye;
         v.yaw = cv.yaw;
@@ -2282,14 +2355,14 @@ static render_view build_view(game *g, double now, double dt, double alpha)
     } else {
         g->cam_arm = 0.0f; /* eases out again from the head next time */
     }
-    /* Legs giving way, seen from the head: the view slumps to the ground,
-     * tips over and ends facing the sky (falling back) or the dirt. */
-    const float sag = camera_sag(&g->sag, !on_title && cm == CAM_FIRST && body_down(g), (float)dt);
-    if (sag > 0.001f) {
-        const float face = pl->pitch > 0.2f ? 1.2f : -1.1f, side = sinf(pl->yaw * 3.0f) >= 0.0f ? 1.0f : -1.0f;
-        v.eye.y -= (double)sag * (PLAYER_EYE - 0.3);
-        v.roll += side * 0.5f * sag;
-        v.pitch += (face - v.pitch) * sag;
+    /* Going down or lying, the eyes are where the posed head has them, and
+     * a body that is down looks where its head points: at the sky from
+     * its back, the dirt from its front. */
+    if (!on_title && cm == CAM_FIRST && !pl->flying && posture_get_shape(&pl->posture).lie > 0.0f) {
+        avatar_pose hp = {0};
+        self_pose(g, &hp);
+        v.eye = dv3(ip.x + (double)hp.eyes[0], ip.y + (double)hp.eyes[1], ip.z + (double)hp.eyes[2]);
+        if (body_down(g)) head_view(hp.q[AV_HEAD], &v.yaw, &v.pitch, &v.roll);
     }
     if (!on_title) {
         /* A hurt brain or a concussion: the view drifts and rolls. Only the
@@ -2385,8 +2458,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         add_figures(g, v.eye, &v.lfx, (float)dt, &n_op, n_tr);
         if (cm == CAM_FIRST && mode_hands(g->pl.mode) && !g->hl.dead) {
             add_self(g, v.eye, alpha, &v.lfx, (float)dt, &n_op, n_tr);
-        } else if (cm != CAM_FIRST && mode_hands(g->pl.mode) && (cm == CAM_FREE || g->cam_arm > 0.6f)) {
-            /* Closer than that the camera is inside the head. */
+        } else if (cm != CAM_FIRST && mode_hands(g->pl.mode) && (cm == CAM_FREE || head_clear(g, v.eye, alpha))) {
             add_self_whole(g, v.eye, alpha, &v.lfx, (float)dt, body_down(g), &n_op, n_tr);
         }
         add_mobs(g, v.eye, alpha, &v.lfx, now, &n_op, n_tr);
@@ -2842,6 +2914,7 @@ static int draw_overlay(game *g, double dt, double alpha)
     hs->hide_thoughts = !g->st.inner_voice;
     hs->chat = g->mp != NULL;
     hs->sitting = g->pl.posture.kind == POSTURE_SIT && !g->pl.flying;
+    hs->lying = posture_lying(g->pl.posture.kind) && !g->pl.flying && !body_down(g);
     hud_update(hs, &g->hl, g->in_menu ? 0.0f : (float)dt);
     float mx = 0.0f, my = 0.0f;
     cursor_ui(g, &u, fb_w, fb_h, &mx, &my);
