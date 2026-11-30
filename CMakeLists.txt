@@ -37,7 +37,11 @@ option(MC_SOUND       "Sound output through SDL3 audio (off: silent build)" ON)
 option(MC_BUILD_TESTS "Build unit tests" ON)
 option(MC_BUILD_FUZZ  "Build libFuzzer targets" OFF)
 option(MC_VK_MIMALLOC "Compile mimalloc-backed VkAllocationCallbacks (enabled at run time with MC_VK_ALLOC=1)" ON)
-option(MC_SANITIZE    "Build with AddressSanitizer + UBSan" OFF)
+set(MC_SANITIZE OFF CACHE STRING "Sanitizers: OFF, address (ASan + LSan + UBSan) or thread (TSan)")
+set_property(CACHE MC_SANITIZE PROPERTY STRINGS OFF address thread)
+if(MC_SANITIZE AND NOT MC_SANITIZE MATCHES "^(address|thread)$")
+  message(FATAL_ERROR "MC_SANITIZE is '${MC_SANITIZE}': use OFF, address or thread")
+endif()
 option(MC_LTO         "Link-time optimisation in Release/MinSizeRel builds" ON)
 option(MC_WERROR      "Treat compiler and shader warnings as errors (CI)" OFF)
 option(MC_NATIVE      "Deprecated alias for MC_CPU=native" OFF)
@@ -234,10 +238,17 @@ set_source_files_properties(src/game/options.c PROPERTIES COMPILE_DEFINITIONS
 
 mc_add_core(mccore)
 
-if(MC_SANITIZE)
+if(MC_SANITIZE STREQUAL "address")
   # -fno-sanitize-recover: a UBSan finding fails the test instead of
   # printing a line nobody reads.
   set(_san -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+elseif(MC_SANITIZE STREQUAL "thread")
+  # Data races between the job workers, the save writer and the audio
+  # thread's command ring, which ASan can't see. It can't share a build
+  # with ASan.
+  set(_san -fsanitize=thread)
+endif()
+if(MC_SANITIZE)
   target_compile_options(mccore PUBLIC ${_san} -fno-omit-frame-pointer)
   target_link_options(mccore PUBLIC ${_san})
 endif()
@@ -292,6 +303,9 @@ if(MC_BUILD_TESTS)
                           tests/test_plants.c
                           tests/test_body_risks.c tests/test_png.c tests/test_options.c tests/test_cli.c)
   target_link_libraries(mc_tests PRIVATE mccore mc_warnings)
+  if(MC_SANITIZE STREQUAL "thread")
+    target_compile_definitions(mc_tests PRIVATE MC_TEST_SLOWDOWN=5.0)
+  endif()
   add_test(NAME unit COMMAND mc_tests)
   # Under qemu user emulation (cross builds) and the sanitizers the suite
   # runs several times slower than a plain build. A plain build takes 70 to
@@ -324,7 +338,7 @@ if(MC_BUILD_TESTS)
         LABELS render TIMEOUT 120
         ENVIRONMENT "VK_ICD_FILENAMES=${MC_LVP_ICD}"
         FAIL_REGULAR_EXPRESSION "\\[(error|fatal)\\]|\\[warn\\] vulkan:|validation requested but")
-      if(MC_SANITIZE)
+      if(MC_SANITIZE STREQUAL "address")
         # The loader would unload the driver at vkDestroyInstance, and
         # LeakSanitizer then counts what the driver's own data still held.
         set_property(TEST render_smoke APPEND PROPERTY ENVIRONMENT

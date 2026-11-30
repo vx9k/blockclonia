@@ -137,6 +137,7 @@ working or not. A native Metal renderer is deferred;
 | `macos` | macOS with MoltenVK |
 | `core` | Everything except the game itself; needs no Vulkan, SDL3 or audio |
 | `asan` | AddressSanitizer and UBSan |
+| `tsan` | ThreadSanitizer: data races between the worker, save and audio threads (`ctest --preset tsan` runs the unit tests) |
 | `profile` | Profiling |
 | `fuzz` | libFuzzer targets for the file decoders |
 | `ci` | What CI builds: `release` with warnings as errors and system dependencies |
