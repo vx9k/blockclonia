@@ -107,7 +107,9 @@ class Page(unittest.TestCase):
             self.assertIn('+1.5 LU', page)    # -34.4 -> -32.9
             self.assertIn('-2.9 dB', page)    # peak -10.0 -> -12.9
             self.assertIn('+312 Hz', page)    # centroid 1000 -> 1312
-            self.assertIn('localStorage', page)
+            self.assertIn('try{n.value=localStorage', page)  # storage may be blocked; the page still works
+            self.assertIn('fonts.googleapis.com', page)
+            self.assertIn('class="scroll"', page)  # wide tables scroll inside their plate
 
     def test_audio_is_copied_and_linked(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -195,6 +197,22 @@ class Audio(unittest.TestCase):
             idx.write_text(idx.read_text() + 'right,step-stone-1,0.442,-12.0,-33.0,600\n')
             scenes = {r.scene for r in sound_ab.read_index(t.before, 'binaural')}
             self.assertEqual(scenes, {'dry', 'front'})
+
+    def test_scenes_filter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Tree(tmp)
+            rc, _ = t.run('--scenes', 'front')
+            self.assertEqual(rc, 0)
+            page = t.page()
+            self.assertIn('a/after/binaural/front/step-stone-1.wav', page)
+            self.assertNotIn('a/after/binaural/dry/', page)
+            # The filter names today's scenes; #121's "near" still pairs with "front".
+            self.assertIn('a/before/near/step-stone-1.wav', page)
+            self.assertNotIn('a/before/dry/', page)
+            self.assertFalse((t.out / 'a' / 'after' / 'binaural' / 'dry').exists())
+            rc, text = t.run('--scenes', 'front,nowhere')
+            self.assertEqual(rc, 2)
+            self.assertIn('nowhere', text)
 
     def test_scenes_in_order(self):
         after = [sound_ab.Take(sc, 'x', Path(sc), None, None, None) for sc in ('far', 'dry', 'left', 'front')]

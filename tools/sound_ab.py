@@ -154,9 +154,12 @@ def stat(v, fmt):
 
 
 STYLE = """
-:root { --olive:#4a5228; --olive-hi:#6b7540; --olive-lo:#2f3418; --bone:#e9e2cc; --ink:#1d2010; --tape:#d9cfa8; }
+/* The game's field kit: olive enamel plates, bone type, label tape. One dark look on purpose. */
+:root { --olive:#4a5228; --olive-hi:#6b7540; --olive-lo:#2f3418; --bone:#e9e2cc; --ink:#1d2010; --tape:#d9cfa8;
+        --ground:#262a15; color-scheme:dark; }
 * { box-sizing:border-box; }
-body { margin:0; padding:24px; background:#262a15; color:var(--bone);
+body { margin:0; padding-block:24px; padding-left:max(16px, env(safe-area-inset-left, 0px));
+       padding-right:max(16px, env(safe-area-inset-right, 0px)); background:var(--ground); color:var(--bone);
        font:14px/1.45 "Pixelify Sans", ui-monospace, "DejaVu Sans Mono", monospace; }
 h1 { font:28px/1.1 "Jersey 10", ui-monospace, monospace; letter-spacing:.04em; margin:0 0 4px; }
 .plate { position:relative; background:var(--olive); padding:16px 18px; margin:0 0 18px;
@@ -167,12 +170,14 @@ h1 { font:28px/1.1 "Jersey 10", ui-monospace, monospace; letter-spacing:.04em; m
 .tape { display:inline-block; background:var(--tape); color:var(--ink); padding:1px 10px; margin:0 0 10px;
         font:13px "Tiny5", ui-monospace, monospace; text-transform:uppercase; letter-spacing:.08em; }
 summary { cursor:pointer; list-style:none; } summary::-webkit-details-marker { display:none; }
+.scroll { overflow-x:auto; }
 table { border-collapse:collapse; width:100%; }
 th, td { text-align:left; padding:4px 8px; vertical-align:middle; border-top:1px solid var(--olive-lo); }
 th { font-weight:normal; opacity:.75; }
 td.n { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .d { opacity:.8; font-size:12px; } .none { opacity:.5; }
-audio { height:28px; width:200px; }
+audio { height:28px; width:200px; max-width:40vw; }
+:focus-visible { outline:2px solid var(--tape); outline-offset:2px; }
 .ref { font-size:12px; margin:2px 0; } .ref a { color:var(--bone); }
 textarea { width:100%; min-height:90px; background:var(--olive-lo); color:var(--bone); border:0; padding:8px;
            font:inherit; box-shadow: inset 2px 2px 0 #1c200d; }
@@ -185,7 +190,11 @@ def build(pairs, refs, copy, title):
         by_scene.setdefault(p.scene, []).append(p)
     parts = [f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
              f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-             f'<title>{html.escape(title)}</title><style>{STYLE}</style></head><body>',
+             f'<title>{html.escape(title)}</title>'
+             f'<meta name="claude:viewport-fit-sides" content="cover">'
+             f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&amp;'
+             f'family=Pixelify+Sans&amp;family=Tiny5&amp;display=swap">'
+             f'<style>{STYLE}</style></head><body>',
              f'<div class="plate"><h1>{html.escape(title)}</h1>'
              f'<div>{len(pairs)} takes. Peak in dBFS, loudness in LUFS (BS.1770), brightness as the spectral '
              f'centroid; the small figures are after minus before.</div></div>',
@@ -195,7 +204,7 @@ def build(pairs, refs, copy, title):
         rows = by_scene[scene]
         opened = ' open' if scene == 'dry' else ''
         parts.append(f'<details class="plate"{opened}><summary><span class="tape">{html.escape(scene)} '
-                     f'&middot; {len(rows)}</span></summary><table><tr><th>take</th><th>before</th><th>after</th>'
+                     f'&middot; {len(rows)}</span></summary><div class="scroll"><table><tr><th>take</th><th>before</th><th>after</th>'
                      f'<th>peak</th><th>loudness</th><th>brightness</th>'
                      f'{"<th>the real thing</th>" if refs and scene == "dry" else ""}</tr>')
         for p in rows:
@@ -218,11 +227,12 @@ def build(pairs, refs, copy, title):
                     lines.append(f'<div class="ref">{player(src)}<br>{credit}</div>')
                 cells.append(f'<td>{"".join(lines)}</td>')
             parts.append('<tr>' + ''.join(cells) + '</tr>')
-        parts.append('</table></details>')
+        parts.append('</table></div></details>')
     # JSON is a valid script literal; "</" is split so a title cannot close the script.
     key = json.dumps('sound-ab:' + title).replace('</', '<\\/')
     parts.append('<script>const n=document.getElementById("notes"),k=' + key + ';'
-                 'n.value=localStorage.getItem(k)||"";n.addEventListener("input",()=>localStorage.setItem(k,n.value));'
+                 'try{n.value=localStorage.getItem(k)||"";}catch(e){}'
+                 'n.addEventListener("input",()=>{try{localStorage.setItem(k,n.value);}catch(e){}});'
                  '</script></body></html>')
     return '\n'.join(parts)
 
@@ -236,9 +246,19 @@ def main(argv):
     parser.add_argument('--mp3', action='store_true', help='encode the audio as 128 kb/s MP3 through ffmpeg')
     parser.add_argument('--output', default='binaural', choices=['binaural', 'stereo'],
                         help='which render to compare (browsers cannot play the 16-channel AmbiX files)')
+    parser.add_argument('--scenes', help='a comma list of the scenes to show (default: all); a page that '
+                        'must stay small, such as an artifact, takes a few at a time')
     parser.add_argument('--title', default='Sound A/B')
     args = parser.parse_args(argv)
 
+    scenes = None
+    if args.scenes:
+        scenes = [s for s in args.scenes.split(',') if s]
+        unknown = [s for s in scenes if s not in SCENE_ORDER]
+        if unknown:
+            print(f'sound_ab: no scene called {", ".join(unknown)}; the scenes are {", ".join(SCENE_ORDER)}',
+                  file=sys.stderr)
+            return 2
     if args.mp3 and not shutil.which('ffmpeg'):
         print('sound_ab: --mp3 needs ffmpeg on PATH; install it or leave --mp3 out', file=sys.stderr)
         return 2
@@ -250,6 +270,8 @@ def main(argv):
         print(f'sound_ab: cannot read the index.csv or manifest.csv: {e}', file=sys.stderr)
         return 1
     copy = Copier(args.out, args.mp3, args.before, args.after, args.refs)
+    if scenes:
+        after = [t for t in after if t.scene in scenes]
     pairs = pair(before, after)
     page = build(pairs, refs, copy, args.title)
     args.out.mkdir(parents=True, exist_ok=True)
