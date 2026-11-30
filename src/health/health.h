@@ -50,6 +50,7 @@
 #include "circulation.h"
 #include "conduction.h"
 #include "inventory.h"
+#include "medbag.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -118,7 +119,7 @@ typedef enum {
     TREAT_DRINK,
     TREAT_COOL,           /* cool a burn under water (needs water nearby) */
     TREAT_REDUCE,         /* pop a dislocated joint back in */
-    TREAT_DEFIB,          /* defibrillator pads on the chest, or off again */
+    TREAT_VEST,           /* the defibrillator vest on (a few seconds), or off again */
     TREAT_ADRENALINE,     /* adrenaline auto-injector into the thigh */
     TREAT_SHOCK,          /* manual override: shock now, whatever the rhythm */
     TREAT_MORPHINE,       /* 10 mg of oral morphine */
@@ -184,6 +185,16 @@ typedef struct {
     float joules;         /* charge stored for the next shock */
     float since_shock;    /* s since the last shock */
 } defib_state;
+
+/* The defibrillator vest: pads, monitor and AED in one, put on in a few
+ * seconds. The AED (defib) runs only while it is worn. */
+typedef struct {
+    int worn;
+    int wet;       /* the chest was in water last step: it won't go on */
+    float fitting; /* s left of putting it on, 0 when not */
+    int queued;    /* out cold: the treatment waiting out health_action_delay, plus 1; 0 none */
+    float wait;    /* s until it happens */
+} vest_state;
 
 /* What the rest of the game tells the body each step. */
 /* Individual constitution, drawn once per body (health_init_varied) from
@@ -255,6 +266,8 @@ typedef struct health {
     int last_beat_pvc; /* the last beat was an ectopic one */
     double last_r, prev_r, next_r; /* s, ventricular activations: last, before it, expected next */
     defib_state defib;
+    vest_state vest;
+    medbag bag; /* what was taken from the medical bag (medbag.h) */
     /* The simulated heart and vessels, its timing and its nerves. */
     float brain_flow; /* the brain's blood flow over its resting flow */
     float plasma_deficit; /* mL the circulating volume is short of this body's normal */
@@ -424,8 +437,22 @@ typedef struct {
     /* What the eyes lose (0..1): colour (grey), the edges of the view
      * (tunnel, above) and light (dim). */
     float grey, dim;
+    /* Passing out (0..1 each): the uneven dark closing in from the edges,
+     * the weakening beat it pulses with, sound lost, the dreams of a
+     * starved brain, and the surfacing after coming round (1 on waking). */
+    float ragged, beat, muffle, dream, surface;
 } health_senses;
 health_senses health_get_senses(const health *h);
+
+/* The share of the brain's oxygen store left before consciousness goes
+ * (0..1): 1 with a full supply, 0 at the point of blacking out. */
+float health_brain_reserve(const health *h);
+
+/* How deep an unconscious body is: 0 awake, then 1 (answers to a voice),
+ * 2 (to pain) and 3 (to nothing). The screen shows the word for it,
+ * never a number; NULL for 0. */
+int health_depth(const health *h);
+const char *health_depth_word(int depth);
 
 /* ----------------------------------------------------------- injuries */
 
@@ -583,13 +610,40 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
 
 /* ---------------------------------------------------- defibrillation */
 
-/* Puts a defibrillator's pads on the chest (on = 1) or takes them off.
- * With the pads on it runs by itself, like a fully automatic AED: it
- * analyses any rhythm other than sinus, charges for VF or pulseless VT
- * and shocks after a countdown, and never shocks a rhythm it did not
- * find shockable. While it can still shock, the arrest is not called
- * after a minute. */
-void health_pads(health *h, int on);
+/* The defibrillator vest, from the medical bag. on = 1 starts putting it
+ * on (about 3 s, longer out of breath; it fails if the body passes out
+ * first) and returns 1, or 0 in water or once dead; on = 0 takes it off at
+ * once. Worn, its AED runs by itself: it analyses any rhythm other than
+ * sinus, charges for VF or pulseless VT and shocks after a countdown, and
+ * never shocks a rhythm it did not find shockable. While it can still
+ * shock, the arrest is not called after a minute. It comes off in water. */
+int health_vest(health *h, int on);
+/* A treatment key with the health panel closed (G, J) does something
+ * now: the vest whenever its controls answer, a shock only once the heart
+ * has stopped or the body is out cold. */
+int health_quick_key(const health *h, int what);
+/* A new body after death, varied by seed; what the medical bag has
+ * given out stays given out. */
+void health_respawn(health *h, uint32_t seed);
+/* Already on, with no fitting: for tests and --hurt vest. */
+void health_vest_wear(health *h);
+
+/* The heart's rhythm moves no blood (VF, pulseless VT, PEA, asystole). */
+int health_heart_stopped(const health *h);
+/* The warning that the heart has stopped, 0..1: 0 while it pumps or once
+ * the body is out; while it doesn't and the body is still awake it beats
+ * at 1 Hz, about the rate the heart last had, between 0.2 and 1. */
+float health_arrest_alarm(const health *h);
+/* The vest's controls answer: awake, or out cold with the vest on (its
+ * shock and the vest itself, nothing else). Giving up is separate. */
+int health_can_operate(const health *h);
+/* Seconds an action taken out cold waits before it happens: 0 awake,
+ * about 0.4 s as consciousness goes, up to 2.5 s as the brain starves or
+ * dies. */
+float health_action_delay(const health *h);
+/* 0..1: how far the controls blur and drift out cold, on the same drivers
+ * as health_action_delay. */
+float health_panel_drift(const health *h);
 
 /* One unsynchronised 150 J biphasic shock through the pads. VF or
  * pulseless VT may stop and a beat return, less likely the longer the

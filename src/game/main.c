@@ -87,6 +87,7 @@ typedef struct {
     int panel;          /* health panel open */
     int sel_part;       /* body part selected in the panel */
     int treat;          /* treatment requested, -1 none */
+    int vest_key;       /* the vest's G or J outside the panel, -1 none */
     int respawn;
     int give_up;        /* Space held long enough while dying */
     int screen;         /* menu screen, SCREEN_NONE while playing */
@@ -245,9 +246,14 @@ static void key_cb(GLFWwindow *win, int key, int sc, int action, int mods)
         else if (key == GLFW_KEY_X) g_in.treat = TREAT_REDUCE;
         else if (key == GLFW_KEY_N) g_in.treat = TREAT_ADRENALINE;
         else if (key == GLFW_KEY_J) g_in.treat = TREAT_SHOCK;
+        else if (key == GLFW_KEY_G) g_in.treat = TREAT_VEST;
         else if (key == GLFW_KEY_M) g_in.treat = TREAT_MORPHINE;
         else if (key == GLFW_KEY_O) g_in.treat = TREAT_NALOXONE;
         else if (key == GLFW_KEY_L) g_in.treat = TREAT_SPIRITS;
+    } else if (key == GLFW_KEY_G) {
+        g_in.vest_key = TREAT_VEST;
+    } else if (key == GLFW_KEY_J) {
+        g_in.vest_key = TREAT_SHOCK;
     } else if (key == GLFW_KEY_T && g_in.mp_active) {
         g_in.chat_open = 2; /* 2: the T itself must not be typed */
         g_in.chat_len = 0;
@@ -575,10 +581,10 @@ static void apply_hurt(health *h, const char *list)
     snprintf(buf, sizeof buf, "%s", list);
     char *save = NULL;
     for (const char *t = strtok_r(buf, ",", &save); t; t = strtok_r(NULL, ",", &save)) {
-        /* "pads" puts a defibrillator's pads on rather than causing an
+        /* "vest" puts the defibrillator vest on rather than causing an
          * injury, so it isn't in HEALTH_DEBUG_KINDS with the rest. */
-        if (!strcmp(t, "pads")) {
-            health_pads(h, 1);
+        if (!strcmp(t, "vest")) {
+            health_vest_wear(h);
             continue;
         }
         int kind = health_debug_find(t);
@@ -695,6 +701,7 @@ typedef struct {
     camera_anim cam;
     camera_mode cam_mode;                 /* F5: first person, behind, in front, or the free camera */
     float cam_arm;                        /* m, the third-person arm's eased length */
+    float sag;                            /* camera_sag: how far the body has slumped, seen from its head */
     float cam_focus;                      /* m along the look to what it hits, eased (camera_shoulder) */
     dvec3 free_at;                        /* the free camera, once placed (free_set) */
     float free_yaw, free_pitch;
@@ -853,9 +860,9 @@ static void sound_body(game *g, double dt)
 /* Once a frame: the ears, the ambience and the body's own sounds. */
 static void frame_sound(game *g, double dt, const render_view *v)
 {
-    /* Out cold, the world reaches the ears as through water. */
+    /* Passing out, the world reaches the ears as through water. */
     sound_listener(g->snd, v->eye, v->yaw, v->pitch,
-                   v->underwater || (mode_body(g->pl.mode) && !g->hl.dead && !health_awake(&g->hl)));
+                   v->underwater || (mode_body(g->pl.mode) && !g->hl.dead && health_get_senses(&g->hl).muffle > 0.5f));
     int on_title = g->backdrop;
     float wind = wind_level(&g->w, &g->pl, v->eye), water = water_level(&g->w, &g->pl, v->eye);
     sound_ambience(g->snd, wind * (on_title ? 0.6f : 1.0f), water);
@@ -1460,6 +1467,7 @@ static void game_init(game *g)
     log_info("sound: %s", g->audio ? audio_device_name(g->audio) : "off");
 
     g_in.treat = -1;
+    g_in.vest_key = -1;
     g_in.slot = -1;
     g_in.panel = g->o.open_panel;
     g_in.debug = g->o.debug;
@@ -1564,6 +1572,11 @@ static void frame_menus(game *g, double dt)
     }
     g->hs.dying = dying;
     g->hs.give_up = g->give_up_t;
+    /* The vest's keys outside the panel; out cold, health_treat holds them
+     * for as long as the starving brain takes. */
+    if (g_in.vest_key >= 0 && health_quick_key(&g->hl, g_in.vest_key) && !g->in_menu && !g_in.chat_open)
+        g_in.treat = g_in.vest_key;
+    g_in.vest_key = -1;
     /* Looking around a collapsed body: the mouse turns the camera, not the
      * body, which can't move. */
     if (body_down(g) && g->st.collapse_camera == COLLAPSE_LOOK && !g->in_menu && !g_in.panel) {
@@ -1877,7 +1890,6 @@ static void frame_interact(game *g, double dt)
     sound_interact_events(g, &io);
     if (io.broke) survival_on_break(&g->hl, io.broken_id);
     if (io.eat) g_in.treat = TREAT_EAT;
-    if (io.defib) g_in.treat = TREAT_DEFIB;
     if (io.msg) {
         snprintf(g->hs.msg, sizeof g->hs.msg, "%s", io.msg);
         g->hs.msg_age = 0.0f;
@@ -1902,9 +1914,6 @@ static void frame_interact(game *g, double dt)
         health_give_up(&g->hl);
         g_in.give_up = 0;
     }
-    /* The pads are cabled to the device: they come off when it is dropped. */
-    if (g->hl.defib.phase != DEFIB_OFF && !inv_count(&g->inv, I_DEFIBRILLATOR) && g->inv.cursor.id != I_DEFIBRILLATOR)
-        health_pads(&g->hl, 0);
     /* Hardcore's one life is spent the moment it ends, so quitting before
      * pressing respawn does not bring it back. */
     if (g->hl.dead && g->rules.hardcore && g->rules.mode == MODE_HARDCORE) {
@@ -1924,7 +1933,7 @@ static void frame_interact(game *g, double dt)
                 world_load_blocking(&g->w, died.x, died.z, 1);
             }
             gamemode_apply(pl, gamemode_after_death(pl->mode));
-            health_init_varied(&g->hl, g->seed ^ (uint32_t)g->frame * 2654435761u);
+            health_respawn(&g->hl, g->seed ^ (uint32_t)g->frame * 2654435761u);
             health_settle(&g->hl);
             inv_starting_kit(&g->inv);
             g->hs.alert_count = 0;
@@ -2166,6 +2175,15 @@ static render_view build_view(game *g, double now, double dt, double alpha)
     } else {
         g->cam_arm = 0.0f; /* eases out again from the head next time */
     }
+    /* Legs giving way, seen from the head: the view slumps to the ground,
+     * tips over and ends facing the sky (falling back) or the dirt. */
+    const float sag = camera_sag(&g->sag, !on_title && cm == CAM_FIRST && body_down(g), (float)dt);
+    if (sag > 0.001f) {
+        const float face = pl->pitch > 0.2f ? 1.2f : -1.1f, side = sinf(pl->yaw * 3.0f) >= 0.0f ? 1.0f : -1.0f;
+        v.eye.y -= (double)sag * (PLAYER_EYE - 0.3);
+        v.roll += side * 0.5f * sag;
+        v.pitch += (face - v.pitch) * sag;
+    }
     if (!on_title) {
         /* A hurt brain or a concussion: the view drifts and rolls. Only the
          * view: aiming follows the player's own look. */
@@ -2174,7 +2192,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
             /* The camera has left the head: what the eyes don't see (the
              * dark, the tunnel, the doubling) isn't its view. A dimmer, greyer
              * world still says the body is down. */
-            hs.sway = hs.blur = hs.doubled = hs.tunnel = 0.0f;
+            hs.sway = hs.blur = hs.doubled = hs.tunnel = hs.ragged = hs.beat = hs.dream = 0.0f;
             hs.dim = fminf(hs.dim, 0.45f);
             hs.grey = fmaxf(hs.grey, 0.5f);
         }
@@ -2187,6 +2205,9 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         v.grey = hs.grey;
         v.tunnel = hs.tunnel;
         v.dim = hs.dim;
+        v.ragged = hs.ragged;
+        v.beat = hs.beat;
+        v.dream = hs.dream;
     }
     uint8_t eye_block = world_get(&g->w, (int)floor(v.eye.x), (int)floor(v.eye.y), (int)floor(v.eye.z));
     v.underwater = block_fluid(eye_block);

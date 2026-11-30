@@ -151,10 +151,6 @@ static void use_item(interact *s, world *w, const physics *ph, thermo *th, const
         o->actions++;
         return;
     }
-    if (held->id == I_DEFIBRILLATOR && held->count) {
-        o->defib = 1;
-        return;
-    }
     if (!hit.hit || !held->count) {
         if (held->count && item_food(held->id, NULL) > 0.0f) o->eat = 1;
         return;

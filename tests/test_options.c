@@ -309,7 +309,7 @@ static void test_list(void)
         CHECK(count > 0);
     }
     CHECK(RUN("--list", "items") == OPTIONS_DONE && HAS(g_run.out, "\nlog\n") && HAS(g_run.out, "\nplant_fibre\n"));
-    CHECK(RUN("--list", "injuries") == OPTIONS_DONE && HAS(g_run.out, "\npads\n"));
+    CHECK(RUN("--list", "injuries") == OPTIONS_DONE && HAS(g_run.out, "\nvest\n"));
 
     CHECK(RUN("--list") == OPTIONS_DONE);
     for (size_t k = 0; k < sizeof LISTS / sizeof LISTS[0]; k++) CHECK(HAS(g_run.out, LISTS[k]));
@@ -501,8 +501,8 @@ static const opt_case CASES[] = {
     {{"--mobs", "dragon"}, OPTIONS_BAD, "--mobs: no creature called 'dragon'"},
     {{"--figures", "stand,walk,jog,run,sneak,crouch,dead"}, OPTIONS_RUN, NULL},
     {{"--figures", "swim"}, OPTIONS_BAD, "It takes stand, walk, jog, run, sneak, crouch, dead."},
-    {{"--hurt", "pads"}, OPTIONS_RUN, NULL},
-    {{"--hurt", "bleed,fracture,pads"}, OPTIONS_RUN, NULL},
+    {{"--hurt", "vest"}, OPTIONS_RUN, NULL},
+    {{"--hurt", "bleed,fracture,vest"}, OPTIONS_RUN, NULL},
     {{"--hurt", "bleeding"}, OPTIONS_BAD, "--hurt: no injury called 'bleeding'"},
     {{"--hurt", "bleeding"}, OPTIONS_BAD, "blockclonia --list injuries shows all"},
     {{"--health-panel"}, OPTIONS_RUN, NULL},
@@ -585,8 +585,8 @@ static void test_stored_fields(void)
     CHECK(g_run.o.open_panel && g_run.o.demo && g_run.o.host && g_run.o.client_server);
     CHECK(RUN("--config", "c.cfg", "--screenshot", "s.png", "--join", "h:1") == OPTIONS_RUN);
     CHECK(!strcmp(g_run.o.config, "c.cfg") && !strcmp(g_run.o.screenshot, "s.png") && !strcmp(g_run.o.join, "h:1"));
-    CHECK(RUN("--mobs", "wolf", "--figures", "run", "--hurt", "pads") == OPTIONS_RUN);
-    CHECK(!strcmp(g_run.o.mobs, "wolf") && !strcmp(g_run.o.figures, "run") && !strcmp(g_run.o.hurt, "pads"));
+    CHECK(RUN("--mobs", "wolf", "--figures", "run", "--hurt", "vest") == OPTIONS_RUN);
+    CHECK(!strcmp(g_run.o.mobs, "wolf") && !strcmp(g_run.o.figures, "run") && !strcmp(g_run.o.hurt, "vest"));
     CHECK(RUN("--time", "0") == OPTIONS_RUN && g_run.o.have_time && g_run.o.time_of_day == 0.0);
     CHECK(RUN("--time", "18") == OPTIONS_RUN && g_run.o.time_of_day == 0.75);
     /* A rejected value leaves no half-set state behind in what is returned. */
@@ -747,7 +747,7 @@ static void test_help_lines(void)
     for (const char *s = g_run.out; *s; s++) injuries += *s == '\n';
     CHECK(injuries == HEALTH_DEBUG_COUNT + 1);
     CHECK(RUN("--help") == OPTIONS_DONE);
-    snprintf(want, sizeof want, "(pads: defibrillator pads on the chest);\n%26s%d names, see --list injuries", "",
+    snprintf(want, sizeof want, "(vest: put the defibrillator vest on);\n%26s%d names, see --list injuries", "",
              injuries);
     CHECK(HAS(g_run.out, want));
 }

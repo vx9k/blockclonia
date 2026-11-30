@@ -217,6 +217,8 @@ typedef struct {
     float radius, ghost; /* pixels */
     float bloom;         /* how much of the blurred glow is added */
     float grey, tunnel, dim; /* 0..1: colour lost, the view's edges closed in, light lost */
+    float ragged, beat, dream; /* 0..1: passing out (render_view) */
+    float time;                /* s, moves the dark's edge and the dreams */
 } push_post;
 
 typedef struct {
@@ -3725,7 +3727,11 @@ static void draw_post(renderer *r, VkCommandBuffer cmd, frame *f, const render_v
                     bloom ? BLOOM_STRENGTH : 0.0f,
                     clampf(v->grey, 0.0f, 1.0f),
                     clampf(v->tunnel, 0.0f, 1.0f),
-                    clampf(v->dim, 0.0f, 1.0f)};
+                    clampf(v->dim, 0.0f, 1.0f),
+                    clampf(v->ragged, 0.0f, 1.0f),
+                    clampf(v->beat, 0.0f, 1.0f),
+                    clampf(v->dream, 0.0f, 1.0f),
+                    v->time};
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->p_post);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->post_layout, 0, 1, &r->post_dset, 0, NULL);
     vkCmdPushConstants(cmd, r->post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pp, &pp);
@@ -3841,7 +3847,7 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
      * glow: the sky starts with none. Auto measures it with timestamps. */
     int bloom = r->scene_ok && bloom_active(r->bloom_mode, &r->bloom_auto, f->queries != VK_NULL_HANDLE);
     int post = (v->blur > 0.01f || v->doubled > 0.01f || v->grey > 0.01f || v->tunnel > 0.01f || v->dim > 0.01f ||
-                bloom) &&
+                v->ragged > 0.01f || v->dream > 0.01f || bloom) &&
                scene_ready(r, cmd);
     bloom = bloom && post;
     clears[0].color.float32[3] = bloom ? 0.0f : 1.0f;

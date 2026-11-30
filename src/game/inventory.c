@@ -14,7 +14,6 @@ void inv_starting_kit(inventory *inv)
     inv_add(inv, I_PAINKILLER, 4);
     inv_add(inv, I_ANTIBIOTIC, 1);
     inv_add(inv, I_APPLE, 3);
-    inv_add(inv, I_DEFIBRILLATOR, 1);
     inv_add(inv, I_ADRENALINE, 1);
     inv_add(inv, I_MORPHINE, 2);
     inv_add(inv, I_NALOXONE, 1);
@@ -287,7 +286,7 @@ int inv_craft(inventory *inv, int r, int stations)
 
 /* ---------------------------------------------------------- persistence */
 
-/* "INV3", selected, 3 reserved bytes, then (id as u32 little-endian,
+/* "INV4", selected, 3 reserved bytes, then (id as u32 little-endian,
  * count, wear) for every slot and the cursor. */
 static int stack_ok(item_stack s)
 {
@@ -317,7 +316,7 @@ const tag_table g_inv_tags = TAG_TABLE(INV_F);
 size_t inv_encode(const inventory *inv, uint8_t *out, size_t cap)
 {
     if (cap < INV_ENCODED_SIZE) return 0;
-    memcpy(out, "INV3", 4);
+    memcpy(out, "INV4", 4);
     out[4] = (uint8_t)inv->selected;
     out[5] = out[6] = out[7] = 0;
     uint8_t *p = out + 8;
@@ -333,9 +332,9 @@ size_t inv_encode(const inventory *inv, uint8_t *out, size_t cap)
 
 int inv_decode(inventory *inv, const uint8_t *in, size_t len)
 {
-    /* Every INV3 written has zero reserved bytes: anything else is a layout
+    /* Every INV4 written has zero reserved bytes: anything else is a layout
      * this build does not know. */
-    if (len != INV_ENCODED_SIZE || memcmp(in, "INV3", 4) != 0 || in[4] >= INV_HOTBAR || in[5] || in[6] || in[7])
+    if (len != INV_ENCODED_SIZE || memcmp(in, "INV4", 4) != 0 || in[4] >= INV_HOTBAR || in[5] || in[6] || in[7])
         return -1;
     inventory t = {0};
     inv_init(&t);

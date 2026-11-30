@@ -109,9 +109,9 @@ static void effects(ui *u, const health *h, const hud_state *s)
     if (h->dead) return;
     if (!health_awake(h)) {
         /* The post pass draws the dark and the glimpses through it; only a
-         * faint line says why. */
-        const char *t = "You are unconscious";
-        ui_text(u, (u->w - ui_text_width(t, 1)) * 0.5f, u->h * 0.8f, 1, ui_rgba(90, 90, 100, 160), t);
+         * faint word says how deep it is, never a number. */
+        const char *t = health_depth_word(health_depth(h));
+        if (t) ui_text(u, (u->w - ui_text_width(t, 1)) * 0.5f, u->h * 0.8f, 1, ui_rgba(90, 90, 100, 120), t);
         if (s->dying) {
             char b[48] = {0};
             int left = (int)ceilf(HEALTH_GIVE_UP_S - s->give_up);
@@ -127,6 +127,15 @@ static void effects(ui *u, const health *h, const hud_state *s)
     health_senses sn = health_get_senses(h);
     if (sn.jaundice > 0.0f) ui_rect(u, 0, 0, u->w, u->h, ui_rgba(200, 170, 20, (int)(45.0f * sn.jaundice)));
     if (h->hurt_flash > 0.0f) vignette(u, 0.6f * h->hurt_flash, ui_rgba(200, 0, 0, 0));
+    /* The heart has stopped: a red edge that beats, and plain words. How
+     * long is left is never shown; the dark closing in says it. */
+    const float alarm = health_arrest_alarm(h);
+    if (alarm > 0.0f) {
+        vignette(u, 0.7f * alarm, ui_rgba(170, 0, 0, 0));
+        const char *t = "Your heart has stopped";
+        ui_text(u, (u->w - ui_text_width(t, 2)) * 0.5f, u->h * 0.3f, 2,
+                ui_rgba(230, 70, 60, (int)(140.0f + 115.0f * alarm)), t);
+    }
 }
 
 /* ------------------------------------------------------------- HUD */
@@ -180,7 +189,7 @@ static int defib_prompt(const health *h, char *buf, size_t n)
     }
     if (d->shocks && d->since_shock < 5.0f) snprintf(buf, n, "Defibrillator: shock %d delivered", d->shocks);
     else if (arrest) snprintf(buf, n, "Defibrillator: no shock advised");
-    else snprintf(buf, n, "Defibrillator pads on");
+    else snprintf(buf, n, "Vest on: monitoring");
     return arrest || d->since_shock < 5.0f ? 3 : 0;
 }
 
@@ -777,7 +786,7 @@ static const struct {
     {"Eat", "E", "The food in hand, else the best there is.", TREAT_EAT},
     {"Drink", "R", "Standing in or facing water, or a full bucket.", TREAT_DRINK},
     {"Adrenaline", "N", "For a stopped heart. On a beating one it races and can derail.", TREAT_ADRENALINE},
-    {"Pads", "", "Defibrillator pads on or off. It shocks fibrillation by itself.", TREAT_DEFIB},
+    {"Vest", "G", "Defibrillator vest on or off. Its AED shocks fibrillation by itself.", TREAT_VEST},
     {"Shock", "J", "Override: shock now. A shock on a beating heart can stop it.", TREAT_SHOCK},
 };
 
@@ -967,6 +976,31 @@ static void death_screen(ui *u, const health *h)
     }
 }
 
+/* Out cold with the vest on: the vest's screen seen through the dark, the
+ * trace narrowing as the brain's reserve goes, and its two keys drifting
+ * further from the hand (health_panel_drift). */
+static void arrest_view(ui *u, const health *h)
+{
+    const float drift = health_panel_drift(h), t = (float)h->t;
+    const float dx = 6.0f * drift * sinf(1.3f * t), dy = 6.0f * drift * cosf(0.9f * t);
+    const float a = 1.0f - 0.5f * drift * (0.5f + 0.5f * sinf(7.0f * t));
+    const float w = 300.0f, x = (u->w - w) * 0.5f, y = u->h * 0.35f, rh = 40.0f;
+    ui_rect(u, x, y, w, rh, ui_rgba(0, 0, 0, 200));
+    trace_sweep(u, h->ecg, h->wave_pos, x + 4, y + 4, w - 8, rh - 8, -0.6f, 1.6f, ui_alpha(C_ECG, 0.8f));
+    /* The tunnel closes in from both sides as the brain starves or dies
+     * (open as consciousness goes, nearly shut near the end). */
+    const float side = 0.45f * w * drift;
+    ui_rect(u, x, y, side, rh, ui_rgba(0, 0, 0, 255));
+    ui_rect(u, x + w - side, y, side, rh, ui_rgba(0, 0, 0, 255));
+    char b[64] = {0};
+    defib_prompt(h, b, sizeof b);
+    ui_text(u, (u->w - ui_text_width(b, 1)) * 0.5f + dx, y + rh + 8 + dy, 1, ui_rgba(200, 200, 210, (int)(200.0f * a)),
+            b);
+    const char *keys = h->vest.queued ? "..." : "J  shock now      G  vest off";
+    ui_text(u, (u->w - ui_text_width(keys, 1)) * 0.5f - dx, y + rh + 24 - dy, 1,
+            ui_rgba(150, 150, 165, (int)(170.0f * a)), keys);
+}
+
 void hud_draw(ui *u, const health *h, hud_state *s)
 {
     s->pick_part = s->pick_treat = -1;
@@ -975,6 +1009,10 @@ void hud_draw(ui *u, const health *h, hud_state *s)
         return;
     }
     effects(u, h, s);
-    if (s->panel) panel(u, h, s);
+    /* Out cold, only what the senses still reach: the vest's screen if it
+     * is worn, else nothing but the depth word effects() drew. */
+    if (!health_awake(h)) {
+        if (health_can_operate(h)) arrest_view(u, h);
+    } else if (s->panel) panel(u, h, s);
     else hud(u, h, s);
 }

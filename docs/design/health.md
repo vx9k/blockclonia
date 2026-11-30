@@ -110,7 +110,8 @@ As in #122 §12, one stage at a time:
 2. Gas exchange and acid–base: PaO2, PaCO2, lactate, pH.
 3. Consciousness levels and the screen effects that replace the black
    screen.
-4. The rhythm engine with every arrhythmia, then the new defibrillator.
+4. The rhythm engine with every arrhythmia, then the new defibrillator
+   (now the vest, and resuscitation: [resuscitation.md](resuscitation.md)).
 5. Kidneys, liver and gut, with glycogen, food and hydration.
 6. Drugs on the new physiology.
 7. Illnesses.

@@ -177,7 +177,9 @@ static void sections(tag_section sec[3], const player *p, const inventory *inv, 
                      inventory *invd, health *hd)
 {
     sec[0] = (tag_section){"player", p, pd, &PLAYER_TAGS};
-    sec[1] = (tag_section){"inventory", inv, invd, &g_inv_tags};
+    /* "items": item ids moved when the defibrillator item went, so the
+     * "inventory" an older build wrote is left out rather than misread. */
+    sec[1] = (tag_section){"items", inv, invd, &g_inv_tags};
     sec[2] = (tag_section){"body", h, hd, &g_health_tags};
 }
 

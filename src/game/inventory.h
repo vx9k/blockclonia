@@ -74,7 +74,7 @@ int inv_craft(inventory *inv, int r, int stations);
 
 /* ---------------------------------------------------------- persistence */
 
-#define INV_ENCODED_SIZE (8 + 6 * (INV_SLOTS + 1)) /* INV3 */
+#define INV_ENCODED_SIZE (8 + 6 * (INV_SLOTS + 1)) /* INV4 */
 /* Writes INV_ENCODED_SIZE bytes; returns that, or 0 if cap is smaller. */
 size_t inv_encode(const inventory *inv, uint8_t *out, size_t cap);
 /* 0 on success; -1 (inventory untouched) if the bytes are malformed. */

@@ -25,7 +25,6 @@ enum {
     I_APPLE,
     I_BUCKET,
     I_WATER_BUCKET,
-    I_DEFIBRILLATOR,
     I_COAL,
     I_COPPER_INGOT,
     I_IRON_INGOT,

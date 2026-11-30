@@ -29,6 +29,7 @@
 #define DEFIB_CHARGE_S 6.0f  /* and under 10 s to charge */
 #define DEFIB_CLEAR_S 3.0f   /* the "stand clear" countdown of a fully automatic AED */
 #define DEFIB_J 150.0f       /* biphasic: the fixed dose of many public-access AEDs */
+#define VEST_FIT_S 3.0f      /* s to throw the vest on and close it */
 
 /* Rhythms and the circulating catecholamines. */
 #define ADR_HALF_S 150.0f    /* s, plasma half-life of adrenaline (2-3 min) */
@@ -840,7 +841,7 @@ static int treat_drug(health *h, inventory *inv, int what, char *msg, size_t msg
 static int treat_shock(health *h, char *msg, size_t msg_size)
 {
     if (h->defib.phase == DEFIB_OFF) {
-        snprintf(msg, msg_size, "Put the defibrillator pads on first");
+        snprintf(msg, msg_size, "Put the defibrillator vest on first");
         return 0;
     }
     /* The override skips the analysis that keeps an AED from shocking a
@@ -849,6 +850,21 @@ static int treat_shock(health *h, char *msg, size_t msg_size)
     h->defib.shocks++;
     h->defib.since_shock = 0.0f;
     snprintf(msg, msg_size, health_rhythm_perfusing(h->rhythm) ? "Shocked a beating heart" : "Shock delivered");
+    return 1;
+}
+
+static int treat_vest(health *h, char *msg, size_t msg_size)
+{
+    if (h->vest.worn || h->vest.fitting > 0.0f) {
+        health_vest(h, 0);
+        snprintf(msg, msg_size, "Took the vest off");
+        return 1;
+    }
+    if (!health_vest(h, 1)) {
+        snprintf(msg, msg_size, "The vest won't go on in water");
+        return 0;
+    }
+    snprintf(msg, msg_size, "Putting the defibrillator vest on...");
     return 1;
 }
 
@@ -862,9 +878,19 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
         snprintf(msg, msg_size, "You are dead");
         return 0;
     }
+    /* Out cold, a worn vest's own controls are all that still answer, one
+     * at a time and as slowly as the starving brain allows (step_vest
+     * carries it out). Held here, so the panel and a host wait too. */
     if (!health_awake(h)) {
-        snprintf(msg, msg_size, "You are unconscious");
-        return 0;
+        if (!h->vest.worn || (what != TREAT_SHOCK && what != TREAT_VEST)) {
+            snprintf(msg, msg_size, "You are unconscious");
+            return 0;
+        }
+        snprintf(msg, msg_size, "...");
+        if (h->vest.queued) return 0;
+        h->vest.queued = what + 1;
+        h->vest.wait = health_action_delay(h);
+        return 1;
     }
     if (part < 0 || part >= BP_COUNT) part = BP_CHEST;
     const char *pn = PART_NAMES_LC[part];
@@ -1088,19 +1114,7 @@ int health_treat(health *h, inventory *inv, int part, int what, int water_nearby
         }
         return 1;
     }
-    case TREAT_DEFIB:
-        if (h->defib.phase != DEFIB_OFF) {
-            health_pads(h, 0);
-            snprintf(msg, msg_size, "Took the defibrillator pads off");
-            return 1;
-        }
-        if (inv_count(inv, I_DEFIBRILLATOR) <= 0) {
-            snprintf(msg, msg_size, "No defibrillator");
-            return 0;
-        }
-        health_pads(h, 1);
-        snprintf(msg, msg_size, "Defibrillator pads on: it shocks by itself if the heart fibrillates");
-        return 1;
+    case TREAT_VEST: return treat_vest(h, msg, msg_size);
     case TREAT_ADRENALINE: return treat_adrenaline(h, inv, msg, msg_size);
     case TREAT_SHOCK: return treat_shock(h, msg, msg_size);
     case TREAT_MORPHINE:
@@ -1920,19 +1934,121 @@ static void step_parts(health *h, const health_env *e, double dt, float gh, int 
 
 /* ------------------------------------------------------ defibrillation */
 
-void health_pads(health *h, int on)
+/* The vest's pads on the chest: the AED analyses at once, or is reset. */
+static void defib_attach(health *h, int on)
 {
     defib_state *d = &h->defib;
-    if (!on || h->dead) {
-        memset(d, 0, sizeof *d);
-        return;
-    }
-    if (d->phase != DEFIB_OFF) return;
     memset(d, 0, sizeof *d);
+    if (!on) return;
     d->seen = -1;
     d->since_shock = 1e9f;
     d->phase = DEFIB_ANALYSE; /* an AED analyses as soon as its pads are on */
     d->timer = DEFIB_ANALYSE_S;
+}
+
+/* Seconds to put the vest on: about 3, half as long again for a body
+ * that has been working hard, whose hands are clumsy and chest heaving. */
+static float vest_fit_s(const health *h)
+{
+    const float work = fclamp((h->power - BMR_W) / (VO2MAX_W * h->base.metab_gain - BMR_W), 0.0f, 1.0f);
+    return VEST_FIT_S * (1.0f + 0.5f * work);
+}
+
+int health_vest(health *h, int on)
+{
+    if (!on) {
+        h->vest.worn = 0;
+        h->vest.fitting = 0.0f;
+        defib_attach(h, 0);
+        return 1;
+    }
+    if (h->dead || h->vest.wet) return 0;
+    if (h->vest.worn || h->vest.fitting > 0.0f) return 1;
+    medbag_take(&h->bag, MB_VEST);
+    h->vest.fitting = vest_fit_s(h);
+    return 1;
+}
+
+int health_heart_stopped(const health *h) { return !h->dead && !health_rhythm_perfusing(h->rhythm); }
+
+int health_quick_key(const health *h, int what)
+{
+    if (!health_can_operate(h)) return 0;
+    if (what == TREAT_VEST) return 1;
+    return what == TREAT_SHOCK && h->vest.worn && (health_heart_stopped(h) || !health_awake(h));
+}
+
+void health_respawn(health *h, uint32_t seed)
+{
+    const medbag bag = h->bag;
+    health_init_varied(h, seed);
+    h->bag = bag;
+}
+
+int health_can_operate(const health *h) { return !h->dead && (health_awake(h) || h->vest.worn); }
+
+/* How far gone the brain is, out cold: 0 as consciousness goes (the
+ * oxygen store near 0.35 at rest), 1 with it all but spent at 0.05 or with
+ * half the brain dead. */
+static float brain_fog(const health *h)
+{
+    if (h->dead || health_awake(h)) return 0.0f;
+    return maxf(ramp(0.35f - h->brain_o2, 0.0f, 0.3f), ramp(1.0f - h->organ[ORG_BRAIN], 0.0f, 0.5f));
+}
+
+float health_action_delay(const health *h) { return health_awake(h) ? 0.0f : 0.4f + 2.1f * brain_fog(h); }
+
+float health_panel_drift(const health *h) { return brain_fog(h); }
+
+float health_arrest_alarm(const health *h)
+{
+    if (!health_heart_stopped(h) || !health_awake(h)) return 0.0f;
+    /* Starts at its peak, so the first frame of the arrest already warns. */
+    const float beat = 0.5f + 0.5f * cosf(6.2831853f * h->arrest_time);
+    return 0.2f + 0.8f * beat * beat;
+}
+
+void health_vest_wear(health *h)
+{
+    if (h->dead) return;
+    h->vest.worn = 1;
+    h->vest.fitting = 0.0f;
+    defib_attach(h, 1);
+}
+
+/* Fitting, and the water rule: a vest can't go on or stay on in water. */
+static void step_vest(health *h, const health_env *e, float fdt)
+{
+    h->vest.wet = part_submerged(BP_CHEST, (float)e->submerged) > 0.5f;
+    if ((h->vest.worn || h->vest.fitting > 0.0f) && h->vest.wet) {
+        if (h->vest.worn) health_log(h, "The vest came off in the water");
+        health_vest(h, 0);
+        return;
+    }
+    if (h->vest.queued) {
+        h->vest.wait -= fdt;
+        if (h->vest.wait <= 0.0f) {
+            const int what = h->vest.queued - 1;
+            h->vest.queued = 0;
+            h->vest.wait = 0.0f;
+            if (h->vest.worn) {
+                char msg[64] = {0};
+                if (what == TREAT_SHOCK) treat_shock(h, msg, sizeof msg);
+                else treat_vest(h, msg, sizeof msg);
+                health_log(h, "%s", msg);
+            }
+        }
+    }
+    if (h->vest.fitting <= 0.0f) return;
+    if (h->dead || !health_awake(h)) {
+        h->vest.fitting = 0.0f; /* hands that go slack drop it */
+        return;
+    }
+    h->vest.fitting -= fdt;
+    if (h->vest.fitting <= 0.0f) {
+        health_vest_wear(h);
+        health_log(h, "Vest on: it shocks by itself if the heart fibrillates");
+    }
 }
 
 void health_arrest(health *h, int rhythm)
@@ -2007,15 +2123,10 @@ void health_shock(health *h)
  * after a countdown, then analyses again. It disarms if the rhythm stops
  * being shockable. Hydrogel pads let go of wet skin, and no AED may shock
  * in water. */
-static void step_defib(health *h, const health_env *e, float fdt)
+static void step_defib(health *h, float fdt)
 {
     defib_state *d = &h->defib;
     if (d->phase == DEFIB_OFF) return;
-    if (part_submerged(BP_CHEST, (float)e->submerged) > 0.5f) {
-        health_pads(h, 0);
-        health_log(h, "The defibrillator pads came off in the water");
-        return;
-    }
     int shockable = health_rhythm_shockable(h->rhythm);
     d->since_shock += fdt;
     d->timer -= fdt;
@@ -2291,6 +2402,19 @@ int health_cons_of(float level)
 
 int health_awake(const health *h) { return h->conscious >= CONS_DROWSY; }
 
+int health_depth(const health *h)
+{
+    if (health_awake(h)) return 0;
+    if (h->conscious == CONS_VOICE) return 1;
+    return h->conscious == CONS_PAIN ? 2 : 3;
+}
+
+const char *health_depth_word(int depth)
+{
+    static const char *const WORDS[4] = {NULL, "drifting", "deep", "barely there"};
+    return depth >= 0 && depth <= 3 ? WORDS[depth] : NULL;
+}
+
 int health_impaired(const health *h) { return h->conscious == CONS_DROWSY || h->conscious == CONS_CONFUSED; }
 
 const char *health_cons_name(int cons)
@@ -2304,12 +2428,26 @@ const char *health_cons_name(int cons)
 static float brain_q10(float temp) { return powf(2.3f, (temp - 37.0f) / 10.0f); }
 
 /* The brain's oxygen, its injuries, and how awake that leaves the body. */
-static void step_brain(health *h, float cao2_rel, float dehyd, int arrest, double dt)
+/* Seconds the brain's oxygen store lasts once flow stops. Witnessed
+ * cardiac arrest takes consciousness in about 10-15 s at rest (Rossen et
+ * al. 1943, CREDITS.md, measured 5-10 s with no flow at all; a fibrillating
+ * heart's flow takes a few seconds to die away). A body that was working
+ * hard arrives with the blood in its brain already drawn down, so the same
+ * arrest after a run takes it in 6-9 s, fitted with the window tests. */
+static double brain_store_tau(const health *h)
+{
+    const float work = fclamp((h->power - BMR_W) / (VO2MAX_W * h->base.metab_gain - BMR_W), 0.0f, 1.0f);
+    return 10.0 / (1.0 + 0.9 * (double)work);
+}
+
+float health_brain_reserve(const health *h) { return fclamp((h->brain_o2 - 0.4f) / 0.6f, 0.0f, 1.0f); }
+
+static void step_brain(health *h, float cao2_rel, float dehyd, double dt)
 {
     const float fdt = (float)dt;
     /* The brain bed's flow already carries its CO2 and oxygen reactivity
      * (brain_want above) and the pressure behind it. */
-    h->brain_o2 = lag(h->brain_o2, h->brain_flow * cao2_rel, dt, 8.0);
+    h->brain_o2 = lag(h->brain_o2, h->brain_flow * cao2_rel, dt, brain_store_tau(h));
     /* Starved neurons die at the pace of their metabolism, which falls with
      * temperature by a Q10 of about 2.3 (McCullough 1999, CREDITS.md):
      * five minutes without oxygen at 37 °C, about a quarter of an hour
@@ -2344,7 +2482,7 @@ static void step_brain(health *h, float cao2_rel, float dehyd, int arrest, doubl
      * failing, and comes back more slowly once it returns; a blow to the
      * head or a stopped heart switches it off at once. */
     h->level = fclamp(lag(h->level, want, dt, want < h->level ? 1.0 : 4.0), 0.0f, 1.0f);
-    if (h->concussion > 0.0f || arrest) h->level = 0.0f;
+    if (h->concussion > 0.0f) h->level = 0.0f;
     int cons = health_cons_of(h->level);
     /* A drowsy mind drifts off for a second or three now and then (micro-
      * sleeps, absence-like lapses), more often the deeper it is, and
@@ -2361,6 +2499,9 @@ static void step_brain(health *h, float cao2_rel, float dehyd, int arrest, doubl
         h->glimpse = 0.4f + 0.8f * frand(h);
     else h->glimpse = maxf(0.0f, h->glimpse - fdt); /* closed for a step at least before the next */
     if (cons < CONS_DROWSY && health_awake(h)) health_log(h, "Lost consciousness");
+    /* Coming round soon after a shock: a sharp flash of the pain of it. */
+    if (cons >= CONS_DROWSY && !health_awake(h) && h->defib.shocks > 0 && h->defib.since_shock < 30.0f)
+        h->hurt_flash = 1.0f;
     /* Someone who fainted comes round lying where they fell and stays
      * down a while: lying is what brought the blood back to the brain,
      * and getting up at once would only drop them again. */
@@ -2415,7 +2556,8 @@ void health_step(health *h, const health_env *e, double dt)
         write_samples(h, e, dt, NULL, NULL, 0);
         return;
     }
-    step_defib(h, e, (float)dt);
+    step_vest(h, e, (float)dt);
+    step_defib(h, (float)dt);
     const float gh = (float)(dt * HEALTH_CLOCK / 3600.0); /* survival-clock hours this step */
     const float fdt = (float)dt;
     const int awake = health_awake(h);
@@ -2792,7 +2934,7 @@ void health_step(health *h, const health_env *e, double dt)
 
     step_breathing(h, e, arrest, awake, vo2_frac, hb, dt);
 
-    step_brain(h, cao2_rel, dehyd, arrest, dt);
+    step_brain(h, cao2_rel, dehyd, dt);
 
     organ_stress(h, dehyd, fdt);
 
@@ -2852,9 +2994,20 @@ health_senses health_get_senses(const health *h)
      * the view, before the brain itself goes: the grey-out, tunnel vision
      * and black-out pilots describe under g. Drowsy lids let in less
      * light. */
-    v.grey = ramp(0.85f - h->brain_o2, 0.0f, 0.2f);
-    v.tunnel = maxf(v.tunnel, ramp(0.75f - h->brain_o2, 0.0f, 0.25f));
-    v.dim = maxf(0.4f * fog, v.blackout);
+    /* As it starves the senses go in order: colour, then sharpness, then
+     * hearing, then light. The edge of the view goes as an uneven dark,
+     * pulsing with what beat is left, and it pulls back for a moment when
+     * a shock jolts the body. */
+    const float b = h->brain_o2;
+    v.grey = ramp(0.85f - b, 0.0f, 0.2f);
+    v.blur = maxf(v.blur, ramp(0.7f - b, 0.0f, 0.15f));
+    v.muffle = ramp(0.6f - b, 0.0f, 0.15f);
+    v.ragged = ramp(0.75f - b, 0.0f, 0.3f);
+    if (health_rhythm_perfusing(h->rhythm) && h->sbp > h->dbp + 1.0f) {
+        const float p = h->art[(h->wave_pos + HEALTH_WAVE_LEN - 1) % HEALTH_WAVE_LEN];
+        v.beat = fclamp((p - h->dbp) / (h->sbp - h->dbp), 0.0f, 1.0f);
+    }
+    v.dim = maxf(maxf(0.4f * fog, v.blackout), ramp(0.5f - b, 0.0f, 0.1f));
     if (!health_awake(h)) {
         /* Black, but for the glimpses: a dim, grey, blurred slit of the
          * world that closes again over its last fifth of a second. */
@@ -2862,7 +3015,18 @@ health_senses health_get_senses(const health *h)
         v.dim = 1.0f - 0.6f * open;
         v.grey = maxf(v.grey, 0.7f);
         v.blur = maxf(v.blur, 0.8f);
-        v.tunnel = maxf(v.tunnel, 0.5f);
+        v.ragged = maxf(v.ragged, 1.0f - 0.5f * open);
+        v.muffle = maxf(v.muffle, 0.8f);
+        v.dream = ramp(0.2f - b, 0.0f, 0.15f);
+    }
+    if (h->defib.shocks > 0) v.ragged *= 1.0f - 0.4f * expf(-h->defib.since_shock / 1.5f);
+    /* Coming round: light first, smeared and doubled, hands slow, clearing
+     * over several seconds. The down time starts on the waking step. */
+    if (health_awake(h) && h->down > 0.0f) {
+        v.surface = expf(-(DOWN_S - h->down) / 3.0f);
+        v.blur = maxf(v.blur, 0.8f * v.surface);
+        v.doubled = maxf(v.doubled, 0.7f * v.surface);
+        v.lag += 0.3f * v.surface;
     }
     return v;
 }
@@ -2907,6 +3071,7 @@ health_limits health_get_limits(const health *h)
     sys *= 1.0f + 0.12f * beta * fclamp(2.0f * h->wbal / WPRIME - 1.0f, 0.0f, 1.0f) -
            0.2f * h->crash * (1.0f - fclamp(beta / 0.4f, 0.0f, 1.0f));
     l.move_scale = mob * sys;
+    if (h->vest.worn) l.move_scale *= 0.97f; /* about 2 kg on the chest */
     l.can_jump = leg[0] >= 0.6f && leg[1] >= 0.6f && h->wbal > 1500.0f && l.move_scale > 0.5f;
     l.can_sprint = mob > 0.85f && sys > 0.8f && h->wbal > 0.1f * WPRIME && h->pain < 7.0f && heart > 0.5f;
     int arms_ok = 0;
@@ -3418,6 +3583,10 @@ static const wire_field HEALTH_FIELDS[] = {
     H(defib.timer),
     H(defib.joules),
     H(defib.since_shock),
+    WIRE_I32R(health, vest.worn, 0, 1),
+    H(vest.fitting),
+    WIRE_I32R(health, vest.queued, 0, TREAT_COUNT),
+    H(vest.wait),
     H(brain_flow),
     H(plasma_deficit),
     H(rr),

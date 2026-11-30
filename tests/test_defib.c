@@ -4,6 +4,7 @@
  * inventory.c). */
 #include "hud.h"
 #include "interact.h"
+#include "medbag.h"
 #include "mem.h"
 #include "test_util.h"
 
@@ -98,7 +99,7 @@ static void test_device_normal_rhythm(void)
 {
     health *a = new_body(31), *b = new_body(31);
     health_env e = calm_env();
-    health_pads(a, 1);
+    health_vest_wear(a);
     CHECK(a->defib.phase == DEFIB_ANALYSE);
     live(a, &e, 120.0);
     live(b, &e, 120.0);
@@ -121,7 +122,7 @@ static void test_device_vf(void)
 {
     health_env e = calm_env();
     health *h = new_body(41);
-    health_pads(h, 1);
+    health_vest_wear(h);
     live(h, &e, 7.0);
     CHECK(h->defib.phase == DEFIB_MONITOR);
     health_arrest(h, RHYTHM_VF);
@@ -142,7 +143,7 @@ static void test_device_vf(void)
     int back = 0;
     for (int i = 0; i < 40; i++) {
         health *v = new_body(6000 + (uint32_t)i);
-        health_pads(v, 1);
+        health_vest_wear(v);
         live(v, &e, 7.0);
         health_arrest(v, RHYTHM_VF);
         live(v, &e, 70.0);
@@ -155,7 +156,7 @@ static void test_device_vf(void)
     health *r1 = new_body(43), *r2 = new_body(43);
     health *rs[2] = {r1, r2};
     for (int k = 0; k < 2; k++) {
-        health_pads(rs[k], 1);
+        health_vest_wear(rs[k]);
         live(rs[k], &e, 7.0);
         health_arrest(rs[k], RHYTHM_VF);
         live(rs[k], &e, 40.0);
@@ -173,7 +174,7 @@ static void test_device_vf(void)
     CHECK(n->dead && n->cause == DEATH_CARDIAC);
     /* Asystole under the pads: no shock advised, and dead all the same. */
     health *s = new_body(45);
-    health_pads(s, 1);
+    health_vest_wear(s);
     health_arrest(s, RHYTHM_ASYSTOLE);
     live(s, &e, 30.0);
     CHECK(s->defib.advice == 0 && s->defib.shocks == 0);
@@ -184,7 +185,7 @@ static void test_device_vf(void)
     enum { MAXQ = 8192 };
     ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * MAXQ);
     health *c = new_body(46);
-    health_pads(c, 1);
+    health_vest_wear(c);
     health_arrest(c, RHYTHM_VF);
     live(c, &e, 9.0);
     hud_state hs = {0};
@@ -249,7 +250,7 @@ static void test_device_classifies(void)
     health_env e = calm_env();
     for (int r = 1; r < RHYTHM_COUNT; r++) {
         health *h = new_body(700 + (uint32_t)r);
-        health_pads(h, 1);
+        health_vest_wear(h);
         live(h, &e, 7.0);
         CHECK(h->defib.phase == DEFIB_MONITOR && h->defib.seen == RHYTHM_SINUS && h->defib.advice == 0);
         enter_rhythm(h, r);
@@ -271,7 +272,7 @@ static void test_device_classifies(void)
     int back = 0;
     for (int i = 0; i < 40; i++) {
         health *v = new_body(7100 + (uint32_t)i);
-        health_pads(v, 1);
+        health_vest_wear(v);
         live(v, &e, 7.0);
         health_arrest(v, RHYTHM_PVT);
         live(v, &e, 70.0);
@@ -329,63 +330,304 @@ static void test_shock_other_rhythms(void)
     CHECK(block_kept == n && pea_kept == n);
 }
 
-/* The item: in the starting kit, one per slot, carried by the saved inventory,
- * needed for the treatment but not used up, and put on by right-click. */
-static void test_defib_item(void)
+/* The warning: nothing while the heart pumps; the moment it stops, an
+ * alarm that beats, gone again once a shock brings the rhythm back. */
+static void test_arrest_alarm(void)
 {
-    CHECK(item_valid(I_DEFIBRILLATOR) && item_get(I_DEFIBRILLATOR)->stack == 1);
-    CHECK(!strcmp(item_get(I_DEFIBRILLATOR)->name, "Defibrillator"));
-    inventory inv = {0};
-    inv_starting_kit(&inv);
-    CHECK(inv_count(&inv, I_DEFIBRILLATOR) == 1);
-    uint8_t buf[INV_ENCODED_SIZE] = {0};
-    CHECK(inv_encode(&inv, buf, sizeof buf) == INV_ENCODED_SIZE);
-    inventory back = {0};
-    CHECK(inv_decode(&back, buf, sizeof buf) == 0 && inv_count(&back, I_DEFIBRILLATOR) == 1);
-    for (int i = 0; i < INV_SLOTS; i++) {
-        const uint8_t *e = buf + 8 + 6 * i; /* u32 id little-endian, count, wear */
-        item_id id = (item_id)e[0] | (item_id)e[1] << 8 | (item_id)e[2] << 16 | (item_id)e[3] << 24;
-        if (id == I_DEFIBRILLATOR) buf[8 + 6 * i + 4] = 2; /* two in a slot of one */
+    health_env e = calm_env();
+    health *h = new_body(41);
+    health_vest_wear(h);
+    live(h, &e, 7.0);
+    CHECK(health_arrest_alarm(h) == 0.0f && !health_heart_stopped(h));
+    health_arrest(h, RHYTHM_VF);
+    health_step(h, &e, PHYS_DT);
+    CHECK(health_heart_stopped(h) && health_arrest_alarm(h) > 0.0f);
+    float hi = 0.0f, lo = 1.0f;
+    for (int i = 0; i < 2 * 60; i++) {
+        health_step(h, &e, PHYS_DT);
+        const float a = health_arrest_alarm(h);
+        hi = a > hi ? a : hi;
+        lo = a < lo ? a : lo;
     }
-    CHECK(inv_decode(&back, buf, sizeof buf) == -1);
+    CHECK(hi >= 0.9f && lo <= 0.3f);
+    live(h, &e, 30.0); /* the vest shocks at about 15 s */
+    CHECK(h->defib.shocks >= 1 && !health_heart_stopped(h) && health_arrest_alarm(h) == 0.0f);
+    mem_free(h);
+}
 
-    health *h = new_body(51);
+/* Steps an arrested body until it passes out (or `limit` seconds). */
+static void until_out(health *h, const health_env *e, double limit)
+{
+    for (int i = 0; health_awake(h) && i < (int)(limit / PHYS_DT); i++) health_step(h, e, PHYS_DT);
+}
+
+/* Out cold, the vest's own controls still work, and only those: nothing
+ * without a vest, and nothing once dead. */
+static void test_operate_gate(void)
+{
+    health_env e = calm_env();
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(71);
+    CHECK(health_can_operate(h));
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    CHECK(!health_awake(h) && !health_can_operate(h));
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 0);
+    mem_free(h);
+
+    h = new_body(71);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    CHECK(!health_awake(h) && health_can_operate(h));
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->vest.queued);
+    live(h, &e, 3.0);
+    CHECK(h->defib.shocks == 1);
+    CHECK(health_treat(h, &inv, BP_LARM, TREAT_BANDAGE, 0, msg, sizeof msg) == 0);
+    live(h, &e, 1200.0);
+    CHECK(h->dead && !health_can_operate(h));
+    mem_free(h);
+}
+
+/* An action out cold waits longer the more starved the brain: never less
+ * as asystole goes on, about 0.4 s as the lights go out, never past 2.5. */
+static void test_action_delay(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(72);
+    health_vest_wear(h);
+    CHECK(health_action_delay(h) == 0.0f);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    const float first = health_action_delay(h);
+    CHECK(first > 0.3f && first < 0.5f);
+    float last = first;
+    int rising = 1, capped = 1;
+    for (int s = 0; s < 90; s++) {
+        live(h, &e, 1.0);
+        const float d = health_action_delay(h);
+        rising &= d >= last - 1e-6f;
+        capped &= d <= 2.5f;
+        last = d;
+    }
+    CHECK(rising && capped && last > 2.0f);
+    mem_free(h);
+}
+
+/* The controls drift further from the hand as the minutes pass. */
+static void test_drift_scales(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(73);
+    health_vest_wear(h);
+    CHECK(health_panel_drift(h) == 0.0f);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    live(h, &e, 15.0);
+    const float early = health_panel_drift(h);
+    live(h, &e, 45.0);
+    const float late = health_panel_drift(h);
+    CHECK(late > early && late <= 1.0f && early >= 0.0f);
+    mem_free(h);
+}
+
+/* Steps a body until its vest is on or `limit` seconds pass, and
+ * returns the seconds it took (limit if it never went on). */
+static double fit_time(health *h, const health_env *e, double limit)
+{
+    double t = 0.0;
+    while (!h->vest.worn && t < limit) {
+        health_step(h, e, PHYS_DT);
+        t += PHYS_DT;
+    }
+    return t;
+}
+
+/* The vest goes on in about 3 s at rest, slower out of breath, and comes
+ * from the medical bag, which counts it. */
+static void test_vest_fit(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(61);
+    live(h, &e, 10.0);
+    CHECK(health_vest(h, 1) == 1 && !h->vest.worn && h->vest.fitting > 0.0f);
+    live(h, &e, 2.9);
+    CHECK(!h->vest.worn);
+    live(h, &e, 0.2);
+    CHECK(h->vest.worn && h->vest.fitting == 0.0f && h->defib.phase != DEFIB_OFF);
+    CHECK(h->bag.used[MB_VEST] == 1);
+    CHECK(health_vest(h, 0) == 1 && !h->vest.worn && h->defib.phase == DEFIB_OFF);
+    mem_free(h);
+
+    h = new_body(61);
+    e.speed = 3.0;
+    live(h, &e, 180.0);
+    e.speed = 0.0;
+    CHECK(health_vest(h, 1) == 1);
+    const double t = fit_time(h, &e, 10.0);
+    CHECK(t > 3.1 && t <= 4.6);
+    mem_free(h);
+}
+
+/* The AED lives in the vest: it shocks VF while worn, and with no vest
+ * there is no device and no override. */
+static void test_vest_aed(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(62);
+    health_vest_wear(h);
+    live(h, &e, 7.0);
+    health_arrest(h, RHYTHM_VF);
+    live(h, &e, 20.0); /* analysis, charge and countdown take 15 s */
+    CHECK(h->defib.shocks >= 1);
+    mem_free(h);
+
+    h = new_body(62);
+    health_arrest(h, RHYTHM_VF);
+    int off = 1;
+    for (int i = 0; i < 20 * 60; i++) {
+        health_step(h, &e, PHYS_DT);
+        off &= h->defib.phase == DEFIB_OFF;
+    }
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    CHECK(off && health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 0 && h->defib.shocks == 0);
+    mem_free(h);
+}
+
+/* Water: the vest can't go on, a worn one comes off, and nothing shocks. */
+static void test_vest_water(void)
+{
+    health_env wet = calm_env();
+    wet.submerged = 1.0;
+    health *h = new_body(63);
+    live(h, &wet, 1.0);
+    CHECK(health_vest(h, 1) == 0 && !h->vest.worn && h->vest.fitting == 0.0f);
+    mem_free(h);
+
+    h = new_body(63);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_VF);
+    live(h, &wet, 30.0);
+    CHECK(!h->vest.worn && h->defib.phase == DEFIB_OFF && h->defib.shocks == 0);
+    mem_free(h);
+}
+
+/* A fit cut short leaves no half-worn vest: passing out mid-fit, or a new
+ * body on respawn. */
+static void test_vest_interrupt(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(64);
+    CHECK(health_vest(h, 1) == 1);
+    for (int i = 0; i < 60; i++) {
+        h->brain_o2 = 0.05f;
+        health_step(h, &e, PHYS_DT);
+    }
+    while (health_awake(h)) {
+        h->brain_o2 = 0.05f;
+        health_step(h, &e, PHYS_DT);
+    }
+    live(h, &e, 3.0);
+    CHECK(!h->vest.worn && h->vest.fitting == 0.0f);
+    CHECK(health_vest(h, 1) == 1);
+    health_init(h, 64);
+    CHECK(!h->vest.worn && h->vest.fitting == 0.0f && h->defib.phase == DEFIB_OFF);
+    mem_free(h);
+}
+
+/* Its weight slows the body a little. */
+static void test_vest_weight(void)
+{
+    health *h = new_body(65);
+    const float bare = health_get_limits(h).move_scale;
+    health_vest_wear(h);
+    CHECK(fabsf(health_get_limits(h).move_scale - 0.97f * bare) < 1e-4f);
+    mem_free(h);
+}
+
+/* From the panel: the vest goes on and off without anything in the
+ * inventory, since it comes from the bag. */
+static void test_vest_treat(void)
+{
+    health *h = new_body(66);
     char msg[128] = {0};
     inventory none = {0};
     inv_init(&none);
-    CHECK(health_treat(h, &none, BP_CHEST, TREAT_DEFIB, 0, msg, sizeof msg) == 0 && h->defib.phase == DEFIB_OFF);
-    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_DEFIB, 0, msg, sizeof msg) == 1 && h->defib.phase != DEFIB_OFF);
-    CHECK(inv_count(&inv, I_DEFIBRILLATOR) == 1);
-    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_DEFIB, 0, msg, sizeof msg) == 1 && h->defib.phase == DEFIB_OFF);
+    CHECK(health_treat(h, &none, BP_CHEST, TREAT_VEST, 0, msg, sizeof msg) == 1 && h->vest.fitting > 0.0f);
+    health_env e = calm_env();
+    live(h, &e, 3.5);
+    CHECK(h->vest.worn);
+    CHECK(health_treat(h, &none, BP_CHEST, TREAT_VEST, 0, msg, sizeof msg) == 1 && !h->vest.worn);
+    CHECK(medbag_take(&h->bag, MB_VEST) == 1 && h->bag.used[MB_VEST] == 2);
+    CHECK(medbag_take(&h->bag, MB_COUNT) == 0 && medbag_take(&h->bag, -1) == 0);
     mem_free(h);
+}
 
-    /* Right-click with it in hand asks for the pads and places nothing. */
-    test_world t = {0};
-    tw_init(&t);
-    fx_state *fx = mem_alloc(sizeof *fx);
-    fx_init(fx, 5);
-    player p = {0};
-    player_spawn(&p, &t.w, 0.5, 0.5);
-    p.pitch = -1.2f;
-    t.ph.pls[0] = &p;
-    t.ph.pl_count = 1;
-    inventory held = {0};
-    inv_init(&held);
-    inv_add(&held, I_DEFIBRILLATOR, 1);
-    interact s = {0};
-    interact_init(&s, 3);
-    dvec3 eye = dv3(p.pos.x, p.pos.y + PLAYER_EYE, p.pos.z);
-    vec3 dir = look_dir(p.yaw, p.pitch);
-    ray_hit hit = physics_raycast(&t.w, eye, dir, 5.0);
-    interact_input use = {.use_click = 1, .can_act = 1, .speed = 1.0f, .dt = 1.0f / 60.0f};
-    interact_out o = interact_frame(&s, &t.w, &t.ph, NULL, &p, &held, fx, eye, dir, hit, &use);
-    CHECK(o.defib == 1 && o.actions == 0 && inv_count(&held, I_DEFIBRILLATOR) == 1);
-    mem_free(fx);
-    tw_free(&t);
+/* Out cold, the vest's keys wait out the delay in the body itself, so the
+ * panel and a multiplayer host hold to it too: one action at a time, and
+ * none left over after a respawn. */
+static void test_vest_queue(void)
+{
+    health_env e = calm_env();
+    char msg[128] = {0};
+    inventory inv = {0};
+    inv_init(&inv);
+    health *h = new_body(73);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    const double delay = (double)health_action_delay(h);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->defib.shocks == 0);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_VEST, 0, msg, sizeof msg) == 0); /* one at a time */
+    live(h, &e, 0.5 * delay);
+    CHECK(h->defib.shocks == 0 && h->vest.queued && h->vest.wait > 0.0f);
+    live(h, &e, 0.5 * delay + 0.1);
+    CHECK(h->defib.shocks == 1 && !h->vest.queued && h->vest.worn);
+    CHECK(health_treat(h, &inv, BP_CHEST, TREAT_SHOCK, 0, msg, sizeof msg) == 1 && h->vest.queued);
+    health_respawn(h, 5);
+    CHECK(!h->vest.queued && !h->vest.worn && h->defib.shocks == 0);
+    mem_free(h);
+}
+
+/* G and J with the panel closed: G whenever the vest's controls answer, J
+ * only when a shock is what the moment calls for (the heart stopped, or
+ * out cold), so a stray J can't shock a beating heart. */
+static void test_quick_keys(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(74);
+    CHECK(health_quick_key(h, TREAT_VEST) && !health_quick_key(h, TREAT_SHOCK));
+    health_vest_wear(h);
+    CHECK(!health_quick_key(h, TREAT_SHOCK) && !health_quick_key(h, TREAT_BANDAGE));
+    health_arrest(h, RHYTHM_VF);
+    CHECK(health_quick_key(h, TREAT_SHOCK) && health_quick_key(h, TREAT_VEST));
+    mem_free(h);
+    h = new_body(74);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    until_out(h, &e, 30.0);
+    CHECK(!health_quick_key(h, TREAT_VEST) && !health_quick_key(h, TREAT_SHOCK));
+    mem_free(h);
+}
+
+/* What the bag has given out stays given out across a respawn; the vest
+ * itself does not come back with the body. */
+static void test_respawn_keeps_bag(void)
+{
+    health *h = new_body(75);
+    CHECK(health_vest(h, 1) && h->bag.used[MB_VEST] == 1);
+    health_respawn(h, 9);
+    CHECK(h->bag.used[MB_VEST] == 1 && !h->vest.worn && h->vest.fitting == 0.0f);
+    mem_free(h);
 }
 
 void test_defib_all(void)
 {
+    TEST_PART(test_vest_queue);
+    TEST_PART(test_quick_keys);
+    TEST_PART(test_respawn_keeps_bag);
     TEST_PART(test_rhythm_table);
     TEST_PART(test_device_classifies);
     TEST_PART(test_shock_other_rhythms);
@@ -393,5 +635,14 @@ void test_defib_all(void)
     TEST_PART(test_shock_beating_heart);
     TEST_PART(test_device_normal_rhythm);
     TEST_PART(test_device_vf);
-    TEST_PART(test_defib_item);
+    TEST_PART(test_arrest_alarm);
+    TEST_PART(test_operate_gate);
+    TEST_PART(test_action_delay);
+    TEST_PART(test_drift_scales);
+    TEST_PART(test_vest_fit);
+    TEST_PART(test_vest_aed);
+    TEST_PART(test_vest_water);
+    TEST_PART(test_vest_interrupt);
+    TEST_PART(test_vest_weight);
+    TEST_PART(test_vest_treat);
 }

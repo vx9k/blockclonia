@@ -318,8 +318,79 @@ static void test_give_up_line(void)
     mem_free(h);
 }
 
+/* Quads hud_draw makes for a body out cold in asystole, with or without
+ * the vest, with the panel left open: -1 if any lands off the screen. */
+static int out_cold_quads(int vest, ui_vertex *mem)
+{
+    health *h = new_body(81);
+    if (vest) health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    health_env e = calm_env();
+    for (int i = 0; health_awake(h) && i < 30 * 60; i++) health_step(h, &e, PHYS_DT);
+    live(h, &e, 20.0);
+    hud_state s;
+    memset(&s, 0, sizeof s);
+    s.panel = 1;
+    ui u;
+    ui_begin(&u, mem, 4096, 1280, 720);
+    ui_set_scale(&u, 2, 1280, 720);
+    hud_draw(&u, h, &s);
+    const int n = health_awake(h) || any_off_screen(&u, u.quads, 1280, 720) ? -1 : u.quads;
+    mem_free(h);
+    return n;
+}
+
+/* How wide the opaque black masks over the arrest view's ECG are, in
+ * pixels: the tunnel it is seen through closing. */
+static float tunnel_closed(const health *h, ui_vertex *mem)
+{
+    hud_state s;
+    memset(&s, 0, sizeof s);
+    ui u;
+    ui_begin(&u, mem, 4096, 1280, 720);
+    ui_set_scale(&u, 2, 1280, 720);
+    hud_draw(&u, h, &s);
+    float w = 0.0f;
+    for (int q = 0; q < u.quads; q++) {
+        const box b = quad_box(&u, q);
+        if (quad_v(&u, q)[0].rgba == ui_rgba(0, 0, 0, 255) && b.x1 - b.x0 < 640.0f && b.y1 - b.y0 < 200.0f)
+            w += b.x1 - b.x0;
+    }
+    return w;
+}
+
+/* The tunnel is open as consciousness goes and narrows as the brain
+ * starves, so the ECG is not a fixed sliver from the first frame. */
+static void test_arrest_tunnel(void)
+{
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 4096);
+    health *h = new_body(82);
+    health_vest_wear(h);
+    health_arrest(h, RHYTHM_ASYSTOLE);
+    health_env e = calm_env();
+    for (int i = 0; health_awake(h) && i < 30 * 60; i++) health_step(h, &e, PHYS_DT);
+    const float first = tunnel_closed(h, mem);
+    live(h, &e, 60.0);
+    const float later = tunnel_closed(h, mem);
+    CHECK(!health_awake(h) && first < 100.0f && later > first + 300.0f);
+    mem_free(h);
+    mem_free(mem);
+}
+
+/* Out cold with the vest on, its screen replaces the panel; without the
+ * vest only the depth word is left. */
+static void test_arrest_view(void)
+{
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 4096);
+    const int with = out_cold_quads(1, mem), without = out_cold_quads(0, mem);
+    CHECK(with > 0 && without > 0 && with > without + 30);
+    mem_free(mem);
+}
+
 void test_hud_all(void)
 {
+    test_arrest_tunnel();
+    test_arrest_view();
     test_give_up_line();
     test_thought_style_drawn();
     test_ui_fit();

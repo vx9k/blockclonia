@@ -134,6 +134,7 @@ set(MC_CORE_SOURCES
   src/render/gpupool.c
   src/health/health.c
   src/health/health_tags.c
+  src/health/medbag.c
   src/health/circulation.c
   src/health/conduction.c
   src/health/autonomic.c
