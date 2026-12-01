@@ -24,6 +24,11 @@ message saying so.
 | Other Linux (Debian, Arch, ...) | Builds from source; not tested in CI |
 | 32-bit systems, Windows | Not supported |
 
+On x86-64 the game needs an x86-64-v3 CPU (AVX2, FMA and BMI2: Intel
+Haswell or AMD Excavator, 2013, or newer) and says so at start-up on an
+older one. Every supported CPU then rounds multiply-adds the same way,
+so the simulation replays exactly between x86-64 and arm64.
+
 **To build it:**
 
 - LLVM: clang 21 or newer, lld and LLVM's binutils (`llvm-ar` and
@@ -145,7 +150,8 @@ working or not. A native Metal renderer is deferred;
 
 Options you can add when configuring, with `-D`:
 
-- `MC_CPU=native|x86-64-v2|x86-64-v3` picks the CPU to tune for.
+- `MC_CPU=native|x86-64-v3` picks the CPU to tune for. Empty (the default)
+  means x86-64-v3 on x86-64, the lowest x86 CPU the game supports.
 - `MC_SOUND=OFF` builds without sound output (SDL3 then only opens the window).
 - `MC_WERROR=ON` turns compiler warnings into errors.
 - `MC_CCACHE=ON|OFF` compiles through `ccache` when it is installed.
