@@ -107,6 +107,20 @@ if(MC_CPU_FLAGS)
   add_link_options(${MC_CPU_FLAGS}) # LTO code generation happens at link time
 endif()
 
+# ---------------------------------------------------------------- code generation
+# The game never reads errno after a maths call, so sqrtf, floorf and lrintf
+# can become single instructions (and loops calling them can vectorise).
+# Results don't change: those operations are exact or correctly rounded.
+add_compile_options(-fno-math-errno)
+if(NOT APPLE)
+  # One section per function lets lld drop unused code and fold identical
+  # functions (safe mode: only those whose address is never compared).
+  # -fno-plt with -z now binds libc, SDL and Vulkan loader calls at load time:
+  # one indirect jump fewer per call, and the tables become read-only.
+  add_compile_options(-ffunction-sections -fdata-sections -fno-plt)
+  add_link_options(LINKER:--gc-sections LINKER:--icf=safe LINKER:-z,now LINKER:-z,relro)
+endif()
+
 # ---------------------------------------------------------------- dependencies
 find_package(Threads REQUIRED)
 if(MC_BUILD_GAME)
