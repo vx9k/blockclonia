@@ -240,8 +240,24 @@ static const wire_field PLAYER_FIELDS[] = {
     WIRE_I32(player, sneaking),
     WIRE_I32(player, hit_wall),
     PF(fall_speed),
+    WIRE_I32(player, posture.kind),
+    WIRE_I32(player, posture.from),
+    WIRE_F32(player, posture.t),
+    WIRE_F32(player, posture.dur),
+    WIRE_F32(player, posture.crouch),
+    WIRE_F32(player, posture.facing),
+    WIRE_I32(player, posture.fell),
+    WIRE_F32(player, posture.still),
 };
 #undef PF
+
+/* A posture as posture_step could have left it. */
+static int posture_sane(const posture *q)
+{
+    return q->kind >= 0 && q->kind < POSTURE_KINDS && q->from >= 0 && q->from < POSTURE_KINDS && q->t >= 0.0f &&
+           q->t <= 60.0f && q->dur >= 0.0f && q->dur <= 60.0f && q->crouch >= 0.0f && q->crouch <= 1.0f &&
+           fabsf(q->facing) <= 20.0f && (q->fell == 0 || q->fell == 1) && q->still >= 0.0f && q->still <= 1e7f;
+}
 
 size_t player_encode(const player *p, uint8_t *out, size_t cap)
 {
@@ -264,7 +280,7 @@ int player_decode(player *p, const uint8_t *in, size_t len)
      * physics can do while keeping a step's travel small. */
     if (r.bad || r.pos != len || !pos_sane(t.pos) || !pos_sane(t.prev_pos) || dv3_len(t.vel) > 1000.0 ||
         fabsf(t.yaw) > 100.0f || fabsf(t.pitch) > 2.0f || t.submerged < 0.0 || t.submerged > 1.0 ||
-        fabs(t.fall_speed) > 1000.0 || !mode_valid(t.mode))
+        fabs(t.fall_speed) > 1000.0 || !mode_valid(t.mode) || !posture_sane(&t.posture))
         return -1;
     *p = t;
     return 0;
@@ -444,6 +460,20 @@ static double length_room_at(const physics *ph, double x, double z, double feet,
     return fmin(room_at(ph, x + dx, z + dz, feet, PROBE_HALF_W), room_at(ph, x - dx, z - dz, feet, PROBE_HALF_W));
 }
 
+/* Sitting on a ledge, the thighs reach about 0.45 m ahead of the hips and
+ * the shins hang from the knees: there has to be a drop there, the block
+ * under the seat's level open, with the block at the seat's level open
+ * for the thighs. */
+#define EDGE_PROBE 0.45
+
+static int edge_at(const physics *ph, double x, double z, double feet, float yaw)
+{
+    int ix = (int)floor(x + sin((double)yaw) * EDGE_PROBE), iz = (int)floor(z - cos((double)yaw) * EDGE_PROBE);
+    int y = (int)floor(feet + 0.05);
+    if (y < 1 || y >= WORLD_H) return 0;
+    return !block_solid(world_get(ph->w, ix, y - 1, iz)) && !block_solid(world_get(ph->w, ix, y, iz));
+}
+
 static void player_step(const physics *ph, player *p, const player_input *in)
 {
     const double dt = PHYS_DT;
@@ -502,7 +532,8 @@ static void player_step(const physics *ph, player *p, const player_input *in)
                             in->down,
                             p->yaw,
                             (float)clampd(ahead - 0.6 * (double)p->pitch, -1.0, 1.0),
-                            hypot(p->vel.x, p->vel.z) > 0.3};
+                            hypot(p->vel.x, p->vel.z) > 0.3,
+                            p->on_ground && edge_at(ph, p->pos.x, p->pos.z, p->pos.y, p->yaw)};
         posture_step(&p->posture, &pi, (float)dt);
         /* Getting up off the ground the body faces where its head pointed,
          * or sitting up from the back, its feet. */

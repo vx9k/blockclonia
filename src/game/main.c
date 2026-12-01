@@ -1751,7 +1751,7 @@ static player_input frame_input(game *g, double now, double dt)
         [POSTURE_LIE_BACK] = POSTURE_LIE_BACK,     [POSTURE_LIE_SIDE_L] = POSTURE_LIE_SIDE_L,
         [POSTURE_LIE_SIDE_R] = POSTURE_LIE_SIDE_R, [POSTURE_LIE_FRONT] = POSTURE_LIE_FRONT,
         [POSTURE_KNEEL] = POSTURE_CRAWL,           [POSTURE_CRAWL] = POSTURE_PRONE,
-        [POSTURE_PRONE] = POSTURE_LIE_FRONT,
+        [POSTURE_PRONE] = POSTURE_LIE_FRONT,       [POSTURE_SIT_EDGE] = POSTURE_SIT_EDGE,
     };
     const int at = pl->posture.kind;
     if (g_in.toggle_sit) g->want_pose = g->want_pose == POSTURE_STAND ? POSTURE_SIT : POSTURE_STAND;
@@ -2085,12 +2085,20 @@ static void add_players(game *g, dvec3 eye, double alpha, double now, const ligh
         if (room < AVATAR_BOXES) return;
         avatar_anim *a = &g->avatars[av[i].id >= 0 && av[i].id < NET_MAX_PLAYERS ? av[i].id : i];
         avatar_anim_update(a, av[i].pos.x, av[i].pos.z, av[i].sneaking, av[i].flying, dt);
+        /* Held the way the host says the body is: kneeling, sitting,
+         * lying, its head along the way it faces once it is down. */
+        posture_shape sh = posture_get_shape(&av[i].pose);
+        float yaw = av[i].yaw, pitch = av[i].pitch * (1.0f - sh.lie);
+        if (!av[i].flying) {
+            avatar_anim_hold(a, &sh);
+            if (sh.lie > 0.0f || sh.roll != 0.0f) yaw = av[i].pose.facing;
+        }
         memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
         const float feet[3] = {(float)(av[i].pos.x - eye.x), (float)(av[i].pos.y - eye.y),
                                (float)(av[i].pos.z - eye.z)};
         float rgb[3] = {1.0f, 1.0f, 1.0f};
         float lit = figure_light(g, lf, eye, dv3(av[i].pos.x, av[i].pos.y + 1.0, av[i].pos.z), rgb);
-        int k = avatar_build(a, feet, av[i].yaw, av[i].pitch, av[i].dead, lit, g->ents + *n_op, AVATAR_BOXES);
+        int k = avatar_build(a, feet, yaw, pitch, av[i].dead, lit, g->ents + *n_op, AVATAR_BOXES);
         entity_shine(g->ents + *n_op, k, rgb);
         *n_op += k;
     }
@@ -2922,9 +2930,10 @@ static int draw_overlay(game *g, double dt, double alpha)
     hs->hide_hints = !g->st.show_hints;
     hs->hide_thoughts = !g->st.inner_voice;
     hs->chat = g->mp != NULL;
-    hs->sitting = g->pl.posture.kind == POSTURE_SIT && !g->pl.flying;
+    hs->sitting = (g->pl.posture.kind == POSTURE_SIT || g->pl.posture.kind == POSTURE_SIT_EDGE) && !g->pl.flying;
     hs->lying = posture_lying(g->pl.posture.kind) && !g->pl.flying && !body_down(g);
-    hs->low = g->pl.posture.kind >= POSTURE_KNEEL && !g->pl.flying && !body_down(g);
+    hs->low = g->pl.posture.kind >= POSTURE_KNEEL && g->pl.posture.kind <= POSTURE_PRONE && !g->pl.flying &&
+              !body_down(g);
     hud_update(hs, &g->hl, g->in_menu ? 0.0f : (float)dt);
     float mx = 0.0f, my = 0.0f;
     cursor_ui(g, &u, fb_w, fb_h, &mx, &my);

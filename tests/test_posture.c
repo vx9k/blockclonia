@@ -225,6 +225,132 @@ static void test_posture_player(void)
 /* Down on the hands: kneeling holds still, crawling goes at a crawl's
  * pace into a tunnel 1 m high that a standing body can't enter, and the
  * body can't get up off its hands in there; prone it creeps slower still. */
+/* Sitting down at a ledge sits on it, the legs over, and only there:
+ * sized like sitting on the floor, the legs' veins hanging low, up again
+ * the way it came and held there by a body that can't get up. */
+static void test_posture_edge(void)
+{
+    posture p = {0};
+    posture_input in = open_air();
+    in.want = POSTURE_SIT;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT);
+    p = (posture){0};
+    in.want = POSTURE_SIT_EDGE;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_STAND); /* no ledge */
+    in.want = POSTURE_SIT;
+    in.edge = 1;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT_EDGE && fabsf(p.dur - 1.4f) < 1e-4f);
+    for (int i = 0; i < 120; i++) posture_step(&p, &in, DT);
+    CHECK(posture_settled(&p));
+    posture floor = {.kind = POSTURE_SIT, .from = POSTURE_SIT};
+    CHECK(posture_height(&p) == posture_height(&floor) && posture_eye(&p) == posture_eye(&floor));
+    posture_heights h = posture_get_heights(&p), hf = posture_get_heights(&floor);
+    CHECK(fabsf(h.h_legs + 0.55f) < 1e-4f && hf.h_legs > -0.4f && h.h_head == hf.h_head && !h.lying);
+    /* Asking to sit again, or the ledge going, changes nothing. */
+    in.edge = 0;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT_EDGE && posture_settled(&p));
+    /* Held down, or allowed no higher than sitting, it stays on the edge. */
+    in.want = POSTURE_STAND;
+    in.down = POSTURE_STAY_DOWN;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT_EDGE);
+    in.down = POSTURE_UP_TO_SIT;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT_EDGE);
+    in.down = POSTURE_FREE;
+    posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_STAND && p.from == POSTURE_SIT_EDGE && fabsf(p.dur - 1.6f) < 1e-4f);
+    CHECK(posture_next(POSTURE_SIT_EDGE, POSTURE_LIE_BACK) == POSTURE_STAND);
+    CHECK(posture_next(POSTURE_LIE_BACK, POSTURE_SIT_EDGE) == POSTURE_SIT);
+    /* Out cold on the edge, it slumps back or over, never onto its face. */
+    int front = 0;
+    for (unsigned k = 0; k < 64; k++) {
+        p = (posture){.kind = POSTURE_SIT_EDGE, .from = POSTURE_SIT_EDGE, .falls = k};
+        in.down = POSTURE_OUT;
+        posture_step(&p, &in, DT);
+        CHECK(posture_lying(p.kind) && p.fell);
+        front += p.kind == POSTURE_LIE_FRONT;
+    }
+    CHECK(front == 0);
+}
+
+/* The player sits on a ledge facing over it, on the floor facing away. */
+static void test_posture_edge_player(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    for (int x = -2; x <= 2; x++)
+        for (int z = -3; z <= -1; z++) world_set(&t.w, x, GROUND - 1, z, B_AIR, 0);
+    player p = {0};
+    player_spawn(&p, &t.w, 0.5, 0.5);
+    p.pos.z = p.prev_pos.z = 0.2;
+    player_input in = {0};
+    run_steps(&t, &p, &in, 30);
+    dvec3 at = p.pos;
+    in.pose = POSTURE_SIT;
+    run_steps(&t, &p, &in, 120);
+    CHECK(p.posture.kind == POSTURE_SIT_EDGE && posture_settled(&p.posture) && p.on_ground);
+    CHECK(fabs(p.pos.x - at.x) + fabs(p.pos.z - at.z) < 1e-6 && fabs(player_eye(&p) - 0.79) < 1e-3);
+    in.pose = POSTURE_STAND;
+    run_steps(&t, &p, &in, 120);
+    CHECK(p.posture.kind == POSTURE_STAND && posture_settled(&p.posture));
+    p.yaw = 3.14159265f;
+    in.pose = POSTURE_SIT;
+    run_steps(&t, &p, &in, 200);
+    CHECK(p.posture.kind == POSTURE_SIT);
+    tw_free(&t);
+}
+
+/* The host sends a player its posture back; a posture posture_step could
+ * never leave is refused, and the player it was read into kept. */
+static void test_posture_on_the_wire(void)
+{
+    player p = {0};
+    p.posture = (posture){.kind = POSTURE_SIT_EDGE,
+                          .from = POSTURE_STAND,
+                          .t = 0.5f,
+                          .dur = 1.4f,
+                          .crouch = 0.25f,
+                          .facing = -2.0f,
+                          .fell = 1,
+                          .still = 3.0f};
+    uint8_t buf[PLAYER_NET_BYTES] = {0};
+    size_t n = player_encode(&p, buf, sizeof buf);
+    player back = {0};
+    CHECK(n > 0 && player_decode(&back, buf, n) == 0);
+    CHECK(back.posture.kind == POSTURE_SIT_EDGE && back.posture.from == POSTURE_STAND && back.posture.t == 0.5f &&
+          back.posture.dur == 1.4f && back.posture.crouch == 0.25f && back.posture.facing == -2.0f &&
+          back.posture.fell == 1 && back.posture.still == 3.0f);
+    const posture bad[] = {
+        {.kind = POSTURE_KINDS},
+        {.kind = -1},
+        {.from = POSTURE_KINDS},
+        {.t = -0.1f},
+        {.t = 61.0f},
+        {.dur = NAN},
+        {.dur = 61.0f},
+        {.crouch = 1.5f},
+        {.crouch = NAN},
+        {.facing = 21.0f},
+        {.facing = INFINITY},
+        {.fell = 2},
+        {.still = -1.0f},
+        {.still = NAN},
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        player q = {0};
+        q.posture = bad[i];
+        n = player_encode(&q, buf, sizeof buf);
+        back = p;
+        CHECK(n > 0 && player_decode(&back, buf, n) != 0);
+        CHECK(back.posture.kind == POSTURE_SIT_EDGE && back.posture.facing == -2.0f);
+    }
+}
+
 static void test_posture_crawl_player(void)
 {
     test_world t = {0};
@@ -472,6 +598,7 @@ static void test_posture_edges(void)
             posture p = {.kind = a, .from = a};
             posture_input in = open_air();
             in.want = b;
+            in.edge = b == POSTURE_SIT_EDGE; /* a ledge to sit on; anywhere else sitting sits on the floor */
             posture_shape prev = posture_get_shape(&p);
             float h0 = posture_height(&p), worst = 0.0f, hstep = 0.0f, t = 0.0f;
             posture_step(&p, &in, DT);
@@ -485,6 +612,7 @@ static void test_posture_edges(void)
                 float m = fmaxf(fmaxf(fabsf(sh.crouch - prev.crouch), fabsf(sh.sit - prev.sit)),
                                 fmaxf(fabsf(sh.kneel - prev.kneel), fabsf(sh.crawl - prev.crawl)));
                 m = fmaxf(m, fmaxf(fmaxf(fabsf(sh.lie - prev.lie), fabsf(sh.prop - prev.prop)), r));
+                m = fmaxf(m, fabsf(sh.hang - prev.hang));
                 worst = fmaxf(worst, m);
                 float h = posture_height(&p);
                 hstep = fmaxf(hstep, fabsf(h - h0));
@@ -917,6 +1045,9 @@ void test_posture_all(void)
     TEST_PART(test_posture_heights);
     TEST_PART(test_posture_player);
     TEST_PART(test_posture_crawl_player);
+    TEST_PART(test_posture_edge);
+    TEST_PART(test_posture_edge_player);
+    TEST_PART(test_posture_on_the_wire);
     TEST_PART(test_posture_length_room);
     TEST_PART(test_posture_head_rush);
     TEST_PART(test_posture_graph);

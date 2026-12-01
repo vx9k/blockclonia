@@ -136,7 +136,7 @@ texture and sound is generated at start-up, and all memory comes from
 | W A S D | Walk |
 | Left Ctrl, or double-tap W | Sprint (hold, or toggle in Settings → Controls) |
 | Left Shift | Crouch while held: the body bends down in about half a second (slower when weak); crouched you sneak, slower, and won't walk off edges. In fly mode: down |
-| C | Sit down on the ground or stand back up (Space stands up too). Both take a couple of seconds, longer when weak, and you can't walk while sitting or getting up |
+| C | Sit down on the ground or stand back up (Space stands up too); at a drop, facing it, you sit on the edge with your legs over it. Both take a couple of seconds, longer when weak, and you can't walk while sitting or getting up |
 | X | Go a step further down: from standing kneel, then onto your hands and knees, down onto your forearms (prone) and flat on your front; from sitting lie on your back. On your hands and knees you crawl at 0.6 m/s and prone at 0.3 m/s, under a one-block gap, but never with your head or feet into a wall. Space comes a step back up the quickest way (from the front or a side through the hands and knees, from the back through sitting); C goes all the way up |
 | Alt + A / D | Lying, roll over: back → left side → front → right side, a second and a half each. The view follows the head |
 | Space | Jump / swim up (in fly mode: up) |

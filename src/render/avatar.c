@@ -265,6 +265,10 @@ static const joints CRAWL = {{72, 72}, {90, 90}, {-85, -85}, {72, 72}, {5, 5}, 4
  * forearms ahead on the ground; the legs lie straight out behind (the hips
  * extended as far as the trunk rose) with the feet pointed. */
 #define PRONE_LIFT 0.33f
+/* Sitting on an edge: the thighs level on the seat, the shins hanging
+ * straight down from the knees with the feet relaxed, the hands on the
+ * thighs. The figure then rests on its seat, not its feet. */
+static const joints EDGE = {{90, 90}, {90, 90}, {0, 0}, {25, 25}, {45, 45}, 4.0f, 8.0f, 0, 0, 0, 0, 0, 0};
 static const joints PRONE = {{-30, -30}, {0, 0}, {-85, -85}, {60, 60}, {90, 90}, 4.0f, 12.0f, 0, 0, 0, 0, 10.0f, 0};
 
 static void mix(joints *a, const joints *b, float t)
@@ -306,7 +310,8 @@ float avatar_stride(float speed, float sneak)
 void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int flying, float dt)
 {
     if (!isfinite(a->phase) || !isfinite(a->speed) || !isfinite(a->sneak) || !isfinite(a->time) || !isfinite(a->sit) ||
-        !isfinite(a->lie) || !isfinite(a->roll) || !isfinite(a->kneel) || !isfinite(a->crawl) || !isfinite(a->prop))
+        !isfinite(a->lie) || !isfinite(a->roll) || !isfinite(a->kneel) || !isfinite(a->crawl) || !isfinite(a->prop) ||
+        !isfinite(a->hang))
         memset(a, 0, sizeof *a);
     if (!isfinite(dt) || dt < 0.0f) dt = 0.0f;
     if (!isfinite(x) || !isfinite(z)) return;
@@ -345,6 +350,7 @@ void avatar_anim_hold(avatar_anim *a, const posture_shape *s)
     a->kneel = unit(s->kneel);
     a->crawl = unit(s->crawl);
     a->prop = unit(s->prop);
+    a->hang = unit(s->hang);
 }
 
 /* ---- posing */
@@ -410,6 +416,7 @@ static void pose_joints(const avatar_anim *a, joints *j)
     mix(j, &CROUCH, s);
     mix(j, &walk, smooth(0.05f, 0.6f, v) * (1.0f - sit)); /* from standing into the stride as it gets going */
     mix(j, &SIT, sit);
+    mix(j, &EDGE, sit * unit(a->hang));
     mix(j, &KNEEL, kneel);
     mix(j, &CRAWL, crawl);
     mix(j, &PRONE, prop);
@@ -423,6 +430,12 @@ static void pose_joints(const avatar_anim *a, joints *j)
     j->knee[1] -= swing * crawl;
     j->shoulder[0] -= swing;
     j->shoulder[1] += swing;
+}
+
+/* The shins and feet: what hangs below the seat on an edge. */
+static int hangs(int bone)
+{
+    return bone == AV_HIP_L + 1 || bone == AV_HIP_L + 2 || bone == AV_HIP_R + 1 || bone == AV_HIP_R + 2;
 }
 
 /* The eyes, in the head bone's frame: halfway up the head, at the face. */
@@ -467,7 +480,7 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
     float at[3] = {0};
     quat_apply(w[AV_HEAD].q, EYES, at);
     for (int k = 0; k < 3; k++) eyes[k] = w[AV_HEAD].p[k] + at[k];
-    float low = 1e9f;
+    float low = 1e9f, seat = 1e9f;
     for (int i = 0; i < AVATAR_BOXES; i++) {
         const xform *x = &w[BOXES[i].bone];
         float sy = 1.0f, sz = 1.0f;
@@ -491,9 +504,10 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
             float o[3] = {0};
             quat_apply(x->q, v, o);
             low = fminf(low, e[i].pos[1] + o[1]);
+            if (!hangs(BOXES[i].bone)) seat = fminf(seat, e[i].pos[1] + o[1]);
         }
     }
-    return low;
+    return low + (seat - low) * unit(a->hang) * (1.0f - unit(a->lie));
 }
 
 int avatar_build(const avatar_anim *a, const float feet[3], float yaw, float pitch, int dead, float light,

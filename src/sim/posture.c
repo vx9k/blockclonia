@@ -42,6 +42,11 @@
 #define FLAT_S 0.6f
 #define PUSH_UP_S 1.8f
 #define SIDE_DOWN_S 1.4f
+/* Onto a ledge the body lowers itself straight down, no rocking back onto
+ * the seat, so quicker than sitting on the floor; up again it pushes off
+ * the edge with the hands. */
+#define EDGE_DOWN_S 1.4f
+#define EDGE_UP_S 1.6f
 /* Self-selected speeds over the ground (docs/design/body.md 1.5): about
  * 0.5-0.8 m/s on hands and knees, 0.2-0.4 m/s prone on the forearms. */
 #define CRAWL_SPEED 0.6f
@@ -118,6 +123,7 @@ float posture_move_s(int from, int to)
         float down, up; /* s from a to b, and back */
     } EDGES[] = {
         {POSTURE_STAND, POSTURE_SIT, SIT_DOWN_S, STAND_UP_S},
+        {POSTURE_STAND, POSTURE_SIT_EDGE, EDGE_DOWN_S, EDGE_UP_S},
         {POSTURE_STAND, POSTURE_KNEEL, KNEEL_S, KNEEL_UP_S},
         {POSTURE_KNEEL, POSTURE_SIT, KNEEL_SIT_S, KNEEL_SIT_S},
         {POSTURE_SIT, POSTURE_LIE_BACK, LIE_BACK_S, SIT_UP_S},
@@ -205,7 +211,8 @@ static float draw(uint32_t n)
 static void fall(posture *p, const posture_input *in)
 {
     float u = draw(p->falls++), lean = isfinite(in->lean) ? fmaxf(-1.0f, fminf(in->lean, 1.0f)) : 0.0f;
-    int sat = p->kind == POSTURE_SIT, low = p->kind == POSTURE_CRAWL || p->kind == POSTURE_PRONE;
+    int sat = p->kind == POSTURE_SIT || p->kind == POSTURE_SIT_EDGE,
+        low = p->kind == POSTURE_CRAWL || p->kind == POSTURE_PRONE;
     float front = sat ? 0.0f : (low ? (p->kind == POSTURE_PRONE ? 1.0f : 0.8f) : 0.45f + 0.35f * lean);
     float side = sat ? 0.3f : 0.2f;
     int kind = u < front ? POSTURE_LIE_FRONT
@@ -222,7 +229,8 @@ static float room_for(int kind)
 {
     switch (kind) {
     case POSTURE_STAND: return STAND_H - CROUCH_DROP;
-    case POSTURE_SIT: return SIT_H;
+    case POSTURE_SIT:
+    case POSTURE_SIT_EDGE: return SIT_H;
     case POSTURE_KNEEL: return KNEEL_H;
     case POSTURE_CRAWL: return CRAWL_H;
     case POSTURE_PRONE: return PRONE_H;
@@ -251,8 +259,11 @@ void posture_step(posture *p, const posture_input *in, float dt)
          * onto its knees or feet. */
         int want = valid_kind(in->want) ? in->want : POSTURE_STAND;
         unsigned allowed = ALL_KINDS;
+        /* Sitting down at an edge sits on it, and stays there. */
+        if (want == POSTURE_SIT && (p->kind == POSTURE_SIT_EDGE || (p->kind == POSTURE_STAND && in->edge)))
+            want = POSTURE_SIT_EDGE;
         if (in->down == POSTURE_STAY_DOWN) {
-            int down = posture_lying(p->kind) || p->kind == POSTURE_PRONE;
+            int down = posture_lying(p->kind) || p->kind == POSTURE_PRONE || p->kind == POSTURE_SIT_EDGE;
             want = down ? p->kind : POSTURE_LIE_BACK;
         } else if (in->down == POSTURE_UP_TO_SIT) {
             allowed &= ~(1u << POSTURE_STAND | 1u << POSTURE_KNEEL);
@@ -263,6 +274,7 @@ void posture_step(posture *p, const posture_input *in, float dt)
          * along its length too; sitting needs the ground. */
         float along = isfinite(in->length_room) ? in->length_room : room;
         int fits = room >= room_for(next) && (next != POSTURE_SIT || in->can_sit) &&
+                   (next != POSTURE_SIT_EDGE || (in->can_sit && in->edge)) &&
                    (!posture_long(next) || posture_long(p->kind) || along >= room_for(next));
         if (next != p->kind && fits) {
             int from = p->kind;
@@ -329,6 +341,7 @@ static posture_shape settled_shape(int kind, int other, float crouch)
     switch (kind) {
     case POSTURE_STAND: s.crouch = clamp01(crouch); break;
     case POSTURE_SIT: s.sit = 1.0f; break;
+    case POSTURE_SIT_EDGE: s.sit = s.hang = 1.0f; break;
     case POSTURE_KNEEL: s.kneel = 1.0f; break;
     case POSTURE_CRAWL: s.kneel = s.crawl = 1.0f; break;
     case POSTURE_PRONE: s.kneel = s.crawl = s.lie = s.prop = 1.0f; break;
@@ -366,14 +379,23 @@ posture_shape posture_get_shape(const posture *p)
         s.lie = smooth(1.0f - u);
         return s;
     }
-    if ((p->kind == POSTURE_SIT && p->from == POSTURE_STAND) || (p->kind == POSTURE_STAND && p->from == POSTURE_SIT)) {
+    const int edge = p->kind == POSTURE_SIT_EDGE || p->from == POSTURE_SIT_EDGE;
+    if (((p->kind == POSTURE_SIT || p->kind == POSTURE_SIT_EDGE) && p->from == POSTURE_STAND) ||
+        (p->kind == POSTURE_STAND && (p->from == POSTURE_SIT || p->from == POSTURE_SIT_EDGE))) {
         /* w runs 0 standing .. 1 seated, whichever way the move goes. Down
          * into a deep crouch over the first 55 %, from however far the
          * body was already crouched, then back onto the seat as the crouch
          * unfolds into a sit. */
         float w = p->kind == POSTURE_STAND ? 1.0f - u : u;
-        float c0 = p->kind == POSTURE_SIT ? clamp01(p->crouch) : 0.0f;
+        float c0 = p->kind != POSTURE_STAND ? clamp01(p->crouch) : 0.0f;
         posture_shape s = {0};
+        if (edge) {
+            /* Onto an edge: a shallower crouch straight down onto the
+             * seat, the legs swinging over as it lands. */
+            s.crouch = w < 0.5f ? c0 + (0.6f - c0) * smooth(w / 0.5f) : 0.6f * (1.0f - smooth((w - 0.5f) / 0.5f));
+            s.sit = s.hang = smooth((w - 0.3f) / 0.7f);
+            return s;
+        }
         s.crouch = w < 0.55f ? c0 + (1.0f - c0) * smooth(w / 0.55f) : 1.0f - smooth((w - 0.55f) / 0.45f);
         s.sit = smooth((w - 0.4f) / 0.6f);
         return s;
@@ -399,6 +421,7 @@ posture_shape posture_get_shape(const posture *p)
     s.crawl = a.crawl + (b.crawl - a.crawl) * k;
     s.lie = a.lie + (b.lie - a.lie) * k;
     s.prop = a.prop + (b.prop - a.prop) * k;
+    s.hang = a.hang + (b.hang - a.hang) * k;
     s.roll = turn(a.roll, b.roll, k);
     return s;
 }
@@ -456,6 +479,9 @@ posture_heights posture_get_heights(const posture *p)
     h.h_legs = mix((levels){-0.6f, -0.3f, -0.35f, -0.45f, -0.3f, 0.0f}, s);
     h.h_splanch = mix((levels){-0.2f, -0.1f, -0.15f, -0.2f, -0.05f, 0.0f}, s);
     h.legs_folded = mix((levels){0.0f, 1.0f, 0.0f, 1.0f, 0.6f, 0.0f}, s);
+    /* On an edge the shins hang from the knees: the legs' veins sit about
+     * as far below the heart as standing, less the thighs held level. */
+    h.h_legs += (-0.55f - h.h_legs) * clamp01(s.hang);
     if (s.lie > 0.5f) {
         float r = fabsf(s.roll);
         h.lying = r > 0.75f * PI_F ? 1 : (r > 0.25f * PI_F ? 2 : 3);

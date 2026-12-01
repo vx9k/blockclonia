@@ -96,6 +96,7 @@ typedef struct {
     double t[2];
     uint8_t flags;
     uint32_t held; /* the item in hand, 0 for none */
+    posture pose;  /* how the body is held, from the latest snapshot */
 } ghost;
 
 typedef struct {
@@ -183,6 +184,31 @@ static void get_intent(wire_r *r, intent *in)
     if (in->selected >= INV_HOTBAR || fabsf(in->yaw) > 1000.0f) r->bad = 1;
     in->yaw = fmodf(in->yaw, (float)(2 * MC_PI));
     in->pitch = fminf(fmaxf(in->pitch, -1.55f), 1.55f);
+}
+
+/* Another player's posture: enough to draw it, not to replay it. */
+static void put_pose(wire_w *w, const posture *p)
+{
+    wire_u8(w, (uint8_t)p->kind);
+    wire_u8(w, (uint8_t)p->from);
+    wire_f32(w, p->t);
+    wire_f32(w, p->dur);
+    wire_f32(w, p->crouch);
+    wire_f32(w, p->facing);
+}
+
+static void get_pose(wire_r *r, posture *p)
+{
+    p->kind = wire_get_u8(r);
+    p->from = wire_get_u8(r);
+    p->t = wire_get_f32(r);
+    p->dur = wire_get_f32(r);
+    p->crouch = wire_get_f32(r);
+    p->facing = wire_get_f32(r);
+    if (p->kind >= POSTURE_KINDS || p->from >= POSTURE_KINDS || !(p->t >= 0.0f && p->t <= 60.0f) ||
+        !(p->dur >= 0.0f && p->dur <= 60.0f) || !(p->crouch >= 0.0f && p->crouch <= 1.0f) ||
+        !(fabsf(p->facing) <= 20.0f))
+        r->bad = 1;
 }
 
 static player_input movement(const intent *in)
@@ -566,6 +592,7 @@ static void host_snapshot(mp *m, int id)
         wire_u8(&w, (uint8_t)((p->flying ? F_FLYING : 0) | (p->sneaking ? F_SNEAKING : 0) | (dead ? F_DEAD : 0) |
                               (mode_noclip(p->mode) ? F_WATCHING : 0)));
         wire_u32(&w, held_of(i ? &m->r[i].inv : m->ctx.inv));
+        put_pose(&w, &p->posture);
     }
 
     dvec3 me = r->pl.pos;
@@ -969,6 +996,7 @@ static void client_snapshot(mp *m, wire_r *rd)
         float yaw, pitch;
         uint8_t flags;
         uint32_t held;
+        posture pose;
     } o[NET_MAX_PLAYERS] = {0};
     int others = wire_get_u8(rd);
     if (others >= NET_MAX_PLAYERS) rd->bad = 1;
@@ -981,6 +1009,7 @@ static void client_snapshot(mp *m, wire_r *rd)
         o[i].pitch = wire_get_f32(rd);
         o[i].flags = wire_get_u8(rd);
         o[i].held = wire_get_u32(rd);
+        get_pose(rd, &o[i].pose);
         if ((o[i].held && !item_valid(o[i].held)) || o[i].id >= NET_MAX_PLAYERS || fabs(o[i].pos.x) > WORLD_LIMIT ||
             fabs(o[i].pos.z) > WORLD_LIMIT || fabs(o[i].pos.y) > 1e5)
             rd->bad = 1;
@@ -1081,6 +1110,7 @@ static void client_snapshot(mp *m, wire_r *rd)
         g->t[1] = m->now;
         g->flags = o[i].flags;
         g->held = o[i].held;
+        g->pose = o[i].pose;
         g->present = 1;
     }
     for (int i = 0; i < NET_MAX_PLAYERS; i++)
@@ -1314,6 +1344,7 @@ int mp_avatars(const mp *m, double now, double alpha, mp_avatar *out, int max)
             a->sneaking = p->sneaking;
             a->dead = r->hl->dead;
             a->held = held_of(&r->inv);
+            a->pose = p->posture;
         } else {
             const ghost *g = &m->c.g[id];
             if (!g->present || (g->flags & F_WATCHING)) continue;
@@ -1327,6 +1358,7 @@ int mp_avatars(const mp *m, double now, double alpha, mp_avatar *out, int max)
             a->sneaking = (g->flags & F_SNEAKING) != 0;
             a->dead = (g->flags & F_DEAD) != 0;
             a->held = g->held;
+            a->pose = g->pose;
         }
         a->id = id;
         a->name = net_player_name(m->n, id);
