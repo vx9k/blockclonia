@@ -302,6 +302,7 @@ static void test_posture_edge_player(void)
     in.pose = POSTURE_SIT;
     run_steps(&t, &p, &in, 200);
     CHECK(p.posture.kind == POSTURE_SIT);
+    tw_free(&t);
 }
 
 /* The host sends a player its posture back; a posture posture_step could
@@ -324,7 +325,7 @@ static void test_posture_on_the_wire(void)
     CHECK(back.posture.kind == POSTURE_SIT_EDGE && back.posture.from == POSTURE_STAND && back.posture.t == 0.5f &&
           back.posture.dur == 1.4f && back.posture.crouch == 0.25f && back.posture.facing == -2.0f &&
           back.posture.fell == 1 && back.posture.still == 3.0f);
-    const posture BAD[] = {
+    const posture bad[] = {
         {.kind = POSTURE_KINDS},
         {.kind = -1},
         {.from = POSTURE_KINDS},
@@ -340,9 +341,9 @@ static void test_posture_on_the_wire(void)
         {.still = -1.0f},
         {.still = NAN},
     };
-    for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         player q = {0};
-        q.posture = BAD[i];
+        q.posture = bad[i];
         n = player_encode(&q, buf, sizeof buf);
         back = p;
         CHECK(n > 0 && player_decode(&back, buf, n) != 0);
