@@ -42,6 +42,7 @@ typedef struct {
     float kneel;   /* 0..1 down on the knees */
     float crawl;   /* 0..1 the trunk tipped level onto the hands, on top of kneel */
     float prop;    /* 0..1 lying face down, raised onto the forearms */
+    float hang;    /* 0..1 sitting on an edge, the legs over it (on top of sit) */
 } avatar_anim;
 
 /* Moves the stride on by how far the feet went since the last call (a jump

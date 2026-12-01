@@ -213,7 +213,7 @@ double player_eye(const player *p);
  * authority sends it so a client can correct its prediction. Decoding
  * checks every field (positions inside WORLD_LIMIT and the world's
  * height, angles and speeds sane) and leaves p untouched on failure (-1). */
-#define PLAYER_NET_BYTES 128
+#define PLAYER_NET_BYTES 192
 size_t player_encode(const player *p, uint8_t *out, size_t cap);
 int player_decode(player *p, const uint8_t *in, size_t len);
 

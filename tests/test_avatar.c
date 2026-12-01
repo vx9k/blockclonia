@@ -306,7 +306,7 @@ static void test_avatar_garbage(void)
     avatar_anim_update(&a, 1.0, 1.0, 0, 0, NAN);
     avatar_anim_update(&a, 1.1, 1.0, 0, 0, -1.0f);
     CHECK(isfinite(a.phase) && isfinite(a.speed) && a.phase >= 0.0f && a.phase < 1.0f);
-    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN};
+    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN, NAN};
     entity_instance e[AVATAR_BOXES] = {0};
     CHECK(avatar_build(&bad, FEET, NAN, INFINITY, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
     for (int i = 0; i < AVATAR_BOXES; i++)
@@ -506,7 +506,7 @@ static void test_avatar_self(void)
     /* Limits and garbage. */
     CHECK(avatar_build_self(&a, eye, feet_y, 0.0f, 0.0f, 1.0f, self, 3) == 3);
     CHECK(avatar_build_self(&a, eye, feet_y, 0.0f, 0.0f, 1.0f, NULL, 3) == 0);
-    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN};
+    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN, NAN};
     CHECK(avatar_build_self(&bad, eye, feet_y, NAN, INFINITY, 1.0f, self, AVATAR_BOXES) == kept);
     for (int i = 0; i < kept; i++)
         for (int k = 0; k < 4; k++) CHECK(isfinite(self[i].pos[k % 3]) && isfinite(self[i].rot[k]));
@@ -674,7 +674,7 @@ static void test_avatar_sits(void)
     /* Holding is not easing: the next update leaves the sit alone. */
     avatar_anim_update(&a, 0.0, 0.0, 0, 0, 0.1f);
     CHECK(a.sit == 1.0f);
-    avatar_anim_hold(&a, &(posture_shape){NAN, INFINITY, NAN, INFINITY, NAN, -INFINITY, NAN});
+    avatar_anim_hold(&a, &(posture_shape){NAN, INFINITY, NAN, INFINITY, NAN, -INFINITY, NAN, INFINITY});
     CHECK(a.sneak == 0.0f && a.sit == 0.0f && a.lie == 0.0f && a.roll == 0.0f);
     CHECK(a.kneel == 0.0f && a.crawl == 0.0f && a.prop == 0.0f);
 }
@@ -709,6 +709,42 @@ static float move_overlap(posture *s, const posture_input *in, int steps, const 
  * the top where posture.c puts them, the knees (and the hands, down on
  * them) on the ground, the head ahead of the hips, and nothing passing into
  * anything on the way down from standing to flat on the front. */
+/* Sitting on an edge the figure rests on its seat: the thighs on the
+ * ground's level, the shins and feet hanging below it, the eyes where
+ * posture.c puts them. */
+static void test_avatar_edge(void)
+{
+    posture ps = {.kind = POSTURE_SIT_EDGE, .from = POSTURE_SIT_EDGE};
+    posture_shape sh = posture_get_shape(&ps);
+    avatar_anim a = {0};
+    avatar_anim_hold(&a, &sh);
+    entity_instance e[AVATAR_BOXES] = {0};
+    CHECK(avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
+    float seat = 1e9f, feet = 1e9f, top = -1e9f;
+    for (int i = 0; i < AVATAR_BOXES; i++) {
+        float lo = 0.0f, hi = 0.0f;
+        span_y(&e[i], &lo, &hi);
+        int b = avatar_box_bone(i);
+        if (b == AV_HIP_L + 2 || b == AV_HIP_R + 2) feet = fminf(feet, lo);
+        else if (b != AV_HIP_L + 1 && b != AV_HIP_R + 1) seat = fminf(seat, lo);
+        top = fmaxf(top, hi);
+    }
+    avatar_pose p = {0};
+    avatar_pose_get(&a, 0.0f, 0.0f, 0, &p);
+    CHECK(fabsf(seat - FEET[1]) < 0.01f && feet - FEET[1] < -0.35f);
+    CHECK(fabsf(top - FEET[1] - posture_height(&ps)) < 0.02f && fabsf(p.eyes[1] - posture_eye(&ps)) < 0.02f);
+    /* Lying back from it, the figure lies on the ground again, not on its feet's level. */
+    a.lie = 1.0f;
+    CHECK(avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
+    float low = 1e9f;
+    for (int i = 0; i < AVATAR_BOXES; i++) {
+        float lo = 0.0f, hi = 0.0f;
+        span_y(&e[i], &lo, &hi);
+        low = fminf(low, lo);
+    }
+    CHECK(fabsf(low - FEET[1]) < 0.01f);
+}
+
 static void test_avatar_low(void)
 {
     static const int KIND[3] = {POSTURE_KNEEL, POSTURE_CRAWL, POSTURE_PRONE};
@@ -838,6 +874,7 @@ void test_avatar_all(void)
     test_avatar_sits();
     test_avatar_lies();
     test_avatar_low();
+    test_avatar_edge();
     test_avatar_crawl_gait();
     test_avatar_pose_bones();
     test_avatar_pose_map();

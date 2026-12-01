@@ -24,6 +24,7 @@ typedef enum {
     POSTURE_KNEEL, /* upright on both knees */
     POSTURE_CRAWL, /* on hands and knees */
     POSTURE_PRONE, /* on the front, propped on the forearms */
+    POSTURE_SIT_EDGE, /* sitting on a ledge, the legs hanging over it */
     POSTURE_KINDS
 } posture_kind;
 
@@ -54,6 +55,7 @@ typedef struct {
     float yaw;      /* radians, where the body faces while it is up */
     float lean;     /* -1 back .. 1 forward: momentum and the head's tip, for a fall */
     int moving;     /* walking, not standing still */
+    int edge;       /* a drop just ahead to hang the legs over: sitting then sits on the edge */
 } posture_input;
 
 void posture_step(posture *p, const posture_input *in, float dt);
@@ -95,6 +97,7 @@ int posture_roll(int at, int dir);
  * forearms. Each later weight overrides the earlier ones as it grows. */
 typedef struct {
     float crouch, sit, lie, roll, kneel, crawl, prop;
+    float hang; /* sitting, the legs hang over an edge rather than lying out in front */
 } posture_shape;
 posture_shape posture_get_shape(const posture *p);
 

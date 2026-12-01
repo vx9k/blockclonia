@@ -263,7 +263,8 @@ next (as #122's slices are).
 | P1 | #123 | `posture.c` state and graph; the crouch with real kinetics; sitting on the ground; the `health_posture` input replacing `crouched`; avatar poses from the angle tables; **the entity-budget fix** |
 | P2 | #123 | Lying on the back, front and sides; falling down when out cold; coming round through the graph (replaces `SIT_S`); eyes from the posed head (replaces `camera_sag`); airway by posture; standing still and the muscle pump |
 | P3 | #123 | Kneeling, crawling on hands and knees and prone; the low collision boxes and probes; staged getting up |
-| P4 | #123 | Sitting on an edge; the recovery position done by another player; posture in multiplayer and the save |
+| P4 | #123 | Sitting on an edge; posture in multiplayer (the save already keeps it, since P1) |
+| P4b | #123 | The recovery position done by another player |
 | R1 | #132 | The refined skeleton as data, de Leva masses and inertias; the avatar draws from it; posture tables retargeted |
 | R2 | #132 | Featherstone ABA passive ragdoll: falls, primary flaccidity at death, voxel contacts, impact impulses; collapse camera follows its head; cost measured |
 | R3 | #132 | Hill-type muscles, activation, fatigue and energy; voluntary tracking of the postures and gait at today's responsiveness |

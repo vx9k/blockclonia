@@ -28,6 +28,7 @@ typedef struct {
     health *hl;
     inventory inv;
     mp *m;
+    player_input in; /* what the host's own player does */
 } host_side;
 
 typedef struct {
@@ -55,7 +56,7 @@ static void frame(host_side *h, client_side *c, const player_input *move)
     double now = os_now();
     mp_poll(h->m, now);
     mp_poll(c->m, now);
-    mp_host_step(h->m, &idle);
+    mp_host_step(h->m, &h->in);
     if (c->w.grid) {
         mp_client_step(c->m, move ? move : &idle, 0, 0);
         world_update(&c->w, c->pl.pos.x, c->pl.pos.y, c->pl.pos.z);
@@ -185,6 +186,33 @@ static void check_held(host_side *h, client_side *c)
     for (int i = 0; i < 100 && (!avatar(c->m, 0, &host) || host.held != B_TORCH); i++) frame(h, c, NULL);
     CHECK(host.held == B_TORCH);
     CHECK(avatar(h->m, 1, &me) && me.held == 0);
+}
+
+/* Each side sees the other kneel: the client's posture is simulated on
+ * the host and corrected back to it, the host's comes in the snapshots. */
+static void check_postures(host_side *h, client_side *c)
+{
+    const player_input kneel = {.pose = POSTURE_KNEEL};
+    mp_avatar them = {0};
+    h->in = kneel;
+    for (int i = 0;
+         i < 400 && !(avatar(h->m, 1, &them) && them.pose.kind == POSTURE_KNEEL && posture_settled(&them.pose) &&
+                      avatar(c->m, 0, &them) && them.pose.kind == POSTURE_KNEEL && posture_settled(&them.pose));
+         i++)
+        frame(h, c, &kneel);
+    CHECK(avatar(h->m, 1, &them) && them.pose.kind == POSTURE_KNEEL && posture_settled(&them.pose));
+    CHECK(avatar(c->m, 0, &them) && them.pose.kind == POSTURE_KNEEL && posture_settled(&them.pose));
+    CHECK(c->pl.posture.kind == POSTURE_KNEEL && h->pl.posture.kind == POSTURE_KNEEL);
+    /* A client that didn't kneel takes the host's word for it, knelt from
+     * standing; by itself it would have come up off its hands. */
+    c->pl.posture = (posture){.kind = POSTURE_LIE_FRONT, .from = POSTURE_LIE_FRONT};
+    for (int i = 0; i < 400 && c->pl.posture.from != POSTURE_STAND; i++) frame(h, c, &kneel);
+    CHECK(c->pl.posture.kind == POSTURE_KNEEL && c->pl.posture.from == POSTURE_STAND);
+    h->in = (player_input){0};
+    for (int i = 0;
+         i < 400 && !(avatar(c->m, 0, &them) && them.pose.kind == POSTURE_STAND && posture_settled(&them.pose)); i++)
+        frame(h, c, NULL);
+    CHECK(them.pose.kind == POSTURE_STAND && posture_settled(&them.pose) && c->pl.posture.kind == POSTURE_STAND);
 }
 
 static void check_modes(host_side *h, client_side *c)
@@ -438,6 +466,7 @@ void test_mp_all(void)
     CHECK(strcmp(host.name, "Host") == 0);
     CHECK(c.hl->t > 1.0); /* the body arrives from the host */
     check_held(&h, &c);
+    check_postures(&h, &c);
 
     check_modes(&h, &c);
 
