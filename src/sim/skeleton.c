@@ -141,6 +141,52 @@ static const sk_bone BONES[SK_BONES] = {
 #undef LEG
 #undef ANY
 
+/* The flesh boxes. The chest is 0.30 m across at the armpits and the
+ * shoulder joints sit outside it, so the upper arms clear the ribs. The
+ * jaw sits inside the face until it opens; the foot is cut at the balls of
+ * the toes, which are lower than the instep. HEM and RIBS are the shirt's
+ * hem and the chest box's lower edge above the hips. */
+#define HEM 0.12f
+#define RIBS 0.29f
+/* Laid out by hand: clang-format versions disagree on the braces inside ARM and LEG. */
+/* clang-format off */
+static const sk_box FLESH[SK_FLESH] = {
+    {SK_PELVIS, 0.31f, 0.2f, -0.06f, 0.13f, 0.0f, 0.0f},
+    {SK_ABDOMEN, 0.28f, 0.18f, HEM - SK_NAVEL, RIBS - SK_NAVEL, 0.0f, 0.0f},
+    {SK_CHEST, 0.30f, 0.21f, RIBS - SK_XIPHOID, SK_CHEST_TOP + 0.02f, 0.0f, 0.0f},
+    {SK_SCAPULA_R, 0.05f, 0.12f, 0.0f, 0.03f, 0.065f, 0.06f}, /* trapezius, beside the neck */
+    {SK_NECK, 0.11f, 0.11f, -0.02f, SK_CHIN_Y - SK_SHOULDER_Y - 0.02f, 0.0f, 0.0f},
+    {SK_HEAD, 0.16f, 0.2f, 0.0f, SK_HEAD_H - 0.025f, 0.0f, -0.01f}, /* face */
+    {SK_HEAD, 0.168f, 0.21f, SK_HEAD_H - 0.05f, SK_HEAD_H, 0.0f, 0.0f}, /* hair */
+    {SK_HEAD, 0.168f, 0.06f, 0.07f, SK_HEAD_H - 0.03f, 0.0f, 0.08f},
+    {SK_HEAD, 0.03f, 0.03f, 0.06f, 0.1f, 0.0f, -0.12f}, /* nose */
+    {SK_SCAPULA_L, 0.05f, 0.12f, 0.0f, 0.03f, -0.065f, 0.06f},
+    {SK_JAW, 0.13f, 0.04f, -0.06f, -0.025f, 0.0f, -0.095f}, /* the chin, in front of the neck */
+#define ARM(s)                                                                      \
+    {SK_SHOULDER_##s, 0.095f, 0.1f, 0.03f, -SK_UPPER_ARM, 0.0f, 0.0f},              \
+        {SK_SHOULDER_##s + 1, 0.08f, 0.075f, 0.0f, -0.16f, 0.0f, 0.0f},             \
+        {SK_SHOULDER_##s + 1, 0.05f, 0.062f, -0.155f, -SK_FOREARM + 0.01f, 0.0f, 0.0f}, /* tapers to the wrist */ \
+        {SK_SHOULDER_##s + 2, 0.032f, 0.085f, 0.0f, -SK_PALM, 0.0f, 0.0f},          \
+        {SK_SHOULDER_##s + 3, 0.026f, 0.078f, 0.0f, -SK_KNUCKLE, 0.0f, 0.0f},       \
+        {SK_SHOULDER_##s + 5, 0.024f, 0.074f, 0.0f, -0.04f, 0.0f, 0.0f},            \
+        {SK_SHOULDER_##s + 4, 0.024f, 0.024f, 0.0f, -0.06f, 0.0f, 0.0f}
+    ARM(R),
+    ARM(L),
+#undef ARM
+#define LEG(s)                                                                    \
+    {SK_HIP_##s, 0.135f, 0.15f, 0.02f, -0.16f, 0.0f, 0.0f},                       \
+        {SK_HIP_##s, 0.13f, 0.14f, -0.16f, -SK_THIGH, 0.0f, 0.0f},                \
+        {SK_HIP_##s + 1, 0.1f, 0.11f, 0.0f, -SK_SHANK + 0.01f, 0.0f, 0.0f},       \
+        {SK_HIP_##s + 2, 0.09f, SK_FOOT_LEN - SK_TOES, 0.015f, -SK_ANKLE_Y, 0.0f, -((SK_FOOT_LEN - SK_TOES) * 0.5f - SK_HEEL)}, \
+        {SK_HIP_##s + 3, 0.09f, SK_TOES, 0.015f, -0.02f, 0.0f, -0.5f * SK_TOES}
+    LEG(R),
+    LEG(L),
+#undef LEG
+};
+/* clang-format on */
+
+const sk_box *skel_flesh(int i) { return i >= 0 && i < SK_FLESH ? &FLESH[i] : NULL; }
+
 const sk_bone *skel_bone(int b) { return b >= 0 && b < SK_BONES ? &BONES[b] : NULL; }
 
 int skel_side(int b)

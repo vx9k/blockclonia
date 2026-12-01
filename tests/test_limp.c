@@ -1,0 +1,393 @@
+/* A body gone limp (limp.c): it goes limp only when it should, falls the
+ * way it was going, comes to rest on the ground and hands back to its
+ * posture lying as it landed; dead, the ragdoll keeps it; moved away, the
+ * ragdoll lets go; a hard landing hurts and a soft one doesn't; the drawn
+ * figure takes the ragdoll's bones and eases back from them; and
+ * posture_land refuses what isn't lying. */
+#include <math.h>
+
+#include "avatar.h"
+#include "gamemode.h"
+#include "limp.h"
+#include "mem.h"
+#include "test_util.h"
+
+/* A body standing on the flat test world at (0.5, 0.5), facing -z and
+ * walking that way at speed m/s. */
+static void walker(test_world *t, player *p, health **h, double speed)
+{
+    *p = (player){0};
+    player_spawn(p, &t->w, 0.5, 0.5);
+    p->vel = dv3(0.0, 0.0, -speed);
+    p->on_ground = 1;
+    *h = new_body(3);
+}
+
+/* Steps as the game does: the ragdoll first, then the physics, told
+ * whether to leave the body alone. Returns the ticks until the ragdoll let
+ * go, or -1 if it still holds the body after n. */
+static int fall(test_world *t, player *p, health *h, limp *l, int n)
+{
+    for (int i = 0; i < n; i++) {
+        player_input in = {0};
+        in.down = health_awake(h) ? POSTURE_FREE : POSTURE_OUT;
+        int was = l->on;
+        in.limp = limp_step(l, p, h, &t->w);
+        run_steps(t, p, &in, 1);
+        if (was && !l->on) return i;
+    }
+    return -1;
+}
+
+static void test_limp_wanted(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 0.0);
+    CHECK(!limp_wanted(&p, h));
+    h->conscious = CONS_UNCONSCIOUS;
+    CHECK(limp_wanted(&p, h));
+    p.flying = 1;
+    CHECK(!limp_wanted(&p, h));
+    p.flying = 0;
+    p.mode = MODE_CREATIVE;
+    CHECK(!limp_wanted(&p, h));
+    p.mode = MODE_SURVIVAL;
+    h->conscious = CONS_ALERT;
+    h->dead = 1;
+    CHECK(limp_wanted(&p, h));
+    mem_free(h);
+    tw_free(&t);
+}
+
+/* Knocked out walking on, the body falls where it stood, comes to rest,
+ * and its posture takes it back lying the way the ragdoll says, its
+ * feet on the ground; it then stays down without the ragdoll starting
+ * again. */
+static void test_limp_out_cold(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 1.4);
+    h->conscious = CONS_UNCONSCIOUS;
+    limp l = {0};
+    int ticks = fall(&t, &p, h, &l, 60 * 10);
+    CHECK(ticks > 30 && l.rd && l.rd->asleep);
+    float facing = 0.0f;
+    int kind = ragdoll_lying(l.rd, &facing);
+    CHECK(posture_lying(p.posture.kind) && posture_settled(&p.posture) && p.posture.fell);
+    CHECK(p.posture.kind == kind && p.posture.facing == facing);
+    CHECK(p.pos.y == (double)GROUND && fabs(p.pos.z - 0.5) < 1.5 && fabs(p.pos.x - 0.5) < 1.5);
+    CHECK(fall(&t, &p, h, &l, 120) == -1 && !l.on && p.on_ground && posture_lying(p.posture.kind));
+    limp_free(&l);
+    CHECK(!l.rd && !l.on);
+    mem_free(h);
+    tw_free(&t);
+}
+
+/* Coming round while still falling, the body is handed back at once. */
+static void test_limp_comes_round(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 0.0);
+    h->conscious = CONS_UNCONSCIOUS;
+    limp l = {0};
+    CHECK(fall(&t, &p, h, &l, 10) == -1 && l.on);
+    h->conscious = CONS_ALERT;
+    /* ... and, awake, starts getting up from where it lies. */
+    CHECK(fall(&t, &p, h, &l, 1) == 0 && posture_lying(p.posture.from) && !l.on);
+    limp_free(&l);
+    mem_free(h);
+    tw_free(&t);
+}
+
+/* Dead, the ragdoll keeps the body asleep where it lies; and the figure
+ * drawn from its bones is the ragdoll's shape, easing back to the
+ * animated one over AVATAR_LIMP_EASE. */
+static void test_limp_dead(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 0.8);
+    h->dead = 1;
+    limp l = {0};
+    CHECK(fall(&t, &p, h, &l, 60 * 8) == -1 && l.on && l.rd->asleep);
+    double at[SK_BONES][3] = {{0}};
+    float rot[SK_BONES][4] = {{0}};
+    ragdoll_bones(l.rd, at, rot);
+    CHECK(fabs(p.pos.x - at[SK_PELVIS][0]) < 1e-9 && fabs(p.pos.z - at[SK_PELVIS][2]) < 1e-9);
+
+    avatar_anim a = {0};
+    avatar_pose still = {0}, limp_pose = {0}, half = {0};
+    avatar_pose_get(&a, 0.0f, 0.0f, 0, &still);
+    avatar_anim_limp(&a, l.rot, 0.016f);
+    avatar_pose_get(&a, 0.0f, 0.0f, 0, &limp_pose);
+    double worst = 0.0;
+    for (int b = 0; b < SK_BONES; b++)
+        for (int k = 0; k < 3; k++) {
+            double want = at[b][k] - at[SK_PELVIS][k];
+            double got = (double)(limp_pose.at[b][k] - limp_pose.at[SK_PELVIS][k]);
+            worst = fmax(worst, fabs(got - want));
+        }
+    CHECK(worst < 2e-3);
+    avatar_anim_limp(&a, NULL, 0.5f * AVATAR_LIMP_EASE);
+    avatar_pose_get(&a, 0.0f, 0.0f, 0, &half);
+    CHECK(fabsf(a.limp_w - 0.5f) < 1e-6f);
+    /* Halfway, the head is between the two, and the figure still joined:
+     * every bone at its parent's end. */
+    float hd = half.at[SK_HEAD][1] - half.at[SK_PELVIS][1];
+    float sd = still.at[SK_HEAD][1] - still.at[SK_PELVIS][1],
+          ld = limp_pose.at[SK_HEAD][1] - limp_pose.at[SK_PELVIS][1];
+    CHECK(hd > fminf(sd, ld) + 0.05f && hd < fmaxf(sd, ld) - 0.05f);
+    for (int b = 1; b < SK_BONES; b++) {
+        int par = avatar_bone_parent(b);
+        float off[3] = {0};
+        quat_apply(half.q[par], skel_bone(b)->at, off);
+        for (int k = 0; k < 3; k++) CHECK(fabsf(half.at[par][k] + off[k] - half.at[b][k]) < 1e-4f);
+    }
+    avatar_anim_limp(&a, NULL, AVATAR_LIMP_EASE);
+    avatar_pose_get(&a, 0.0f, 0.0f, 0, &half);
+    CHECK(a.limp_w == 0.0f);
+    for (int b = 0; b < SK_BONES; b++)
+        for (int k = 0; k < 3; k++) CHECK(half.at[b][k] == still.at[b][k]);
+    avatar_anim_limp(&a, NULL, NAN);
+    CHECK(a.limp_w == 0.0f);
+    limp_free(&l);
+    mem_free(h);
+    tw_free(&t);
+}
+
+/* Moved away from where the ragdoll lies (a respawn, a teleport), the body
+ * is let go and its posture left as it was. */
+static void test_limp_moved(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 0.0);
+    h->dead = 1;
+    limp l = {0};
+    CHECK(fall(&t, &p, h, &l, 30) == -1 && l.on);
+    p.pos.x += LIMP_TELEPORT + 1.0;
+    posture was = p.posture;
+    h->dead = 0;
+    CHECK(limp_step(&l, &p, h, &t.w) == 0 && p.posture.kind == was.kind && p.posture.t == was.t);
+    limp_free(&l);
+    mem_free(h);
+    tw_free(&t);
+}
+
+/* Dropped out cold from 12 m, the body is hurt where it strikes; let go
+ * standing on the ground, it isn't. */
+static void test_limp_hurts(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    const double heights[] = {0.0, 12.0};
+    for (int k = 0; k < 2; k++) {
+        player p = {0};
+        health *h = NULL;
+        walker(&t, &p, &h, 0.0);
+        p.pos.y = p.prev_pos.y = (double)GROUND + heights[k];
+        p.on_ground = k == 0;
+        h->conscious = CONS_UNCONSCIOUS;
+        h->hurt_flash = 0.0f;
+        limp l = {0};
+        fall(&t, &p, h, &l, 60 * 4);
+        CHECK(k ? h->hurt_flash > 0.0f : h->hurt_flash == 0.0f);
+        limp_free(&l);
+        mem_free(h);
+    }
+    tw_free(&t);
+}
+
+/* Told the body is limp, physics leaves it where the ragdoll put it, even
+ * in the air. */
+static void test_limp_physics_lets_be(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    player_spawn(&p, &t.w, 0.5, 0.5);
+    p.pos.y = p.prev_pos.y = (double)GROUND + 5.0;
+    p.vel = dv3(1.0, -2.0, 0.0);
+    p.sprinting = 1;
+    player_input in = {.forward = 1.0f, .limp = 1};
+    dvec3 at = p.pos;
+    run_steps(&t, &p, &in, 30);
+    CHECK(p.pos.x == at.x && p.pos.y == at.y && p.pos.z == at.z && p.vel.y == -2.0 && !p.sprinting);
+    in.limp = 0;
+    run_steps(&t, &p, &in, 1);
+    CHECK(p.pos.y < at.y);
+    tw_free(&t);
+}
+
+static void test_limp_posture_land(void)
+{
+    posture p = {.kind = POSTURE_STAND, .t = 0.2f, .dur = 1.0f, .crouch = 0.7f};
+    posture_land(&p, POSTURE_LIE_SIDE_L, 1.25f);
+    CHECK(p.kind == POSTURE_LIE_SIDE_L && p.from == POSTURE_LIE_SIDE_L && posture_settled(&p) && p.fell);
+    CHECK(p.facing == 1.25f && p.crouch == 0.0f);
+    posture_land(&p, POSTURE_SIT, NAN);
+    CHECK(p.kind == POSTURE_LIE_BACK && p.facing == 0.0f);
+}
+
+/* The ragdoll weighs what the body does (75 kg when the model gives no
+ * mass), and starts moving as the body was. */
+static void test_limp_starts(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    const float kgs[] = {62.0f, 88.0f, 0.0f};
+    for (int k = 0; k < 3; k++) {
+        player p = {0};
+        health *h = NULL;
+        walker(&t, &p, &h, 1.4);
+        h->base.mass = kgs[k];
+        h->conscious = CONS_UNCONSCIOUS;
+        limp l = {0};
+        CHECK(limp_step(&l, &p, h, &t.w) == 1 && l.on && l.rd);
+        if (!l.rd) {
+            mem_free(h);
+            continue;
+        }
+        CHECK(l.rd->kg == (kgs[k] > 0.0f ? kgs[k] : 75.0f));
+        /* One step in, it still moves on as it walked. */
+        CHECK(fabs(l.rd->v[2] + 1.4) < 0.1 && fabs(l.rd->v[0]) < 0.05);
+        CHECK(fabs(p.vel.z + 1.4) < 0.1 && p.prev_pos.z != p.pos.z);
+        /* The body goes where the pelvis is, its feet at the flesh's lowest
+         * point. */
+        double at[SK_BONES][3] = {{0}};
+        float rot[SK_BONES][4] = {{0}};
+        ragdoll_bones(l.rd, at, rot);
+        CHECK(p.pos.x == at[SK_PELVIS][0] && p.pos.z == at[SK_PELVIS][2] && p.pos.y == ragdoll_low(l.rd));
+        CHECK(fabs(at[SK_PELVIS][1] - ((double)GROUND + (double)SK_HIP_Y)) < 0.05);
+        limp_free(&l);
+        mem_free(h);
+    }
+    tw_free(&t);
+}
+
+/* Sitting when it passes out, the body starts from the sitting shape, its
+ * pelvis lower than standing. */
+static void test_limp_from_sitting(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    double pelvis[2] = {0};
+    for (int sit = 0; sit < 2; sit++) {
+        player p = {0};
+        health *h = NULL;
+        walker(&t, &p, &h, 0.0);
+        if (sit) p.posture = (posture){.kind = POSTURE_SIT, .from = POSTURE_SIT};
+        h->conscious = CONS_UNCONSCIOUS;
+        limp l = {0};
+        CHECK(limp_step(&l, &p, h, &t.w) == 1);
+        pelvis[sit] = l.rd->root[1];
+        limp_free(&l);
+        mem_free(h);
+    }
+    CHECK(pelvis[1] < pelvis[0] - 0.2);
+    tw_free(&t);
+}
+
+/* Already lying still, an unconscious body has nowhere to fall: the
+ * ragdoll isn't even made. */
+static void test_limp_lying_still(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 0.0);
+    posture_land(&p.posture, POSTURE_LIE_FRONT, 0.5f);
+    h->conscious = CONS_UNCONSCIOUS;
+    limp l = {0};
+    CHECK(limp_wanted(&p, h) && limp_step(&l, &p, h, &t.w) == 0 && !l.rd && !l.on);
+    /* A lying body that hasn't settled yet still falls. */
+    p.posture.t = 0.0f;
+    p.posture.dur = 1.0f;
+    p.posture.from = POSTURE_STAND;
+    CHECK(limp_step(&l, &p, h, &t.w) == 1 && l.rd);
+    limp_free(&l);
+    mem_free(h);
+    tw_free(&t);
+}
+
+/* Taken flying or out of a mode with a body, the ragdoll lets go at once
+ * and leaves the posture as it was. */
+static void test_limp_lets_go(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    for (int k = 0; k < 2; k++) {
+        player p = {0};
+        health *h = NULL;
+        walker(&t, &p, &h, 0.0);
+        h->dead = 1;
+        limp l = {0};
+        CHECK(fall(&t, &p, h, &l, 20) == -1 && l.on);
+        if (k) p.flying = 1;
+        else p.mode = MODE_CREATIVE;
+        posture was = p.posture;
+        dvec3 at = p.pos;
+        CHECK(limp_step(&l, &p, h, &t.w) == 0 && !l.on);
+        CHECK(p.posture.kind == was.kind && p.posture.t == was.t && p.pos.x == at.x && p.pos.y == at.y);
+        limp_free(&l);
+        mem_free(h);
+    }
+    tw_free(&t);
+}
+
+/* Struck hard, the parts that hit are hurt as parts: a limb loses
+ * integrity, the trunk and head go through their own injuries. A soft
+ * landing leaves every part whole. */
+static void test_limp_parts(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    const double heights[] = {0.0, 20.0};
+    for (int k = 0; k < 2; k++) {
+        player p = {0};
+        health *h = NULL;
+        walker(&t, &p, &h, 0.0);
+        p.pos.y = p.prev_pos.y = (double)GROUND + heights[k];
+        p.on_ground = k == 0;
+        h->conscious = CONS_UNCONSCIOUS;
+        limp l = {0};
+        fall(&t, &p, h, &l, 60 * 4);
+        float least = 1.0f;
+        for (int b = BP_LARM; b < BP_COUNT; b++) least = fminf(least, h->part[b].integrity); /* the limbs */
+        CHECK(k ? least < 1.0f : least == 1.0f);
+        limp_free(&l);
+        mem_free(h);
+    }
+    tw_free(&t);
+}
+
+void test_limp_all(void)
+{
+    test_limp_wanted();
+    test_limp_out_cold();
+    test_limp_comes_round();
+    test_limp_dead();
+    test_limp_moved();
+    test_limp_hurts();
+    test_limp_physics_lets_be();
+    test_limp_posture_land();
+    test_limp_starts();
+    test_limp_from_sitting();
+    test_limp_lying_still();
+    test_limp_lets_go();
+    test_limp_parts();
+}

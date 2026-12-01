@@ -306,7 +306,7 @@ static void test_avatar_garbage(void)
     avatar_anim_update(&a, 1.0, 1.0, 0, 0, NAN);
     avatar_anim_update(&a, 1.1, 1.0, 0, 0, -1.0f);
     CHECK(isfinite(a.phase) && isfinite(a.speed) && a.phase >= 0.0f && a.phase < 1.0f);
-    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN, NAN};
+    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN, NAN, {{0}}, NAN};
     entity_instance e[AVATAR_BOXES] = {0};
     CHECK(avatar_build(&bad, FEET, NAN, INFINITY, 0, 1.0f, e, AVATAR_BOXES) == AVATAR_BOXES);
     for (int i = 0; i < AVATAR_BOXES; i++)
@@ -511,7 +511,7 @@ static void test_avatar_self(void)
     /* Limits and garbage. */
     CHECK(avatar_build_self(&a, eye, feet_y, 0.0f, 0.0f, 1.0f, self, 3) == 3);
     CHECK(avatar_build_self(&a, eye, feet_y, 0.0f, 0.0f, 1.0f, NULL, 3) == 0);
-    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN, NAN};
+    avatar_anim bad = {NAN, NAN, NAN, NAN, 0.0, 0.0, 1, NAN, NAN, NAN, NAN, INFINITY, NAN, NAN, {{0}}, NAN};
     CHECK(avatar_build_self(&bad, eye, feet_y, NAN, INFINITY, 1.0f, self, AVATAR_BOXES) == kept);
     for (int i = 0; i < kept; i++)
         for (int k = 0; k < 4; k++) CHECK(isfinite(self[i].pos[k % 3]) && isfinite(self[i].rot[k]));

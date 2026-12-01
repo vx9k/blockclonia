@@ -143,6 +143,34 @@ dvec3 camera_body_pivot(const world *w, dvec3 feet, float yaw)
     return p; /* the feet's own cell, where the body stood */
 }
 
+dvec3 camera_toward(const world *w, dvec3 from, dvec3 to)
+{
+    dvec3 at = from;
+    for (int i = 1; i <= 20; i++) {
+        double t = (double)i / 20.0;
+        dvec3 q = dv3(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t);
+        if (block_solid(world_get(w, (int)floor(q.x), (int)floor(q.y), (int)floor(q.z)))) break;
+        at = q;
+    }
+    return at;
+}
+
+float camera_roomiest(const world *w, dvec3 head, float yaw, float pitch, int front, float want)
+{
+    float best = yaw, most = -1.0f;
+    for (int k = 0; k < 4; k++) {
+        float y = yaw + 0.5f * (float)MC_PI * (float)k, vy = front ? y + (float)MC_PI : y;
+        vec3 look = look_dir(vy, front ? -pitch : pitch);
+        float room = arm_room(w, head, v3(-look.x, -look.y, -look.z), want);
+        if (k == 0 && room >= want) return yaw;
+        if (room > most) {
+            most = room;
+            best = y;
+        }
+    }
+    return best;
+}
+
 dvec3 camera_fly(dvec3 at, float yaw, float pitch, float fwd, float right, float up, float speed, float dt)
 {
     vec3 look = look_dir(yaw, pitch);

@@ -14,77 +14,23 @@
 #define PI_F 3.14159265f
 #define DEG (PI_F / 180.0f)
 
-#define HIP_Y SK_HIP_Y
-#define ANKLE_Y SK_ANKLE_Y
-#define SHOULDER_Y SK_SHOULDER_Y
-#define CHIN_Y SK_CHIN_Y
-#define UPPER_ARM SK_UPPER_ARM
-#define FOREARM SK_FOREARM
-#define FOOT_LEN SK_FOOT_LEN
-#define HEAD_H SK_HEAD_H
-#define THIGH SK_THIGH
-#define SHANK SK_SHANK
-#define CHEST_TOP SK_CHEST_TOP
-#define HEEL SK_HEEL
-#define TOES SK_TOES
-/* The shirt's hem and the chest box's lower edge, above the hips. */
-#define HEM 0.12f
-#define RIBS 0.29f
-
-/* The boxes: a bone, width (x) and depth (z), the span y0..y1 along the
- * bone, the centre's x and z, and the layers. The chest is 0.30 m across
- * at the armpits and the shoulder joints sit outside it, so the upper arms
- * clear the ribs. The jaw sits inside the face until it opens. */
-/* Laid out by hand: clang-format versions disagree on the braces inside ARM and LEG. */
-/* clang-format off */
+/* Each flesh box's layers, in skeleton.c's order (skel_flesh). */
 #define SKIN ((uint32_t)T_SKIN * 0x010101u)
 #define LINEN ((uint32_t)T_LINEN * 0x010101u)
 #define SHORTS ((uint32_t)T_LINEN_DARK * 0x010101u)
 #define HAIR ((uint32_t)T_HAIR * 0x010101u)
-static const struct {
-    int bone;
-    float w, d, y0, y1, x, z;
-    uint32_t tex;
-} BOXES[AVATAR_BOXES] = {
-    {SK_PELVIS, 0.31f, 0.2f, -0.06f, 0.13f, 0.0f, 0.0f, SHORTS},
-    {SK_ABDOMEN, 0.28f, 0.18f, HEM - SK_NAVEL, RIBS - SK_NAVEL, 0.0f, 0.0f, LINEN},
-    {SK_CHEST, 0.30f, 0.21f, RIBS - SK_XIPHOID, CHEST_TOP + 0.02f, 0.0f, 0.0f, LINEN},
-    {SK_SCAPULA_R, 0.05f, 0.12f, 0.0f, 0.03f, 0.065f, 0.06f, SKIN}, /* trapezius, beside the neck */
-    {SK_NECK, 0.11f, 0.11f, -0.02f, CHIN_Y - SHOULDER_Y - 0.02f, 0.0f, 0.0f, SKIN},
-    {SK_HEAD, 0.16f, 0.2f, 0.0f, HEAD_H - 0.025f, 0.0f, -0.01f, 0},                   /* face: tex set below */
-    {SK_HEAD, 0.168f, 0.21f, HEAD_H - 0.05f, HEAD_H, 0.0f, 0.0f, HAIR},
-    {SK_HEAD, 0.168f, 0.06f, 0.07f, HEAD_H - 0.03f, 0.0f, 0.08f, HAIR},
-    {SK_HEAD, 0.03f, 0.03f, 0.06f, 0.1f, 0.0f, -0.12f, SKIN}, /* nose */
-    {SK_SCAPULA_L, 0.05f, 0.12f, 0.0f, 0.03f, -0.065f, 0.06f, SKIN},
-    {SK_JAW, 0.13f, 0.04f, -0.06f, -0.025f, 0.0f, -0.095f, SKIN}, /* the chin, in front of the neck */
-#define ARM(s)                                                                          \
-    {SK_SHOULDER_##s, 0.095f, 0.1f, 0.03f, -UPPER_ARM, 0.0f, 0.0f, SKIN},               \
-        {SK_SHOULDER_##s + 1, 0.08f, 0.075f, 0.0f, -0.16f, 0.0f, 0.0f, SKIN},           \
-        {SK_SHOULDER_##s + 1, 0.05f, 0.062f, -0.155f, -FOREARM + 0.01f, 0.0f, 0.0f, SKIN}, /* tapers to the wrist */ \
-        {SK_SHOULDER_##s + 2, 0.032f, 0.085f, 0.0f, -SK_PALM, 0.0f, 0.0f, SKIN},        \
-        {SK_SHOULDER_##s + 3, 0.026f, 0.078f, 0.0f, -SK_KNUCKLE, 0.0f, 0.0f, SKIN},     \
-        {SK_SHOULDER_##s + 5, 0.024f, 0.074f, 0.0f, -0.04f, 0.0f, 0.0f, SKIN},          \
-        {SK_SHOULDER_##s + 4, 0.024f, 0.024f, 0.0f, -0.06f, 0.0f, 0.0f, SKIN}
-    ARM(R),
-    ARM(L),
+#define ARM SKIN, SKIN, SKIN, SKIN, SKIN, SKIN, SKIN
+#define LEG SHORTS, SKIN, SKIN, SKIN, SKIN
+static const uint32_t TEX[AVATAR_BOXES] = {SHORTS, LINEN, LINEN, SKIN, SKIN, 0 /* face: set below */,
+                                           HAIR,   HAIR,  SKIN,  SKIN, SKIN, ARM,
+                                           ARM,    LEG,   LEG};
 #undef ARM
-/* The foot is cut at the balls of the toes; the toes are lower than the
- * instep. */
-#define LEG(s)                                                                 \
-    {SK_HIP_##s, 0.135f, 0.15f, 0.02f, -0.16f, 0.0f, 0.0f, SHORTS},            \
-        {SK_HIP_##s, 0.13f, 0.14f, -0.16f, -THIGH, 0.0f, 0.0f, SKIN},          \
-        {SK_HIP_##s + 1, 0.1f, 0.11f, 0.0f, -SHANK + 0.01f, 0.0f, 0.0f, SKIN}, \
-        {SK_HIP_##s + 2, 0.09f, FOOT_LEN - TOES, 0.015f, -ANKLE_Y, 0.0f, -((FOOT_LEN - TOES) * 0.5f - HEEL), SKIN}, \
-        {SK_HIP_##s + 3, 0.09f, TOES, 0.015f, -0.02f, 0.0f, -0.5f * TOES, SKIN}
-    LEG(R),
-    LEG(L),
 #undef LEG
-    /* clang-format on */
-};
+_Static_assert(AVATAR_BOXES == SK_FLESH, "a box per flesh box");
 #define FACE_BOX 5
 #define CHEST_BOX 2
 
-int avatar_box_bone(int box) { return box >= 0 && box < AVATAR_BOXES ? BOXES[box].bone : -1; }
+int avatar_box_bone(int box) { return box >= 0 && box < AVATAR_BOXES ? skel_flesh(box)->bone : -1; }
 
 int avatar_bone_parent(int bone)
 {
@@ -466,6 +412,26 @@ static int in_arm(int bone)
            (bone >= SK_SHOULDER_L && bone < SK_SHOULDER_L + SK_ARM_BONES);
 }
 
+/* From a toward b by t, the short way round (normalised lerp: close
+ * enough for a blend that lasts a fraction of a second). */
+static quat blend(quat a, quat b, float t)
+{
+    float s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0f ? -t : t;
+    return quat_norm((quat){a.x + (s * b.x - t * a.x), a.y + (s * b.y - t * a.y), a.z + (s * b.z - t * a.z),
+                            a.w + (s * b.w - t * a.w)});
+}
+
+void avatar_anim_limp(avatar_anim *a, const float rot[SK_BONES][4], float dt)
+{
+    if (!rot) {
+        float step = isfinite(dt) && dt > 0.0f ? dt / AVATAR_LIMP_EASE : 0.0f;
+        a->limp_w = fmaxf(0.0f, unit(a->limp_w) - step);
+        return;
+    }
+    for (int b = 0; b < SK_BONES; b++) a->limp[b] = quat_norm((quat){rot[b][0], rot[b][1], rot[b][2], rot[b][3]});
+    a->limp_w = 1.0f;
+}
+
 /* The eyes, in the head bone's frame: halfway up the head, at the face. */
 static const float EYES[3] = {0.0f, 0.115f, -0.1f};
 
@@ -495,6 +461,7 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
     /* The pelvis stays over the feet whatever the tip: a body lies across
      * the spot it stood on, not a body's length beyond it. */
     const quat level = quat_axis(0.0f, 1.0f, 0.0f, isfinite(yaw) ? -yaw : 0.0f);
+    float lw = unit(a->limp_w);
     for (int b = 0; b < SK_BONES; b++) {
         const sk_bone *bone = skel_bone(b);
         int p = bone->parent;
@@ -503,6 +470,10 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
         quat_apply(p < 0 ? level : pq, bone->at, off);
         for (int k = 0; k < 3; k++) w[b].p[k] = (p < 0 ? 0.0f : w[p].p[k]) + off[k];
         w[b].q = quat_norm(quat_mul(pq, turn[b]));
+        /* Gone limp, the bones turn as the ragdoll has them, eased toward
+         * the animated turns as it hands back; they still hang from their
+         * parents, so the figure stays joined at every blend. */
+        if (lw > 0.0f) w[b].q = blend(w[b].q, a->limp[b], lw);
     }
     if (bones) memcpy(bones, w, sizeof w);
 
@@ -511,21 +482,21 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
     for (int k = 0; k < 3; k++) eyes[k] = w[SK_HEAD].p[k] + at[k];
     float low = 1e9f, seat = 1e9f;
     for (int i = 0; i < AVATAR_BOXES; i++) {
-        const xform *x = &w[BOXES[i].bone];
+        const xform *x = &w[skel_flesh(i)->bone];
         float sy = 1.0f, sz = 1.0f;
         if (i == CHEST_BOX) { /* the ribs rise and the chest deepens a little with each breath */
             sy += 0.008f * breath;
             sz += 0.02f * breath;
         }
-        const float c[3] = {BOXES[i].x, 0.5f * (BOXES[i].y0 + BOXES[i].y1), BOXES[i].z};
+        const float c[3] = {skel_flesh(i)->x, 0.5f * (skel_flesh(i)->y0 + skel_flesh(i)->y1), skel_flesh(i)->z};
         float r[3] = {0};
         quat_apply(x->q, c, r);
         for (int k = 0; k < 3; k++) e[i].pos[k] = x->p[k] + r[k];
         entity_set_rot(&e[i], x->q);
-        e[i].scale[0] = BOXES[i].w;
-        e[i].scale[1] = fabsf(BOXES[i].y1 - BOXES[i].y0) * sy;
-        e[i].scale[2] = BOXES[i].d * sz;
-        e[i].tex = i == FACE_BOX ? entity_tex(T_SKIN, T_SKIN, T_SKIN, T_FACE) : BOXES[i].tex;
+        e[i].scale[0] = skel_flesh(i)->w;
+        e[i].scale[1] = fabsf(skel_flesh(i)->y1 - skel_flesh(i)->y0) * sy;
+        e[i].scale[2] = skel_flesh(i)->d * sz;
+        e[i].tex = i == FACE_BOX ? entity_tex(T_SKIN, T_SKIN, T_SKIN, T_FACE) : TEX[i];
         e[i].light = light;
         for (int c8 = 0; c8 < 8; c8++) {
             const float v[3] = {(c8 & 1 ? 0.5f : -0.5f) * e[i].scale[0], (c8 & 2 ? 0.5f : -0.5f) * e[i].scale[1],
@@ -533,7 +504,7 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
             float o[3] = {0};
             quat_apply(x->q, v, o);
             low = fminf(low, e[i].pos[1] + o[1]);
-            if (!hangs(BOXES[i].bone)) seat = fminf(seat, e[i].pos[1] + o[1]);
+            if (!hangs(skel_flesh(i)->bone)) seat = fminf(seat, e[i].pos[1] + o[1]);
         }
     }
     return low + (seat - low) * unit(a->hang) * (1.0f - unit(a->lie));
@@ -568,7 +539,7 @@ int avatar_build_self(const avatar_anim *a, const float eye[3], float feet_y, fl
     const float shift[3] = {eye[0] - eyes[0], feet_y - low, eye[2] - eyes[2]};
     int n = 0;
     for (int i = 0; i < AVATAR_BOXES && n < max; i++) {
-        int b = BOXES[i].bone;
+        int b = skel_flesh(i)->bone;
         if (b == SK_HEAD || b == SK_NECK || b == SK_JAW || in_arm(b)) continue;
         out[n] = e[i];
         for (int k = 0; k < 3; k++) out[n].pos[k] += shift[k];

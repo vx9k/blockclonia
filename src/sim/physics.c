@@ -477,6 +477,10 @@ static int edge_at(const physics *ph, double x, double z, double feet, float yaw
 static void player_step(const physics *ph, player *p, const player_input *in)
 {
     const double dt = PHYS_DT;
+    if (in->limp) {
+        p->sprinting = p->sneaking = p->hit_wall = 0;
+        return;
+    }
     p->prev_pos = p->pos;
 
     double sy = sin((double)p->yaw), cy = cos((double)p->yaw);

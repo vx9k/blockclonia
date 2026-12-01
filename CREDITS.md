@@ -184,6 +184,27 @@ The sound overhaul adds the next entries
   978-0-323-28753-1). The sternoclavicular joint's ranges of elevation,
   depression, protraction and retraction. `src/sim/skeleton.c`.
 
+### Body: the ragdoll
+
+- Roy Featherstone, *Rigid Body Dynamics Algorithms*, Springer, 2008
+  (book, ISBN 978-0-387-74314-1). <https://doi.org/10.1007/978-1-4899-7560-7>.
+  Spatial vector algebra and the articulated-body algorithm (Table 7.1)
+  with a floating base, run over one link per joint axis.
+  `src/sim/ragdoll.c`.
+- Robert Riener and Thomas Edrich, "Identification of passive elastic
+  joint moments in the lower extremities", *Journal of Biomechanics*
+  32(5):539–544, 1999. <https://doi.org/10.1016/S0021-9290(99)00009-3>.
+  The double-exponential form of the passive moment at the ends of a
+  joint's range, which the ragdoll's soft joint limits take.
+  `src/sim/ragdoll.c`.
+- Emanuel Todorov, Tom Erez and Yuval Tassa, "MuJoCo: A physics engine
+  for model-based control", *2012 IEEE/RSJ International Conference on
+  Intelligent Robots and Systems (IROS)*, 5026–5033, 2012.
+  <https://doi.org/10.1109/IROS.2012.6386109>. Joint armature, and
+  joint damping and stiffness integrated implicitly on the joint's
+  diagonal, which keep the ragdoll's ball joints solvable and its end
+  of range stiff at a 960 Hz step. `src/sim/ragdoll.c`.
+
 ### Sound: the ambisonic bus
 
 - Michael A. Gerzon, "Periphony: with-height sound reproduction",
