@@ -114,6 +114,47 @@ static void test_npc_lives(void)
     tw_free(&t);
 }
 
+/* Out cold, an NPC falls as a ragdoll: the step tells physics to leave
+ * its body alone while the ragdoll has it, and once it lies still its
+ * posture takes it back lying as it landed. Dead, the ragdoll keeps it. */
+static void test_npc_limp(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    npcs s = {0};
+    npcs_init(&s, 13);
+    int a = npcs_add(&s, &t.w, 2.5, 2.5, 0.0f);
+    int b = npcs_add(&s, &t.w, -3.5, 2.5, 0.0f);
+    npc_steps(&t, &s, 60);
+    s.n[a].hl->conscious = CONS_UNCONSCIOUS;
+    s.n[a].hl->dead = 1;
+    player *ps[PHYS_MAX_PLAYERS] = {0};
+    player_input ins[PHYS_MAX_PLAYERS] = {0};
+    int n = npcs_bodies(&s, &t.ph, ps, ins, 0, PHYS_MAX_PLAYERS);
+    CHECK(n == 2 && s.n[a].lp.on && s.n[a].lp.rd && !s.n[b].lp.on);
+    int ka = ps[0] == &s.n[a].pl ? 0 : 1;
+    CHECK(ins[ka].limp == 1 && ins[1 - ka].limp == 0);
+    physics_step_players(&t.ph, ps, ins, n);
+    npc_steps(&t, &s, 60 * 6);
+    CHECK(s.n[a].lp.on && s.n[a].lp.rd->asleep);
+    double at[SK_BONES][3] = {{0}};
+    float rot[SK_BONES][4] = {{0}};
+    ragdoll_bones(s.n[a].lp.rd, at, rot);
+    CHECK(s.n[a].pl.pos.x == at[SK_PELVIS][0] && s.n[a].pl.pos.z == at[SK_PELVIS][2]);
+    CHECK(!s.n[b].lp.on && s.n[b].pl.posture.kind == POSTURE_STAND);
+    /* Brought back to life (the debug menu can), it is handed back lying
+     * the way it fell. */
+    float facing = 0.0f;
+    int kind = ragdoll_lying(s.n[a].lp.rd, &facing);
+    s.n[a].hl->dead = 0;
+    npc_steps(&t, &s, 1);
+    CHECK(!s.n[a].lp.on && s.n[a].pl.posture.kind == kind && s.n[a].pl.posture.facing == facing);
+    npcs_remove(&s, a);
+    CHECK(s.count == 1);
+    npcs_free(&s);
+    tw_free(&t);
+}
+
 /* Saved with the world and read back as they were; a removed body stays
  * gone, and a record that doesn't decode is skipped, not trusted. */
 static void test_npc_save(void)
@@ -170,6 +211,7 @@ void test_npc_all(void)
 {
     TEST_PART(test_npc_place);
     TEST_PART(test_npc_lives);
+    TEST_PART(test_npc_limp);
     TEST_PART(test_npc_bodies);
     TEST_PART(test_npc_save);
 }

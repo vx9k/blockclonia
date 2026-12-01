@@ -23,6 +23,7 @@
 #include "lamps.h"
 #include "light.h"
 #include "lightfx.h"
+#include "limp.h"
 #include "log.h"
 #include "mem.h"
 #include "menu.h"
@@ -775,6 +776,7 @@ typedef struct {
     entity_instance vm_ents[VIEWMODEL_MAX];
     avatar_anim avatars[NET_MAX_PLAYERS]; /* the other players' strides, by player id */
     avatar_anim self_anim;                /* this player's own, seen looking down */
+    limp lp;                              /* the player's ragdoll, once the body has gone limp */
     figure figs[MAX_FIGURES];             /* --figures */
     int nfigs;
     float eat_anim;           /* 1 at the start of eating, easing to 0 */
@@ -794,6 +796,7 @@ typedef struct {
     camera_mode cam_mode;                 /* F5: first person, behind, in front, or the free camera */
     float cam_arm;                        /* m, the third-person arm's eased length */
     float cam_focus;                      /* m along the look to what it hits, eased (camera_shoulder) */
+    float down_turn; /* quarter turns the collapse view took to clear a wall */
     dvec3 free_at;                        /* the free camera, once placed (free_set) */
     float free_yaw, free_pitch;
     int free_set;
@@ -1343,6 +1346,7 @@ static void close_world(game *g)
     g->client = 0;
     world_destroy(&g->w); /* waits for the jobs and hands the meshes back to the renderer */
     npcs_free(&g->npcs);
+    limp_free(&g->lp);
     save_db_close(g->db);
     g->db = NULL;
     physics_destroy(&g->ph);
@@ -1794,7 +1798,7 @@ static void frame_menus(game *g, double dt)
         g->orbit_yaw += (float)g_in.mouse_dx * sens;
         g->orbit_pitch = clampf(g->orbit_pitch - (float)g_in.mouse_dy * sens, -0.7f, 1.4f);
     } else if (!body_down(g)) {
-        g->orbit_yaw = g->orbit_pitch = 0.0f;
+        g->orbit_yaw = g->orbit_pitch = g->down_turn = 0.0f;
     }
     if (g->frozen) g_in.mouse_dx = g_in.mouse_dy = 0;
 }
@@ -1956,6 +1960,9 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
     survival_limit_input(&g->hl, &g->pl, &lim);
     const player_input *in = &lim;
     while (g->acc >= PHYS_DT && steps < MAX_STEPS_PER_FRAME) {
+        /* Knocked out or dead, the ragdoll carries the body; before the
+         * capture, so the impacts aren't counted twice. */
+        if (!g->mp) lim.limp = limp_step(&g->lp, &g->pl, &g->hl, &g->w);
         survival_before sb = survival_capture(&g->pl);
         /* What the light shows of the player: to creatures, and to their own eyes. */
         const item_stack *held = &g->inv.slot[g->inv.selected];
@@ -2172,6 +2179,7 @@ static void frame_interact(game *g, double dt)
             dvec3 died = pl->pos;
             world_load_blocking(&g->w, g->sx, g->sz, 1);
             player_spawn(pl, &g->w, g->sx, g->sz);
+            g->lp.on = 0; /* the new body stands up; the old one is not drawn */
             /* Hardcore: no second life; the player watches from where they fell. */
             if (last) {
                 pl->pos = pl->prev_pos = died;
@@ -2207,8 +2215,8 @@ static float figure_light(game *g, const lightfx_frame *lf, dvec3 eye, dvec3 p, 
 /* One person's figure, held the way the body is: kneeling, sitting,
  * lying, its head along the way it faces once it is down. 0 when there
  * is no room left for it. */
-static int add_avatar(game *g, avatar_anim *a, const mp_avatar *av, dvec3 eye, const lightfx_frame *lf, float dt,
-                      int *n_op, int n_tr)
+static int add_avatar(game *g, avatar_anim *a, const mp_avatar *av, const limp *lp, dvec3 eye, const lightfx_frame *lf,
+                      float dt, int *n_op, int n_tr)
 {
     if (RENDER_MAX_ENTS - *n_op - n_tr < AVATAR_BOXES) return 0;
     avatar_anim_update(a, av->pos.x, av->pos.z, av->sneaking, av->flying, dt);
@@ -2218,6 +2226,7 @@ static int add_avatar(game *g, avatar_anim *a, const mp_avatar *av, dvec3 eye, c
         avatar_anim_hold(a, &sh);
         if (sh.lie > 0.0f || sh.roll != 0.0f) yaw = av->pose.facing;
     }
+    avatar_anim_limp(a, lp && lp->on ? lp->rot : NULL, dt);
     memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
     const float feet[3] = {(float)(av->pos.x - eye.x), (float)(av->pos.y - eye.y), (float)(av->pos.z - eye.z)};
     float rgb[3] = {1.0f, 1.0f, 1.0f};
@@ -2235,7 +2244,7 @@ static void add_players(game *g, dvec3 eye, double alpha, double now, const ligh
     int count = mp_avatars(g->mp, now, alpha, av, NET_MAX_PLAYERS);
     for (int i = 0; i < count; i++) {
         avatar_anim *a = &g->avatars[av[i].id >= 0 && av[i].id < NET_MAX_PLAYERS ? av[i].id : i];
-        if (!add_avatar(g, a, &av[i], eye, lf, dt, n_op, n_tr)) return;
+        if (!add_avatar(g, a, &av[i], NULL, eye, lf, dt, n_op, n_tr)) return;
     }
 }
 
@@ -2247,7 +2256,7 @@ static void add_npcs(game *g, dvec3 eye, double alpha, double now, const lightfx
         mp_avatar av[NPC_MAX] = {0};
         int n = mp_npcs(g->mp, now, av, NPC_MAX);
         for (int i = 0; i < n; i++)
-            if (!add_avatar(g, &g->npc_anims[av[i].id], &av[i], eye, lf, dt, n_op, n_tr)) return;
+            if (!add_avatar(g, &g->npc_anims[av[i].id], &av[i], NULL, eye, lf, dt, n_op, n_tr)) return;
         return;
     }
     for (int i = 0; i < g->npcs.count; i++) {
@@ -2258,7 +2267,7 @@ static void add_npcs(game *g, dvec3 eye, double alpha, double now, const lightfx
                         .pitch = c->pl.pitch,
                         .dead = c->hl->dead,
                         .pose = c->pl.posture};
-        if (!add_avatar(g, &g->npc_anims[i], &av, eye, lf, dt, n_op, n_tr)) return;
+        if (!add_avatar(g, &g->npc_anims[i], &av, &c->lp, eye, lf, dt, n_op, n_tr)) return;
     }
 }
 
@@ -2303,6 +2312,7 @@ static void self_anim_update(game *g, dvec3 ip, float dt)
         posture_shape sh = posture_get_shape(&pl->posture);
         avatar_anim_hold(&g->self_anim, &sh);
     }
+    avatar_anim_limp(&g->self_anim, g->lp.on ? g->lp.rot : NULL, dt);
 }
 
 /* The yaw the player's figure is built with: where it faces, or once it
@@ -2326,7 +2336,8 @@ static void self_pose(const game *g, avatar_pose *out)
  * the camera and the body drawn under it both go by this. */
 static void self_eyes(const game *g, const avatar_pose *p, float out[3])
 {
-    avatar_self_eyes(p, g->pl.flying ? 0.0f : posture_get_shape(&g->pl.posture).lie, out);
+    float lie = g->pl.flying ? 0.0f : posture_get_shape(&g->pl.posture).lie;
+    avatar_self_eyes(p, g->lp.on ? 1.0f : lie, out); /* limp, the camera stays in the falling head */
 }
 
 /* The player's own body, seen from its eyes: the figure the others see,
@@ -2510,9 +2521,21 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         int lying = !pl->flying && posture_get_shape(&pl->posture).lie > 0.5f, low = body_down(g) || lying;
         if (lying) yaw += 0.5f * (float)MC_PI;
         if (body_down(g)) {
-            head = camera_body_pivot(&g->w, ip, pl->yaw);
-            yaw += g->orbit_yaw;
+            /* Around the head, wherever the fall put it: the ragdoll's, then
+             * the posture's as the figure eases back to it. */
+            avatar_pose hp = {0};
+            self_pose(g, &hp);
+            dvec3 at = dv3(ip.x + (double)hp.at[SK_HEAD][0], ip.y + (double)hp.at[SK_HEAD][1] + 0.15,
+                           ip.z + (double)hp.at[SK_HEAD][2]);
+            head = camera_toward(&g->w, dv3(ip.x, ip.y + 0.5, ip.z), at);
             pitch = -0.6f - g->orbit_pitch;
+            /* Fallen against a wall, the view comes round to the open side
+             * and stays there while it has room. */
+            float want = yaw + g->orbit_yaw + g->down_turn;
+            int front = cm == CAM_FRONT;
+            float got = camera_roomiest(&g->w, head, want, front ? -pitch : pitch, front, (float)g->st.camera_distance);
+            g->down_turn += got - want;
+            yaw = got;
         } else if (low) {
             head = camera_body_pivot(&g->w, ip, pl->yaw);
             pitch = clampf(pl->pitch - 0.6f, -1.4f, -0.2f);

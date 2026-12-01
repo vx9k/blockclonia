@@ -113,4 +113,17 @@ typedef struct {
  * that hold them so each segment's total stays de Leva's. */
 void skel_masses(float kg, sk_mass out[SK_BONES]);
 
+/* The body's flesh as boxes on the bones: what the figure draws (avatar.c
+ * adds the layers) and what the ragdoll collides with. Each sits on bone
+ * `bone`, w wide (x) and d deep (z), spanning y0..y1 along it with its
+ * centre at x and z, in the bone's frame. */
+typedef struct {
+    int bone;
+    float w, d, y0, y1, x, z;
+} sk_box;
+#define SK_FLESH 35
+
+/* Flesh box i, or NULL past the table. */
+const sk_box *skel_flesh(int i);
+
 #endif

@@ -99,6 +99,15 @@ static float vigour(const posture_input *in)
 
 int posture_settled(const posture *p) { return !(p->t < p->dur); }
 
+void posture_land(posture *p, int kind, float facing)
+{
+    p->kind = p->from = posture_lying(kind) ? kind : POSTURE_LIE_BACK;
+    p->t = p->dur = 0.0f;
+    p->crouch = 0.0f;
+    p->facing = isfinite(facing) ? facing : 0.0f;
+    p->fell = 1;
+}
+
 int posture_lying(int kind) { return kind >= POSTURE_LIE_BACK && kind <= POSTURE_LIE_FRONT; }
 
 int posture_long(int kind) { return posture_lying(kind) || kind == POSTURE_CRAWL || kind == POSTURE_PRONE; }

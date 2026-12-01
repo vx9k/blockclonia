@@ -75,6 +75,16 @@ camera_view camera_shoulder(const world *w, float *arm, dvec3 head, float yaw, f
  * 0.8 m ahead of feet along yaw and 0.5 m up, pulled back toward the feet
  * while that point is inside a block. */
 dvec3 camera_body_pivot(const world *w, dvec3 feet, float yaw);
+
+/* The point furthest along from -> to that is out of the blocks (from is
+ * in the air): where to watch a fallen body's head from when it lies
+ * against a block, or the drawn figure reaches into one. */
+dvec3 camera_toward(const world *w, dvec3 from, dvec3 to);
+
+/* Of yaw and its three quarter turns, the one camera_third (with the same
+ * pitch and front) has the longest arm at, up to want: yaw itself while it
+ * has all of want, so the view only turns away from a wall. */
+float camera_roomiest(const world *w, dvec3 head, float yaw, float pitch, int front, float want);
 /* The free camera moved by dt along its look (fwd), its right and straight
  * up, each -1..1, at speed m/s. It passes through everything. */
 dvec3 camera_fly(dvec3 at, float yaw, float pitch, float fwd, float right, float up, float speed, float dt);

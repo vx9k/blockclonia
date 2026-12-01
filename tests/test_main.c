@@ -755,6 +755,37 @@ static void test_camera_shoulder(void)
     tw_free(&o);
 }
 
+/* A head fallen against a step is watched from just out of it, on the
+ * line from the body's middle; with a wall behind the head, the view
+ * swings to a side with room, and keeps a side that has it. */
+static void test_camera_down(void)
+{
+    test_world o = {0}, b = {0};
+    tw_init(&o);
+    tw_init(&b);
+    world_set(&b.w, 0, GROUND, -1, B_STONE, 0);
+    dvec3 hd = camera_toward(&b.w, dv3(0.5, GROUND + 0.5, 0.5), dv3(0.5, GROUND + 0.3, -0.4));
+    CHECK(hd.z >= 0.0 && hd.z < 0.5 && !block_solid(world_get(&b.w, 0, (int)floor(hd.y), (int)floor(hd.z))));
+    dvec3 open = dv3(0.5, GROUND + 0.5, 0.5);
+    CHECK(camera_toward(&b.w, open, dv3(0.5, GROUND + 0.5, 1.5)).z == 1.5);
+    for (int x = -1; x <= 1; x++)
+        for (int y = 0; y < 3; y++) world_set(&b.w, x, GROUND + y, 1, B_STONE, 0); /* a wall at +z, behind yaw 0 */
+    float turned = camera_roomiest(&b.w, open, 0.0f, -0.6f, 0, 4.0f);
+    CHECK(fabsf(remainderf(turned, 0.5f * (float)MC_PI)) < 1e-5f &&
+          fabsf(remainderf(turned, 2.0f * (float)MC_PI)) > 0.1f);
+    float tarm = 0.0f;
+    for (int i = 0; i < 120; i++) (void)camera_third(&b.w, &tarm, open, turned, -0.6f, 0, 4.0f, 1.0f / 60.0f);
+    CHECK(tarm > 3.0f);
+    CHECK(camera_roomiest(&b.w, open, turned, -0.6f, 0, 4.0f) == turned);
+    CHECK(camera_roomiest(&o.w, open, 0.3f, -0.6f, 0, 4.0f) == 0.3f);
+    /* From the front (given the pitch camera_third gets there) the arm
+     * swings out before the face, away from the wall behind. */
+    world_set(&b.w, 0, GROUND, -1, B_AIR, 0); /* the step out of the way */
+    CHECK(camera_roomiest(&b.w, open, 0.0f, 0.6f, 1, 4.0f) == 0.0f);
+    tw_free(&b);
+    tw_free(&o);
+}
+
 static void test_camera_third(void)
 {
     /* F5 cycles first person, behind and in front; the free camera only
@@ -840,6 +871,7 @@ static void test_camera_third(void)
     float barm = 0.0f;
     for (int i = 0; i < 120; i++) (void)camera_third(&b.w, &barm, mid, 0.0f, -0.6f, 0, 4.0f, 1.0f / 60.0f);
     CHECK(barm > 3.0f);
+
     tw_free(&b);
 
     /* In front, a wall before the face shortens the arm the same way; a
@@ -2509,6 +2541,7 @@ static const test_suite SUITES[] = {
     SUITE(test_sprint_sneak),
     SUITE(test_camera),
     SUITE(test_camera_third),
+    SUITE(test_camera_down),
     SUITE(test_camera_shoulder),
     SUITE(test_structure),
     SUITE(test_structure_budget),
@@ -2586,6 +2619,8 @@ static const test_suite SUITES[] = {
     SUITE(test_mobmodel_all),
     SUITE(test_avatar_all),
     SUITE(test_skeleton_all),
+    SUITE(test_ragdoll_all),
+    SUITE(test_limp_all),
     SUITE(test_blood_all),
     SUITE(test_conduction_all),
     SUITE(test_autonomic_all),

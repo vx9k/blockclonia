@@ -92,6 +92,7 @@ typedef struct {
     int pose;            /* posture_kind the body wants to get to (held until it wants another) */
     int down;            /* POSTURE_FREE .. POSTURE_OUT: how far health lets the body up */
     float weak;          /* 0..1 how much the body holds back changes of posture; 0 is full strength */
+    int limp;            /* a ragdoll carries the body (limp.h): physics leaves it where it is put */
 } player_input;
 
 /* A falling block that struck the player during the last step. */

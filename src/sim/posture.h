@@ -63,6 +63,11 @@ void posture_step(posture *p, const posture_input *in, float dt);
 /* The body is in its posture, not moving between two. */
 int posture_settled(const posture *p);
 
+/* A body a ragdoll has let fall comes to rest lying as kind (a
+ * POSTURE_LIE_*), its head toward facing: the posture takes it from there,
+ * already settled, as a fall. */
+void posture_land(posture *p, int kind, float facing);
+
 /* A lying kind: on the back, a side or the front. */
 int posture_lying(int kind);
 

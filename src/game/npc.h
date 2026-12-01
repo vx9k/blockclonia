@@ -9,6 +9,7 @@
 #define MC_NPC_H
 
 #include "health.h"
+#include "limp.h"
 #include "mob.h"
 #include "physics.h"
 #include "save_batch.h"
@@ -22,6 +23,7 @@
 typedef struct {
     player pl;
     health *hl; /* heap: the model keeps seconds of waveforms */
+    limp lp;    /* the ragdoll, once it has gone limp */
 } npc;
 
 typedef struct npcs {

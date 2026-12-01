@@ -30,6 +30,8 @@ typedef struct {
     float crawl;   /* 0..1 the trunk tipped level onto the hands, on top of kneel */
     float prop;    /* 0..1 lying face down, raised onto the forearms */
     float hang;    /* 0..1 sitting on an edge, the legs over it (on top of sit) */
+    quat limp[SK_BONES]; /* every bone's turn in the world while a ragdoll carries the body */
+    float limp_w;        /* 0..1 how far those replace the animated pose */
 } avatar_anim;
 
 /* Moves the stride on by how far the feet went since the last call (a jump
@@ -42,6 +44,14 @@ void avatar_anim_update(avatar_anim *a, double x, double z, int sneaking, int fl
  * guessed from it sneaking. Lying or on its hands, the yaw the figure is
  * built with is the way its head points. */
 void avatar_anim_hold(avatar_anim *a, const posture_shape *s);
+
+/* A body gone limp (ragdoll.h): rot is every bone's turn in the world
+ * (x, y, z, w) and the figure takes it whole; with rot NULL the figure
+ * eases back to its animated pose over AVATAR_LIMP_EASE seconds, so a
+ * body handed back to its posture doesn't jump. Call it after
+ * avatar_anim_hold. */
+#define AVATAR_LIMP_EASE 0.4f
+void avatar_anim_limp(avatar_anim *a, const float rot[SK_BONES][4], float dt);
 
 /* The figure with its feet at feet (relative to the camera), facing yaw
  * (radians; 0 looks toward -z, turning toward +x) with the head pitched up

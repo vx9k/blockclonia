@@ -17,7 +17,10 @@ void npcs_init(npcs *s, uint32_t seed)
 
 void npcs_free(npcs *s)
 {
-    for (int i = 0; i < s->count; i++) mem_free(s->n[i].hl);
+    for (int i = 0; i < s->count; i++) {
+        mem_free(s->n[i].hl);
+        limp_free(&s->n[i].lp);
+    }
     npcs_init(s, s->seed);
 }
 
@@ -48,6 +51,7 @@ void npcs_remove(npcs *s, int i)
 {
     if (i < 0 || i >= s->count) return;
     mem_free(s->n[i].hl);
+    limp_free(&s->n[i].lp);
     s->n[i] = s->n[--s->count];
     s->n[s->count] = (npc){0};
 }
@@ -74,6 +78,7 @@ int npcs_bodies(npcs *s, physics *ph, player **ps, player_input *ins, int n, int
         npc *c = &s->n[i];
         player_input in = {0};
         survival_limit_input(c->hl, &c->pl, &in);
+        in.limp = limp_step(&c->lp, &c->pl, c->hl, ph->w);
         s->sb[i] = survival_capture(&c->pl);
         ph->contact[n].magnet = 0; /* nobody's hands to pick things up with */
         ps[n] = &c->pl;
