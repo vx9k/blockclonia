@@ -51,6 +51,7 @@ typedef struct {
     int pose;            /* --pose: OPTION_POSE_*, 0 for standing */
     const char *give;    /* items to start with: "stone:32,apple:3" */
     const char *mobs;    /* creatures to stand in front of the player: "wolf,boar" */
+    const char *npcs;    /* NPCs to stand in front of the player, each well or hurt: "well,vfib" */
     const char *figures; /* players' figures to stand in front: "walk,run" */
     int no_sound;
     int have_time;       /* --time */

@@ -91,6 +91,10 @@ static const char *injuries_get(int i)
     return i < HEALTH_DEBUG_COUNT ? HEALTH_DEBUG_KINDS[i].name : (i == HEALTH_DEBUG_COUNT ? "vest" : "cpr");
 }
 
+/* --npcs: "well" for a healthy one, or what --hurt takes. */
+static int npc_states_count(void) { return injuries_count() + 1; }
+static const char *npc_states_get(int i) { return i < injuries_count() ? injuries_get(i) : "well"; }
+
 static int creatures_count(void) { return MOB_KINDS; }
 static const char *creatures_get(int i) { return mobs_kind_name(i); }
 
@@ -136,6 +140,8 @@ static const char *shells_get(int i) { return SHELLS[i]; }
 static const value_list L_ITEMS = {"items", "item", "what --give takes, with an optional :COUNT", items_count,
                                    items_get};
 static const value_list L_INJURIES = {"injuries", "injury", "what --hurt takes", injuries_count, injuries_get};
+static const value_list L_NPC_STATES = {"npc-states", "NPC state", "what --npcs takes", npc_states_count,
+                                        npc_states_get};
 static const value_list L_CREATURES = {"creatures", "creature", "what --mobs takes", creatures_count, creatures_get};
 static const value_list L_GAITS = {"gaits", "gait", "what --figures takes", gaits_count, gaits_get};
 static const value_list L_SCREENS = {"screens", "screen", "what --screen opens", screens_count, screens_get};
@@ -145,8 +151,8 @@ static const value_list L_MODES = {"modes", "mode", "what --mode takes", modes_c
 static const value_list L_COLORS = {"colors", "colour setting", "what --color takes", colors_count, colors_get};
 static const value_list L_SHELLS = {"shells", "shell", "what --completions writes for", shells_count, shells_get};
 
-static const value_list *const LISTS[] = {&L_ITEMS,   &L_INJURIES, &L_CREATURES, &L_GAITS,  &L_SCREENS,
-                                          &L_CAMERAS, &L_POSES,    &L_MODES,     &L_COLORS, &L_SHELLS};
+static const value_list *const LISTS[] = {&L_ITEMS,   &L_INJURIES, &L_CREATURES, &L_NPC_STATES, &L_GAITS, &L_SCREENS,
+                                          &L_CAMERAS, &L_POSES,    &L_MODES,     &L_COLORS,     &L_SHELLS};
 #define LIST_COUNT (int)(sizeof LISTS / sizeof LISTS[0])
 
 static int list_find(const value_list *l, const char *v)
@@ -344,6 +350,9 @@ static const option_def OPTS[] = {
      "start with these items, NAME or NAME:COUNT", NULL, "log:8,sand:4", NULL, C_NONE, A_NONE, 1},
     {"mobs", "LIST", G_PLAY, OPT_LIST, F(mobs), 0, 255, &L_CREATURES, NULL, NULL,
      "stand these creatures 4 m in front of you", NULL, "wolf,boar", NULL, C_NONE, A_NONE, 0},
+    {"npcs", "LIST", G_PLAY, OPT_LIST, F(npcs), 0, 255, &L_NPC_STATES, NULL, NULL,
+     "stand NPCs 4 m in front of you, one per name: well, or an injury --hurt takes", NULL, "well,vfib", NULL,
+     C_NONE, A_NONE, 0},
     {"figures", "LIST", G_PLAY, OPT_LIST, F(figures), 0, 255, &L_GAITS, NULL, NULL,
      "stand players' figures 4 m in front of you, moving on the spot", NULL, "walk,run", NULL, C_NONE, A_NONE, 0},
     {"hurt", "LIST", G_PLAY, OPT_LIST, F(hurt), 0, 255, &L_INJURIES, NULL, NULL,

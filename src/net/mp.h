@@ -62,6 +62,8 @@ typedef struct {
     /* The host's world database, where joined players are kept by
      * identity key (NULL: not saved, and a client). */
     struct save_db *db;
+    /* The NPCs the host simulates beside its players (NULL: none). */
+    struct npcs *npcs;
 } mp_world;
 
 /* Inventory operations a client sends; the host applies the same call. */

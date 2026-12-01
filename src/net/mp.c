@@ -4,6 +4,7 @@
 #include "log.h"
 #include "mem.h"
 #include "netkeys.h"
+#include "npc.h"
 #include "save.h"
 #include "save_batch.h"
 #include "save_db.h"
@@ -765,14 +766,18 @@ void mp_host_step(mp *m, const player_input *local_in)
         ins[n] = in;
         who[n++] = id;
     }
+    /* The NPCs step with the players, after them: hit by the same falling
+     * blocks, blows, bullets and creatures. */
+    int np = n;
+    if (m->ctx.npcs) n = npcs_bodies(m->ctx.npcs, m->ctx.ph, ps, ins, n, PHYS_MAX_PLAYERS);
     physics_step_players(m->ctx.ph, ps, ins, n);
     m->tn = n;
     for (int k = 0; k < n; k++) {
-        health *h = k ? m->r[who[k]].hl : m->ctx.hl;
+        health *h = k >= np ? m->ctx.npcs->n[k - np].hl : k ? m->r[who[k]].hl : m->ctx.hl;
         int prey = mode_body(ps[k]->mode) && !h->dead; /* creatures leave creative and spectators alone */
         m->tpl[k] = prey ? ps[k] : NULL;
         m->thl[k] = prey ? h : NULL;
-        inventory *inv = k ? &m->r[who[k]].inv : m->ctx.inv;
+        inventory *inv = k >= np ? NULL : k ? &m->r[who[k]].inv : m->ctx.inv;
         const item_stack *held = inv ? inv_held(inv) : NULL;
         mob_sense *se = &m->tsense[k];
         se->level = lightfx_seen(m->ctx.w, ps[k]->pos.x, ps[k]->pos.y + PLAYER_EYE, ps[k]->pos.z,
@@ -782,7 +787,8 @@ void mp_host_step(mp *m, const player_input *local_in)
         combat_targets t = {m->tpl, m->thl, m->tn, m->tsense};
         combat_creatures(m->ctx.cb, m->ctx.mobs, m->ctx.ph, &t, thermo_daylight(m->ctx.th));
     }
-    for (int k = 1; k < n; k++) {
+    if (m->ctx.npcs) npcs_live(m->ctx.npcs, m->ctx.ph, m->ctx.w, m->ctx.th, m->ctx.mobs, thermo_daylight(m->ctx.th));
+    for (int k = 1; k < np; k++) {
         remote *r = &m->r[who[k]];
         health_env env = {0};
         survival_env(m->ctx.w, &r->pl, &sb[k], r->actions, &env);

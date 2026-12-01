@@ -30,6 +30,7 @@
 #include "mp.h"
 #include "net.h"
 #include "netkeys.h"
+#include "npc.h"
 #include "options.h"
 #include "os.h"
 #include "paths.h"
@@ -108,8 +109,9 @@ typedef struct {
     int ui_backspace;
     char text[16];      /* printable ASCII typed this frame, for text fields */
     int text_len;
-    /* Multiplayer chat line being typed (T). */
+    /* The chat and command line being typed (T). */
     int mp_active;      /* in a multiplayer session: T opens the chat */
+    int playing;        /* in a world of one's own: T opens the command line */
     int chat_open, chat_send;
     char chat[NET_CHAT_MAX + 1];
     int chat_len;
@@ -285,7 +287,7 @@ static void key_cb(SDL_Window *win, int key, int sc, int action, int mods)
         g_in.vest_key = TREAT_DEFIB_SYNC;
     } else if (key == SDL_SCANCODE_MINUS || key == SDL_SCANCODE_EQUALS) {
         g_in.vest_key = key == SDL_SCANCODE_EQUALS ? TREAT_CPR_DEEPER : TREAT_CPR_SHALLOWER;
-    } else if (key == SDL_SCANCODE_T && g_in.mp_active) {
+    } else if (key == SDL_SCANCODE_T && (g_in.mp_active || g_in.playing)) {
         g_in.chat_open = 2; /* 2: the T itself must not be typed */
         g_in.chat_len = 0;
         g_in.chat[0] = '\0';
@@ -414,6 +416,7 @@ typedef struct {
     const thermo *th;
     save_db *db;
     mp *const *mp; /* the session, if hosting: its players are saved too */
+    const npcs *npcs; /* NULL on a client */
 } save_ctx;
 
 /* The world's on_save hook: the player goes into the batch that saves
@@ -433,6 +436,10 @@ static int save_player(void *user, save_batch *b)
     }
     if (*sc->mp && mp_save_players(*sc->mp, b) != 0) {
         log_warn("could not save the other players");
+        return -1;
+    }
+    if (sc->npcs && npcs_save(sc->npcs, b) != 0) {
+        log_warn("could not save the NPCs");
         return -1;
     }
     return 0;
@@ -494,6 +501,45 @@ static void place_mobs(mobs *ms, const world *w, const player *p, const char *li
         else kinds[n++] = k;
     }
     for (int i = 0; i < n; i++) mobs_add_ahead(ms, w, p, kinds[i], 4.0, 2.5 * (i - (n - 1) * 0.5));
+}
+
+static void apply_hurt(health *h, const char *list);
+
+/* An NPC 4 m in front of p (aside metres to its right), well or with the
+ * injuries in `hurt` (what --hurt takes, comma separated). Returns its
+ * index, or -1 when there are already NPC_MAX. */
+static int place_npc(npcs *s, const world *w, const player *p, double aside, const char *hurt)
+{
+    int i = npcs_add_ahead(s, w, p, 4.0, aside);
+    if (i >= 0 && hurt && *hurt && strcmp(hurt, "well") != 0) apply_hurt(s->n[i].hl, hurt);
+    return i;
+}
+
+/* --npcs: a comma list, one NPC per name, side by side. */
+static void place_npcs(npcs *s, const world *w, const player *p, const char *list)
+{
+    char buf[256] = {0};
+    snprintf(buf, sizeof buf, "%s", list);
+    char *save = NULL, *names[NPC_MAX] = {0};
+    int n = 0;
+    for (char *t = strtok_r(buf, ",", &save); t && n < NPC_MAX; t = strtok_r(NULL, ",", &save)) names[n++] = t;
+    for (int i = 0; i < n; i++) place_npc(s, w, p, 2.0 * (i - (n - 1) * 0.5), names[i]);
+}
+
+/* What blows, bullets and creatures can find in single player: the player
+ * (index 0), then the NPCs; NULL where a body can't be hit (dead, or the
+ * player without one). Returns how many. */
+static int sp_targets_of(player *pl, health *hl, npcs *s, player **tp, health **th)
+{
+    int prey = mode_body(pl->mode) && !hl->dead, n = 1;
+    tp[0] = prey ? pl : NULL;
+    th[0] = prey ? hl : NULL;
+    for (int i = 0; i < s->count && n < PHYS_MAX_PLAYERS; i++, n++) {
+        int live = !s->n[i].hl->dead;
+        tp[n] = live ? &s->n[i].pl : NULL;
+        th[n] = live ? s->n[i].hl : NULL;
+    }
+    return n;
 }
 
 /* A --figures figure: where it stands and how it moves. */
@@ -705,6 +751,8 @@ typedef struct {
     world w;
     physics ph;
     mobs mobs;                /* creatures (simulated here unless this is a client) */
+    npcs npcs;                /* other people (simulated here unless this is a client) */
+    avatar_anim npc_anims[NPC_MAX];
     lamps lamps;              /* lights that move, for the light jobs */
     combat cb;                /* blows and bullets in flight */
     thermo *th;
@@ -783,6 +831,8 @@ typedef struct {
     vec3 look;
     ray_hit hit;
 } game;
+
+static int sp_targets(game *g, player **tp, health **th) { return sp_targets_of(&g->pl, &g->hl, &g->npcs, tp, th); }
 
 static game g_game;
 
@@ -1189,7 +1239,7 @@ static void open_world(game *g, const char *dir, int backdrop)
     g->w.glow = lamps_glow;
     g->w.glow_user = &g->lamps;
     g->w.on_column_unload = on_column_unload;
-    g->sc = (save_ctx){&g->w, &g->ph, &g->pl, &g->inv, &g->hl, g->th, g->db, &g->mp};
+    g->sc = (save_ctx){&g->w, &g->ph, &g->pl, &g->inv, &g->hl, g->th, g->db, &g->mp, &g->npcs};
     log_set_fatal_hook(save_on_fatal, &g->sc);
     renderer_bind_world(g->rd, &g->w);
 
@@ -1242,6 +1292,9 @@ static void open_world(game *g, const char *dir, int backdrop)
     restart_blood(g);
     mobs_init(&g->mobs, g->seed ^ 0x5EEDB0A5u);
     if (o->mobs && !backdrop) place_mobs(&g->mobs, &g->w, &g->pl, o->mobs);
+    npcs_init(&g->npcs, g->seed ^ 0x4E9C5EEDu);
+    if (!backdrop && !o->demo && g->db && npcs_load(&g->npcs, g->db) < 0) log_warn("could not read the saved NPCs");
+    if (o->npcs && !backdrop) place_npcs(&g->npcs, &g->w, &g->pl, o->npcs);
     if (o->figures && !backdrop) g->nfigs = place_figures(g->figs, &g->pl, o->figures);
     combat_init(&g->cb, g->seed ^ 0xC0BA7u);
     recoil_init(&g->rc, g->seed ^ 0x2EC011u);
@@ -1277,6 +1330,7 @@ static void close_world(game *g)
     g_in.mp_active = g_in.chat_open = 0;
     g->client = 0;
     world_destroy(&g->w); /* waits for the jobs and hands the meshes back to the renderer */
+    npcs_free(&g->npcs);
     save_db_close(g->db);
     g->db = NULL;
     physics_destroy(&g->ph);
@@ -1315,7 +1369,8 @@ static mp_world mp_ctx(game *g)
 {
     static char known[PATHS_MAX + 32];
     key_path(g, "known_players", known, sizeof known);
-    return (mp_world){&g->w, &g->ph, g->th, g->fx, &g->pl, &g->hl, &g->inv, g->seed, known, &g->mobs, &g->cb, g->db};
+    return (mp_world){&g->w,   &g->ph, g->th,    g->fx,  &g->pl, &g->hl,  &g->inv,
+                      g->seed, known,  &g->mobs, &g->cb, g->db,  &g->npcs};
 }
 
 /* Opens the world being played to other players. */
@@ -1358,7 +1413,8 @@ static void open_remote_world(game *g, uint32_t seed)
     lamps_init(&g->lamps, thermo_glow, g->th);
     g->w.glow = lamps_glow;
     g->w.glow_user = &g->lamps;
-    g->sc = (save_ctx){&g->w, &g->ph, &g->pl, &g->inv, &g->hl, g->th, NULL, &g->mp};
+    g->sc = (save_ctx){&g->w, &g->ph, &g->pl, &g->inv, &g->hl, g->th, NULL, &g->mp, NULL};
+    npcs_init(&g->npcs, seed); /* the host's are drawn from what it sends */
     renderer_bind_world(g->rd, &g->w);
     memset(&g->pl, 0, sizeof g->pl);
     inv_init(&g->inv);
@@ -1594,6 +1650,56 @@ static void update_discord(game *g)
 
 /* Menus, focus, the inventory screen opening and closing, and what that
  * freezes. */
+/* A line for the HUD, shown for a few seconds. */
+static void notice(game *g, const char *text)
+{
+    snprintf(g->hs.msg, sizeof g->hs.msg, "%s", text);
+    g->hs.msg_age = 0.0f;
+}
+
+/* "/npc [injuries]": an NPC where the crosshair points (up to 32 m away,
+ * else 4 m ahead), well or with the injuries --hurt takes, comma
+ * separated. "/npc clear" takes them all away. */
+static void npc_command(game *g, const char *args)
+{
+    if (g->client) {
+        notice(g, "Only the host can place NPCs");
+        return;
+    }
+    if (!strcmp(args, "clear")) {
+        while (g->npcs.count) npcs_remove(&g->npcs, g->npcs.count - 1);
+        notice(g, "NPCs cleared");
+        return;
+    }
+    char buf[NET_CHAT_MAX + 1] = {0}, *save = NULL;
+    snprintf(buf, sizeof buf, "%s", args);
+    for (const char *t = strtok_r(buf, ",", &save); t; t = strtok_r(NULL, ",", &save))
+        if (strcmp(t, "well") != 0 && strcmp(t, "vest") != 0 && strcmp(t, "cpr") != 0 && health_debug_find(t) < 0) {
+            char line[96] = {0};
+            snprintf(line, sizeof line, "No injury called '%.40s' (see blockclonia --list)", t);
+            notice(g, line);
+            return;
+        }
+    ray_hit hit = physics_raycast(&g->w, g->eye, g->look, 32.0);
+    int i = -1;
+    if (hit.hit) {
+        double x = hit.block.x + 0.5, z = hit.block.z + 0.5;
+        i = npcs_add(&g->npcs, &g->w, x, z, (float)atan2(g->pl.pos.x - x, -(g->pl.pos.z - z)));
+        if (i >= 0 && *args) apply_hurt(g->npcs.n[i].hl, args);
+    } else {
+        i = place_npc(&g->npcs, &g->w, &g->pl, 0.0, args);
+    }
+    notice(g, i < 0 ? "No room for another NPC (8 at most)" : "NPC placed");
+}
+
+/* A command typed on the chat line; 0 if it isn't one of the game's. */
+static int game_command(game *g, const char *text)
+{
+    if (strncmp(text, "/npc", 4) != 0 || (text[4] != '\0' && text[4] != ' ')) return 0;
+    npc_command(g, text[4] ? text + 5 : "");
+    return 1;
+}
+
 static void frame_menus(game *g, double dt)
 {
     if (g_in.lost_focus) {
@@ -1847,13 +1953,20 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
         if (g->mp) {
             mp_host_step(g->mp, in);
         } else {
-            physics_step(&g->ph, &g->pl, in);
+            /* The NPCs step with the player, after it. */
+            player *ps[PHYS_MAX_PLAYERS] = {&g->pl};
+            player_input ins[PHYS_MAX_PLAYERS] = {*in};
+            int n = npcs_bodies(&g->npcs, &g->ph, ps, ins, 1, PHYS_MAX_PLAYERS);
+            physics_step_players(&g->ph, ps, ins, n);
             if (!g->backdrop) {
-                /* Creatures leave a body-less player (creative, spectator) alone. */
-                int prey = mode_body(g->pl.mode) && !g->hl.dead;
-                player *tp[1] = {prey ? &g->pl : NULL};
-                health *th[1] = {prey ? &g->hl : NULL};
-                combat_targets t = {tp, th, 1, &me};
+                player *tp[PHYS_MAX_PLAYERS] = {0};
+                health *th[PHYS_MAX_PLAYERS] = {0};
+                mob_sense sense[PHYS_MAX_PLAYERS] = {me};
+                int nt = sp_targets(g, tp, th);
+                for (int k = 1; k < nt; k++)
+                    sense[k].level = lightfx_seen(&g->w, ps[k]->pos.x, ps[k]->pos.y + PLAYER_EYE, ps[k]->pos.z,
+                                                  thermo_daylight(g->th), 0, &sense[k].fire);
+                combat_targets t = {tp, th, nt, sense};
                 combat_creatures(&g->cb, &g->mobs, &g->ph, &t, thermo_daylight(g->th));
             }
         }
@@ -1875,6 +1988,7 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
             fx_splash(g->fx, g->ph.splash_pos[k], (double)g->ph.splash_speed[k]);
         sound_step_events(g);
         if (mode_body(g->pl.mode)) health_step(&g->hl, &env, PHYS_DT);
+        if (!g->mp) npcs_live(&g->npcs, &g->ph, &g->w, g->th, &g->mobs, thermo_daylight(g->th));
         g->acc -= PHYS_DT;
         steps++;
     }
@@ -1971,9 +2085,12 @@ static void frame_interact(game *g, double dt)
     if (!g->backdrop && !g->in_menu) {
         /* A creature or player in reach takes the blow instead of the block
          * behind it; the rifle fires on right-click. */
-        player *tp[1] = {&g->pl};
-        health *th[1] = {&g->hl};
-        combat_targets t = g->mp ? mp_targets(g->mp) : (combat_targets){tp, th, 1, NULL};
+        player *tp[PHYS_MAX_PLAYERS] = {0};
+        health *th[PHYS_MAX_PLAYERS] = {0};
+        int nt = sp_targets(g, tp, th);
+        tp[0] = &g->pl; /* the one striking, whatever its mode */
+        th[0] = &g->hl;
+        combat_targets t = g->mp ? mp_targets(g->mp) : (combat_targets){tp, th, nt, NULL};
         double block_d = g->hit.hit ? dv3_len(dv3(g->hit.block.x + 0.5 - g->eye.x, g->hit.block.y + 0.5 - g->eye.y,
                                                   g->hit.block.z + 0.5 - g->eye.z))
                                     : 5.0;
@@ -2075,32 +2192,53 @@ static float figure_light(game *g, const lightfx_frame *lf, dvec3 eye, dvec3 p, 
 
 /* The other players as figures, among the opaque entities (which come
  * before the translucent ones). */
+/* One person's figure, held the way the body is: kneeling, sitting,
+ * lying, its head along the way it faces once it is down. 0 when there
+ * is no room left for it. */
+static int add_avatar(game *g, avatar_anim *a, const mp_avatar *av, dvec3 eye, const lightfx_frame *lf, float dt,
+                      int *n_op, int n_tr)
+{
+    if (RENDER_MAX_ENTS - *n_op - n_tr < AVATAR_BOXES) return 0;
+    avatar_anim_update(a, av->pos.x, av->pos.z, av->sneaking, av->flying, dt);
+    posture_shape sh = posture_get_shape(&av->pose);
+    float yaw = av->yaw, pitch = av->pitch * (1.0f - sh.lie);
+    if (!av->flying) {
+        avatar_anim_hold(a, &sh);
+        if (sh.lie > 0.0f || sh.roll != 0.0f) yaw = av->pose.facing;
+    }
+    memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
+    const float feet[3] = {(float)(av->pos.x - eye.x), (float)(av->pos.y - eye.y), (float)(av->pos.z - eye.z)};
+    float rgb[3] = {1.0f, 1.0f, 1.0f};
+    float lit = figure_light(g, lf, eye, dv3(av->pos.x, av->pos.y + 1.0, av->pos.z), rgb);
+    int k = avatar_build(a, feet, yaw, pitch, av->dead, lit, g->ents + *n_op, AVATAR_BOXES);
+    entity_shine(g->ents + *n_op, k, rgb);
+    *n_op += k;
+    return 1;
+}
+
 static void add_players(game *g, dvec3 eye, double alpha, double now, const lightfx_frame *lf, float dt, int *n_op,
                         int n_tr)
 {
     mp_avatar av[NET_MAX_PLAYERS];
     int count = mp_avatars(g->mp, now, alpha, av, NET_MAX_PLAYERS);
     for (int i = 0; i < count; i++) {
-        int room = RENDER_MAX_ENTS - *n_op - n_tr;
-        if (room < AVATAR_BOXES) return;
         avatar_anim *a = &g->avatars[av[i].id >= 0 && av[i].id < NET_MAX_PLAYERS ? av[i].id : i];
-        avatar_anim_update(a, av[i].pos.x, av[i].pos.z, av[i].sneaking, av[i].flying, dt);
-        /* Held the way the host says the body is: kneeling, sitting,
-         * lying, its head along the way it faces once it is down. */
-        posture_shape sh = posture_get_shape(&av[i].pose);
-        float yaw = av[i].yaw, pitch = av[i].pitch * (1.0f - sh.lie);
-        if (!av[i].flying) {
-            avatar_anim_hold(a, &sh);
-            if (sh.lie > 0.0f || sh.roll != 0.0f) yaw = av[i].pose.facing;
-        }
-        memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
-        const float feet[3] = {(float)(av[i].pos.x - eye.x), (float)(av[i].pos.y - eye.y),
-                               (float)(av[i].pos.z - eye.z)};
-        float rgb[3] = {1.0f, 1.0f, 1.0f};
-        float lit = figure_light(g, lf, eye, dv3(av[i].pos.x, av[i].pos.y + 1.0, av[i].pos.z), rgb);
-        int k = avatar_build(a, feet, yaw, pitch, av[i].dead, lit, g->ents + *n_op, AVATAR_BOXES);
-        entity_shine(g->ents + *n_op, k, rgb);
-        *n_op += k;
+        if (!add_avatar(g, a, &av[i], eye, lf, dt, n_op, n_tr)) return;
+    }
+}
+
+/* The NPCs simulated here, between their last two steps. */
+static void add_npcs(game *g, dvec3 eye, double alpha, const lightfx_frame *lf, float dt, int *n_op, int n_tr)
+{
+    for (int i = 0; i < g->npcs.count; i++) {
+        const npc *c = &g->npcs.n[i];
+        mp_avatar av = {.id = i,
+                        .pos = dv3_lerp(c->pl.prev_pos, c->pl.pos, alpha),
+                        .yaw = c->pl.yaw,
+                        .pitch = c->pl.pitch,
+                        .dead = c->hl->dead,
+                        .pose = c->pl.posture};
+        if (!add_avatar(g, &g->npc_anims[i], &av, eye, lf, dt, n_op, n_tr)) return;
     }
 }
 
@@ -2472,6 +2610,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
                       &n_op, &n_tr);
     if (g->mp) add_players(g, v.eye, alpha, now, &v.lfx, (float)dt, &n_op, n_tr);
     if (!on_title) {
+        add_npcs(g, v.eye, alpha, &v.lfx, (float)dt, &n_op, n_tr);
         add_figures(g, v.eye, &v.lfx, (float)dt, &n_op, n_tr);
         if (cm == CAM_FIRST && mode_hands(g->pl.mode) && !g->hl.dead) {
             add_self(g, v.eye, alpha, &v.lfx, (float)dt, &n_op, n_tr);
@@ -2886,7 +3025,7 @@ static void cursor_ui(const game *g, const ui *u, int fb_w, int fb_h, float *mx,
 static void draw_chat(const game *g, ui *u, int fb_h)
 {
     const mp_chat_line *lines = NULL;
-    int n = mp_chat(g->mp, &lines);
+    int n = g->mp ? mp_chat(g->mp, &lines) : 0;
     double now = clock_s();
     float y = (float)fb_h / u->scale - 64.0f;
     if (g_in.chat_open) {
@@ -2973,7 +3112,7 @@ static int draw_overlay(game *g, double dt, double alpha)
         if (ir.crafted >= 0) sound_play(g->snd, SND_CRAFT, NULL, 0, 0.8f);
         else if (ir.changed) sound_play(g->snd, SND_UI_CLICK, NULL, 0, 0.5f);
     }
-    if (g->mp && !on_title) draw_chat(g, &u, fb_h);
+    if ((g->mp || g_in.chat_open) && !on_title) draw_chat(g, &u, fb_h);
     if (on_title && g->note[0] && g->in_menu)
         ui_text_shadow(&u, 32, (float)fb_h / u.scale - 24.0f, 1, ui_rgba(255, 140, 120, 255), g->note);
     if (g_in.debug && !on_title) draw_debug(g, &u, fb_w, fb_h, alpha);
@@ -3198,8 +3337,13 @@ int main(int argc, char **argv)
                 g_in.screen = SCREEN_TITLE;
             }
         }
+        g_in.playing = !g->backdrop && !g->client;
         if (g_in.chat_send) {
-            if (g->mp && g_in.chat_len) mp_say(g->mp, g_in.chat);
+            int ours = g_in.chat_len && g_in.chat[0] == '/' && game_command(g, g_in.chat);
+            if (g_in.chat_len && !ours) {
+                if (g->mp) mp_say(g->mp, g_in.chat);
+                else notice(g, "Commands: /npc [injuries], /npc clear");
+            }
             g_in.chat_open = g_in.chat_send = g_in.chat_len = 0;
             g_in.chat[0] = '\0';
         }

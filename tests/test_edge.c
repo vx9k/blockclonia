@@ -477,7 +477,7 @@ static void test_edge_host(void)
         nc_keypair_new(&kp[i]);
         net_test_add_player(n, i + 1, i ? "B" : "A", kp[i].pk);
     }
-    mp_world ctx = {&t.w, &t.ph, th, fx, &pl, hl, &inv, 1, NULL, NULL, NULL, NULL};
+    mp_world ctx = {&t.w, &t.ph, th, fx, &pl, hl, &inv, 1, NULL, NULL, NULL, NULL, NULL};
     mp *m = mp_create(n, &ctx);
     mp_poll(m, 0.0);
     const player_input idle = {0};
