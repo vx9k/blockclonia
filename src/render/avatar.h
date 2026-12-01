@@ -1,4 +1,4 @@
-/* The players' figure: a skeleton of boxes at adult proportions (segment
+/* The players' figure: boxes on the skeleton of skeleton.h (segment
  * lengths as fractions of a 1.75 m height, after Drillis & Contini) in a
  * bare linen base layer, posed from joint angles measured in human gait
  * studies. It walks, runs and sneaks at the speed it is moved, with the
@@ -11,22 +11,9 @@
 
 #include "entity.h"
 #include "posture.h"
+#include "skeleton.h"
 
-/* The bones, parents before children; arms and legs run right then left. */
-enum {
-    AV_PELVIS = 0,
-    AV_SPINE = 1,
-    AV_CHEST = 2,
-    AV_NECK = 3,
-    AV_HEAD = 4,
-    AV_SHOULDER_R = 5, /* then elbow, wrist, fingers, thumb */
-    AV_SHOULDER_L = 10,
-    AV_HIP_R = 15, /* then knee, ankle */
-    AV_HIP_L = 18,
-    AVATAR_BONES = 21
-};
-#define AVATAR_BOXES 29
-#define AVATAR_HEIGHT 1.75f /* m, to the crown */
+#define AVATAR_BOXES 35
 
 /* How a figure is moving, kept between frames. */
 typedef struct {
@@ -78,8 +65,8 @@ int avatar_build_self(const avatar_anim *a, const float eye[3], float feet_y, fl
  * feet, and how it is turned; and where its eyes are. For what follows
  * the body as it moves, such as the wounds bleeding. */
 typedef struct {
-    float at[AVATAR_BONES][3];
-    quat q[AVATAR_BONES];
+    float at[SK_BONES][3];
+    quat q[SK_BONES];
     float eyes[3];
 } avatar_pose;
 
@@ -98,6 +85,12 @@ void avatar_self_eyes(const avatar_pose *p, float lie, float out[3]);
  * `bone` of the posed figure p. */
 void avatar_pose_map(const avatar_pose *p, int bone, const float at[3], const float dir[3], float at_out[3],
                      float dir_out[3]);
+
+/* Every bone's joint angles for the figure posed as avatar_build poses
+ * it, in degrees about the bone's x, y and z as skeleton.h measures them;
+ * the root's are its turn and dip. For the tests that hold every posture
+ * and gait to the joints' normal ranges. */
+void avatar_angles(const avatar_anim *a, float pitch, float out[SK_BONES][3]);
 
 /* The bone box i hangs from, and a bone's parent (-1 for the pelvis); for
  * the tests that look for boxes passing into each other. */

@@ -239,7 +239,12 @@ joins the postures:
 - **The skeleton is data**: bones, parents, rest offsets, joint types
   and limits, and which anatomical DOFs each joint carries. Slice R1
   refines it (three-part spine, jaw, scapulae, pronation, wrist and
-  hand rays, toes) and the avatar draws from it.
+  hand rays, toes) and the avatar draws from it. The four fingers are
+  one ray, as the box hand has one finger box; posturing curls them
+  together. Height stays 1.75 m for every body, so the figure, the eyes
+  and collision stay as they are; the mass (60–90 kg, drawn per body
+  with the rest of its constitution) scales every segment's mass and
+  inertia.
 - **The posture tables of §1.3 are the tracking controller's target**.
   #132's motor pathways drive the muscles toward them while the player
   is in control, and the involuntary drive takes over when control is
@@ -266,7 +271,7 @@ next (as #122's slices are).
 | P4 | #123 | Sitting on an edge; posture in multiplayer (the save already keeps it, since P1) |
 | N1 | #132 | NPCs as test dummies: a player's body and the whole health model with no one at the keys; `--npcs`, `/npc` at the crosshair; saved with the world; stepped by the host. Their multiplayer sync, the K menu on them and their blood are N1b |
 | N1b | #132 | NPCs sent to clients in snapshots and drawn there; the K debug menu works on the nearest NPC within 5 m; bleeding NPCs leave blood like the player |
-| R1 | #132 | The refined skeleton as data, de Leva masses and inertias; the avatar draws from it; posture tables retargeted (fixes the head parting from the torso while getting up) |
+| R1 | #132 | The skeleton as data (`skeleton.c`): 28 bones with a three-part spine, jaw, shoulder girdles, pronation, a two-way wrist, the fingers as one ray with knuckle and middle joints, a thumb and toes; joint types, axes and AAOS ranges; de Leva masses and inertias scaled to each body's own mass. The avatar draws from it, and every posture and gait is held within the ranges |
 | R2 | #132 | Featherstone ABA passive ragdoll: falls, primary flaccidity at death, voxel contacts, impact impulses; collapse camera follows its head; cost measured |
 | H1 | #123 | Handling another body, on the R2 ragdoll: dragging by one or both wrists or ankles, the rescue drag under the armpits, carrying over the shoulders, and rolling it into the recovery position (replaces P4b). It costs the rescuer effort (watts, heart rate, fatigue), can hurt the body moved (scrapes, head bumps, wrenched joints, a spine injury made worse), and depends on the ground and the load; synced in multiplayer |
 | R3 | #132 | Hill-type muscles, activation, fatigue and energy; voluntary tracking of the postures and gait at today's responsiveness |

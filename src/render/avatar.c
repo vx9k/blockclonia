@@ -7,64 +7,34 @@
 
 /* Frame: x is the figure's right, y up, -z forward, metres, origin under
  * the feet. A bone turns about its joint by XYZ Euler angles (the matrix
- * is Rx Ry Rz); positive x turns a hanging limb forward, so hip, shoulder
- * and elbow flexion are positive and knee flexion negative. */
+ * is Rx Ry Rz) in skeleton.h's signs: positive x turns a hanging limb
+ * forward, so hip, shoulder and elbow flexion are positive and knee
+ * flexion negative. */
 
 #define PI_F 3.14159265f
 #define DEG (PI_F / 180.0f)
 
-/* Joint heights and segment lengths as fractions of the height (Drillis &
- * Contini 1966, as tabulated in Winter, Biomechanics and Motor Control of
- * Human Movement). */
-#define HIP_Y (0.530f * AVATAR_HEIGHT)
-#define KNEE_Y (0.285f * AVATAR_HEIGHT)
-#define ANKLE_Y (0.039f * AVATAR_HEIGHT)
-#define SHOULDER_Y (0.818f * AVATAR_HEIGHT)
-#define CHIN_Y (0.870f * AVATAR_HEIGHT)
-#define UPPER_ARM (0.186f * AVATAR_HEIGHT)
-#define FOREARM (0.146f * AVATAR_HEIGHT)
-#define FOOT_LEN (0.152f * AVATAR_HEIGHT)
-#define SHOULDER_W (0.259f * AVATAR_HEIGHT) /* between the shoulder joints' outer edges */
-#define HIP_W (0.191f * AVATAR_HEIGHT)
-#define HEAD_H (AVATAR_HEIGHT - CHIN_Y)
-#define THIGH (HIP_Y - KNEE_Y)
-#define SHANK (KNEE_Y - ANKLE_Y)
-#define CHEST_AT 0.29f                           /* chest joint above the hips */
-#define CHEST_TOP (SHOULDER_Y - HIP_Y - CHEST_AT) /* shoulder joints in the chest's frame */
-#define HEEL 0.065f                              /* the ankle sits this far forward of the heel */
-
-static const struct {
-    int parent;
-    float at[3];
-} BONES[AVATAR_BONES] = {
-    [AV_PELVIS] = {-1, {0.0f, HIP_Y, 0.0f}},
-    [AV_SPINE] = {AV_PELVIS, {0.0f, 0.12f, 0.0f}},
-    [AV_CHEST] = {AV_SPINE, {0.0f, CHEST_AT - 0.12f, 0.0f}},
-    [AV_NECK] = {AV_CHEST, {0.0f, CHEST_TOP + 0.04f, 0.0f}},
-    [AV_HEAD] = {AV_NECK, {0.0f, CHIN_Y - SHOULDER_Y - 0.04f, 0.0f}},
-#define ARM(s, sx)                                                                          \
-    [AV_SHOULDER_##s] = {AV_CHEST, {(sx) * (SHOULDER_W * 0.5f - 0.025f), CHEST_TOP, 0.0f}}, \
-    [AV_SHOULDER_##s + 1] = {AV_SHOULDER_##s, {0.0f, -UPPER_ARM, 0.0f}},                    \
-    [AV_SHOULDER_##s + 2] = {AV_SHOULDER_##s + 1, {0.0f, -FOREARM, 0.0f}},                  \
-    [AV_SHOULDER_##s + 3] = {AV_SHOULDER_##s + 2, {0.0f, -0.1f, 0.004f}},                   \
-    [AV_SHOULDER_##s + 4] = {AV_SHOULDER_##s + 2, {(sx) * -0.012f, -0.025f, -0.04f}}
-    ARM(R, 1.0f),
-    ARM(L, -1.0f),
-#undef ARM
-/* The hip joints sit inside the pelvis box, so the thighs clear the
-     * hands hanging beside them. */
-#define LEG(s, sx)                                                           \
-    [AV_HIP_##s] = {AV_PELVIS, {(sx) * (HIP_W * 0.5f - 0.02f), 0.0f, 0.0f}}, \
-    [AV_HIP_##s + 1] = {AV_HIP_##s, {0.0f, -THIGH, 0.0f}}, [AV_HIP_##s + 2] = {AV_HIP_##s + 1, {0.0f, -SHANK, 0.0f}}
-    LEG(R, 1.0f),
-    LEG(L, -1.0f),
-#undef LEG
-};
+#define HIP_Y SK_HIP_Y
+#define ANKLE_Y SK_ANKLE_Y
+#define SHOULDER_Y SK_SHOULDER_Y
+#define CHIN_Y SK_CHIN_Y
+#define UPPER_ARM SK_UPPER_ARM
+#define FOREARM SK_FOREARM
+#define FOOT_LEN SK_FOOT_LEN
+#define HEAD_H SK_HEAD_H
+#define THIGH SK_THIGH
+#define SHANK SK_SHANK
+#define CHEST_TOP SK_CHEST_TOP
+#define HEEL SK_HEEL
+#define TOES SK_TOES
+/* The shirt's hem and the chest box's lower edge, above the hips. */
+#define HEM 0.12f
+#define RIBS 0.29f
 
 /* The boxes: a bone, width (x) and depth (z), the span y0..y1 along the
  * bone, the centre's x and z, and the layers. The chest is 0.30 m across
  * at the armpits and the shoulder joints sit outside it, so the upper arms
- * clear the ribs. */
+ * clear the ribs. The jaw sits inside the face until it opens. */
 /* Laid out by hand: clang-format versions disagree on the braces inside ARM and LEG. */
 /* clang-format off */
 #define SKIN ((uint32_t)T_SKIN * 0x010101u)
@@ -76,30 +46,36 @@ static const struct {
     float w, d, y0, y1, x, z;
     uint32_t tex;
 } BOXES[AVATAR_BOXES] = {
-    {AV_PELVIS, 0.31f, 0.2f, -0.06f, 0.13f, 0.0f, 0.0f, SHORTS},
-    {AV_SPINE, 0.28f, 0.18f, 0.0f, 0.17f, 0.0f, 0.0f, LINEN},
-    {AV_CHEST, 0.30f, 0.21f, 0.0f, CHEST_TOP + 0.02f, 0.0f, 0.0f, LINEN},
-    {AV_CHEST, 0.22f, 0.12f, CHEST_TOP + 0.02f, CHEST_TOP + 0.05f, 0.0f, 0.0f, SKIN}, /* trapezius */
-    {AV_NECK, 0.11f, 0.11f, -0.02f, CHIN_Y - SHOULDER_Y - 0.02f, 0.0f, 0.0f, SKIN},
-    {AV_HEAD, 0.16f, 0.2f, 0.0f, HEAD_H - 0.025f, 0.0f, -0.01f, 0},                   /* face: tex set below */
-    {AV_HEAD, 0.168f, 0.21f, HEAD_H - 0.05f, HEAD_H, 0.0f, 0.0f, HAIR},
-    {AV_HEAD, 0.168f, 0.06f, 0.07f, HEAD_H - 0.03f, 0.0f, 0.08f, HAIR},
-    {AV_HEAD, 0.03f, 0.03f, 0.06f, 0.1f, 0.0f, -0.12f, SKIN}, /* nose */
+    {SK_PELVIS, 0.31f, 0.2f, -0.06f, 0.13f, 0.0f, 0.0f, SHORTS},
+    {SK_ABDOMEN, 0.28f, 0.18f, HEM - SK_NAVEL, RIBS - SK_NAVEL, 0.0f, 0.0f, LINEN},
+    {SK_CHEST, 0.30f, 0.21f, RIBS - SK_XIPHOID, CHEST_TOP + 0.02f, 0.0f, 0.0f, LINEN},
+    {SK_SCAPULA_R, 0.05f, 0.12f, 0.0f, 0.03f, 0.065f, 0.06f, SKIN}, /* trapezius, beside the neck */
+    {SK_NECK, 0.11f, 0.11f, -0.02f, CHIN_Y - SHOULDER_Y - 0.02f, 0.0f, 0.0f, SKIN},
+    {SK_HEAD, 0.16f, 0.2f, 0.0f, HEAD_H - 0.025f, 0.0f, -0.01f, 0},                   /* face: tex set below */
+    {SK_HEAD, 0.168f, 0.21f, HEAD_H - 0.05f, HEAD_H, 0.0f, 0.0f, HAIR},
+    {SK_HEAD, 0.168f, 0.06f, 0.07f, HEAD_H - 0.03f, 0.0f, 0.08f, HAIR},
+    {SK_HEAD, 0.03f, 0.03f, 0.06f, 0.1f, 0.0f, -0.12f, SKIN}, /* nose */
+    {SK_SCAPULA_L, 0.05f, 0.12f, 0.0f, 0.03f, -0.065f, 0.06f, SKIN},
+    {SK_JAW, 0.13f, 0.04f, -0.06f, -0.025f, 0.0f, -0.095f, SKIN}, /* the chin, in front of the neck */
 #define ARM(s)                                                                          \
-    {AV_SHOULDER_##s, 0.095f, 0.1f, 0.03f, -UPPER_ARM, 0.0f, 0.0f, SKIN},               \
-        {AV_SHOULDER_##s + 1, 0.08f, 0.075f, 0.0f, -0.16f, 0.0f, 0.0f, SKIN},           \
-        {AV_SHOULDER_##s + 1, 0.05f, 0.062f, -0.155f, -FOREARM + 0.01f, 0.0f, 0.0f, SKIN}, /* tapers to the wrist */ \
-        {AV_SHOULDER_##s + 2, 0.032f, 0.085f, 0.0f, -0.1f, 0.0f, 0.0f, SKIN},           \
-        {AV_SHOULDER_##s + 3, 0.026f, 0.078f, 0.0f, -0.085f, 0.0f, 0.0f, SKIN},         \
-        {AV_SHOULDER_##s + 4, 0.024f, 0.024f, 0.0f, -0.06f, 0.0f, 0.0f, SKIN}
+    {SK_SHOULDER_##s, 0.095f, 0.1f, 0.03f, -UPPER_ARM, 0.0f, 0.0f, SKIN},               \
+        {SK_SHOULDER_##s + 1, 0.08f, 0.075f, 0.0f, -0.16f, 0.0f, 0.0f, SKIN},           \
+        {SK_SHOULDER_##s + 1, 0.05f, 0.062f, -0.155f, -FOREARM + 0.01f, 0.0f, 0.0f, SKIN}, /* tapers to the wrist */ \
+        {SK_SHOULDER_##s + 2, 0.032f, 0.085f, 0.0f, -SK_PALM, 0.0f, 0.0f, SKIN},        \
+        {SK_SHOULDER_##s + 3, 0.026f, 0.078f, 0.0f, -SK_KNUCKLE, 0.0f, 0.0f, SKIN},     \
+        {SK_SHOULDER_##s + 5, 0.024f, 0.074f, 0.0f, -0.04f, 0.0f, 0.0f, SKIN},          \
+        {SK_SHOULDER_##s + 4, 0.024f, 0.024f, 0.0f, -0.06f, 0.0f, 0.0f, SKIN}
     ARM(R),
     ARM(L),
 #undef ARM
+/* The foot is cut at the balls of the toes; the toes are lower than the
+ * instep. */
 #define LEG(s)                                                                 \
-    {AV_HIP_##s, 0.135f, 0.15f, 0.02f, -0.16f, 0.0f, 0.0f, SHORTS},            \
-        {AV_HIP_##s, 0.13f, 0.14f, -0.16f, -THIGH, 0.0f, 0.0f, SKIN},          \
-        {AV_HIP_##s + 1, 0.1f, 0.11f, 0.0f, -SHANK + 0.01f, 0.0f, 0.0f, SKIN}, \
-        {AV_HIP_##s + 2, 0.09f, FOOT_LEN, 0.015f, -ANKLE_Y, 0.0f, -(FOOT_LEN * 0.5f - HEEL), SKIN}
+    {SK_HIP_##s, 0.135f, 0.15f, 0.02f, -0.16f, 0.0f, 0.0f, SHORTS},            \
+        {SK_HIP_##s, 0.13f, 0.14f, -0.16f, -THIGH, 0.0f, 0.0f, SKIN},          \
+        {SK_HIP_##s + 1, 0.1f, 0.11f, 0.0f, -SHANK + 0.01f, 0.0f, 0.0f, SKIN}, \
+        {SK_HIP_##s + 2, 0.09f, FOOT_LEN - TOES, 0.015f, -ANKLE_Y, 0.0f, -((FOOT_LEN - TOES) * 0.5f - HEEL), SKIN}, \
+        {SK_HIP_##s + 3, 0.09f, TOES, 0.015f, -0.02f, 0.0f, -0.5f * TOES, SKIN}
     LEG(R),
     LEG(L),
 #undef LEG
@@ -110,7 +86,11 @@ static const struct {
 
 int avatar_box_bone(int box) { return box >= 0 && box < AVATAR_BOXES ? BOXES[box].bone : -1; }
 
-int avatar_bone_parent(int bone) { return bone >= 0 && bone < AVATAR_BONES ? BONES[bone].parent : -1; }
+int avatar_bone_parent(int bone)
+{
+    const sk_bone *k = skel_bone(bone);
+    return k ? k->parent : -1;
+}
 
 /* ---- gaits */
 
@@ -211,9 +191,14 @@ static float sample(const key *k, int n, float x)
 typedef struct {
     float hip[2], knee[2], ankle[2], shoulder[2], elbow[2];
     float stance, abduct, lean, twist, drop, chest_twist;
-    float neck; /* the head raised, degrees: looking ahead down on the hands */
-    float wrist; /* the hands turned forward, degrees: flat on the ground under the shoulders */
+    float neck;  /* the head raised, degrees: looking ahead down on the hands */
+    float wrist; /* the wrists extended, degrees: flat on the ground under the shoulders */
+    float shoulder_rot, pronate; /* the arms turned in and the forearms pronated, degrees: palms down */
+    float fingers;               /* the knuckles bent, degrees */
 } joints;
+
+/* Fingers hang a little curled, toward the thigh. */
+#define FINGERS_RELAXED 25.0f
 
 static void gait_joints(const gait *g, float phase, joints *j)
 {
@@ -236,30 +221,38 @@ static void gait_joints(const gait *g, float phase, joints *j)
     j->twist = g->twist * cosf(a);      /* the pelvis turns with the leading leg */
     j->drop = g->drop * sinf(2.0f * a); /* and dips on the swing side, once a step */
     j->chest_twist = -1.2f * j->twist;  /* the chest turns against it */
+    j->fingers = FINGERS_RELAXED;
 }
 
 /* Standing: knees just off locked, feet a little apart, arms hanging clear
  * of the thighs. Crouched (sneaking in place): hips and knees bent with
  * the feet flat (ankle = knee - hip) and the trunk over the feet. */
-static const joints STAND = {{0, 0}, {2, 2}, {0, 0}, {0, 0}, {10, 10}, 2.0f, 8.0f, 0, 0, 0, 0, 0, 0};
-static const joints CROUCH = {{60, 60}, {75, 75}, {15, 15}, {5, 5}, {40, 40}, 3.0f, 8.0f, 24.0f, 0, 0, 0, 0, 0};
+static const joints STAND = {{0, 0}, {2, 2}, {0, 0}, {0, 0}, {10, 10}, 2.0f, 8.0f, 0,
+                             0,      0,      0,      0,      0,        0,    0,    FINGERS_RELAXED};
+static const joints CROUCH = {{60, 60}, {75, 75}, {15, 15}, {5, 5}, {40, 40}, 3.0f, 8.0f, 28.0f,
+                              0,        0,        0,        0,      0,        0,    0,    FINGERS_RELAXED};
 /* Sitting on the ground with the knees softly up: the hips about 2 cm off
  * the ground, the thighs rising 25 degrees to knees about 26 cm high and
  * the feet flat out in front (ankle = knee - hip again), the hands on the
  * thighs and the trunk tipped 5 degrees back. Higher knees would be truer
  * to life, but past 115 degrees at the hip a box thigh passes into a box
  * belly. */
-static const joints SIT = {{115, 115}, {50, 50}, {-65, -65}, {20, 20}, {30, 30}, 4.0f, 10.0f, -5.0f, 0, 0, 0, 0, 0};
+static const joints SIT = {{115, 115}, {50, 50}, {-65, -65}, {20, 20}, {30, 30}, 4.0f, 10.0f, -5.0f,
+                           0,          0,        0,          0,        0,        0,    0,     FINGERS_RELAXED};
 /* Kneeling upright: the thighs straight down from the hips, the shins
  * flat on the ground behind and the feet on their tops (pointed back),
  * the hands at the sides. */
-static const joints KNEEL = {{0, 0}, {90, 90}, {-85, -85}, {5, 5}, {15, 15}, 4.0f, 8.0f, 0, 0, 0, 0, 0, 0};
+static const joints KNEEL = {{0, 0}, {90, 90}, {-85, -85}, {5, 5}, {15, 15}, 4.0f, 8.0f, 0,
+                             0,      0,        0,          0,      0,        0,    0,    FINGERS_RELAXED};
 /* On hands and knees the arms are longer than the thighs, so the trunk
  * tips CRAWL_TIP of the way to level, the shoulders above the hips: the
  * thighs and arms hang straight down (flexed as far as the trunk tips),
- * the shins lie flat behind and the head is raised to look ahead. */
+ * the shins lie flat behind and the head is raised to look ahead. The
+ * hands lie flat, fingers forward: the arms turned in and the forearms
+ * pronated until the palms face the ground, the wrists extended. */
 #define CRAWL_TIP 0.8f
-static const joints CRAWL = {{72, 72}, {90, 90}, {-85, -85}, {72, 72}, {5, 5}, 4.0f, 6.0f, 0, 0, 0, 0, 15.0f, 70.0f};
+static const joints CRAWL = {{72, 72}, {90, 90}, {-85, -85}, {72, 72}, {5, 5}, 4.0f,  6.0f,  0,
+                             0,        0,        0,          15.0f,    70.0f,  10.0f, 80.0f, 0};
 /* Prone on the forearms the trunk rises PRONE_LIFT off flat about the
  * hips, onto upper arms that hang straight down to the elbows, the
  * forearms ahead on the ground; the legs lie straight out behind (the hips
@@ -268,8 +261,11 @@ static const joints CRAWL = {{72, 72}, {90, 90}, {-85, -85}, {72, 72}, {5, 5}, 4
 /* Sitting on an edge: the thighs level on the seat, the shins hanging
  * straight down from the knees with the feet relaxed, the hands on the
  * thighs. The figure then rests on its seat, not its feet. */
-static const joints EDGE = {{90, 90}, {90, 90}, {0, 0}, {25, 25}, {45, 45}, 4.0f, 8.0f, 0, 0, 0, 0, 0, 0};
-static const joints PRONE = {{-30, -30}, {0, 0}, {-85, -85}, {60, 60}, {90, 90}, 4.0f, 12.0f, 0, 0, 0, 0, 10.0f, 0};
+static const joints EDGE = {{90, 90}, {90, 90}, {0, 0}, {25, 25}, {45, 45}, 4.0f, 8.0f, 0,
+                            0,        0,        0,      0,        0,        0,    0,    FINGERS_RELAXED};
+/* The forearms lie palms down. */
+static const joints PRONE = {{-30, -30}, {0, 0}, {-85, -85}, {60, 60}, {90, 90}, 4.0f,  12.0f, 0,
+                             0,          0,      0,          10.0f,    0,        10.0f, 80.0f, 0};
 
 static void mix(joints *a, const joints *b, float t)
 {
@@ -366,13 +362,23 @@ static quat euler(float x, float y, float z)
                     quat_mul(quat_axis(0.0f, 1.0f, 0.0f, y), quat_axis(0.0f, 0.0f, 1.0f, z)));
 }
 
-/* Local rotations of every bone for these joint angles. */
-static void bone_turns(const joints *j, float pitch, float breath, quat *r)
+/* The spine's parts share a lean in proportion to their ranges
+ * (skeleton.c): the lumbar spine takes 50 of the 80 degrees of flexion,
+ * the lower neck 70% of a nod. */
+#define LUMBAR_SHARE 0.625f
+#define NECK_SHARE 0.7f
+#define THUMB_REST (-20.0f) /* degrees: the thumb held in by the palm */
+
+/* Every bone's joint angles, degrees about its x, y and z, for these
+ * joint angles; the left side turns the other way about y and z. */
+static void bone_angles(const joints *j, float pitch, float breath, float r[SK_BONES][3])
 {
-    for (int b = 0; b < AVATAR_BONES; b++) r[b] = quat_identity();
-    r[AV_PELVIS] = euler(0.0f, j->twist * DEG, -j->drop * DEG);
-    r[AV_SPINE] = euler(-j->lean * DEG, 0.0f, 0.0f);
-    r[AV_CHEST] = euler(0.6f * DEG * breath, j->chest_twist * DEG, 0.0f);
+    memset(r, 0, sizeof(float[SK_BONES][3]));
+    r[SK_PELVIS][1] = j->twist;
+    r[SK_PELVIS][2] = -j->drop;
+    r[SK_ABDOMEN][0] = -LUMBAR_SHARE * j->lean;
+    r[SK_CHEST][0] = -(1.0f - LUMBAR_SHARE) * j->lean + 0.6f * breath;
+    r[SK_CHEST][1] = j->chest_twist;
     /* The head tilts back against the trunk's lean so the eyes stay level,
      * and the neck and head share the look up or down, the neck taking
      * more (bending at its base carries the head clear of the chest). The
@@ -382,20 +388,33 @@ static void bone_turns(const joints *j, float pitch, float breath, quat *r)
      * where a real one only meets them. */
     float up = 0.75f - (0.8f * j->lean + j->neck) * DEG;
     float look = fminf(fmaxf(pitch, -0.65f), up);
-    r[AV_NECK] = euler((0.8f * j->lean + j->neck) * DEG + 0.6f * look, 0.0f, 0.0f);
-    r[AV_HEAD] = euler(0.4f * look, 0.0f, 0.0f);
+    float nod = 0.8f * j->lean + j->neck + look / DEG;
+    r[SK_NECK][0] = NECK_SHARE * nod;
+    r[SK_HEAD][0] = (1.0f - NECK_SHARE) * nod;
     for (int s = 0; s < 2; s++) {
         float sx = s ? -1.0f : 1.0f;
-        int arm = s ? AV_SHOULDER_L : AV_SHOULDER_R, leg = s ? AV_HIP_L : AV_HIP_R;
-        r[arm] = euler(j->shoulder[s] * DEG, 0.0f, sx * j->abduct * DEG);
-        r[arm + 1] = euler(j->elbow[s] * DEG, 0.0f, 0.0f);
-        r[arm + 2] = euler(j->wrist * DEG, 0.0f, 0.0f);
-        r[arm + 3] = euler(0.0f, 0.0f, -sx * 25.0f * DEG); /* fingers curled toward the thigh */
-        r[arm + 4] = euler(-0.35f, 0.0f, 0.0f);
-        r[leg] = euler(j->hip[s] * DEG, 0.0f, sx * j->stance * DEG);
-        r[leg + 1] = euler(-j->knee[s] * DEG, 0.0f, 0.0f);
-        r[leg + 2] = euler(j->ankle[s] * DEG, 0.0f, 0.0f);
+        int arm = s ? SK_SHOULDER_L : SK_SHOULDER_R, leg = s ? SK_HIP_L : SK_HIP_R;
+        r[arm][0] = j->shoulder[s];
+        r[arm][1] = sx * j->shoulder_rot;
+        r[arm][2] = sx * j->abduct;
+        r[arm + 1][0] = j->elbow[s];
+        r[arm + 1][1] = sx * j->pronate;
+        r[arm + 2][2] = sx * j->wrist;
+        r[arm + 3][2] = -sx * j->fingers;
+        r[arm + 4][0] = THUMB_REST;
+        r[leg][0] = j->hip[s];
+        r[leg][2] = sx * j->stance;
+        r[leg + 1][0] = -j->knee[s];
+        r[leg + 2][0] = j->ankle[s];
     }
+}
+
+/* Local rotations of every bone for these joint angles. */
+static void bone_turns(const joints *j, float pitch, float breath, quat *r)
+{
+    float a[SK_BONES][3] = {{0}};
+    bone_angles(j, pitch, breath, a);
+    for (int b = 0; b < SK_BONES; b++) r[b] = euler(a[b][0] * DEG, a[b][1] * DEG, a[b][2] * DEG);
 }
 
 static void pose_joints(const avatar_anim *a, joints *j)
@@ -423,9 +442,12 @@ static void pose_joints(const avatar_anim *a, joints *j)
     /* Crawling, each knee comes forward with the opposite hand, the knee
      * bending with the hip so the shin stays flat behind it; prone, the
      * elbows drag the body on the same beat. */
-    float swing = 20.0f * smooth(0.05f, 0.3f, v) * fminf(crawl + prop, 1.0f) * sinf(2.0f * PI_F * phase);
-    j->hip[0] += swing;
-    j->hip[1] -= swing;
+    float beat = 20.0f * smooth(0.05f, 0.3f, v) * sinf(2.0f * PI_F * phase);
+    float swing = beat * fminf(crawl + prop, 1.0f);
+    /* Prone, the hips are already as far back as they go: each knee is
+     * drawn up by bending its hip, then lies back down. */
+    j->hip[0] += beat * crawl + fmaxf(beat, 0.0f) * prop;
+    j->hip[1] += -beat * crawl + fmaxf(-beat, 0.0f) * prop;
     j->knee[0] += swing * crawl;
     j->knee[1] -= swing * crawl;
     j->shoulder[0] -= swing;
@@ -435,7 +457,13 @@ static void pose_joints(const avatar_anim *a, joints *j)
 /* The shins and feet: what hangs below the seat on an edge. */
 static int hangs(int bone)
 {
-    return bone == AV_HIP_L + 1 || bone == AV_HIP_L + 2 || bone == AV_HIP_R + 1 || bone == AV_HIP_R + 2;
+    return (bone > SK_HIP_R && bone < SK_HIP_R + SK_LEG_BONES) || (bone > SK_HIP_L && bone < SK_HIP_L + SK_LEG_BONES);
+}
+
+static int in_arm(int bone)
+{
+    return (bone >= SK_SHOULDER_R && bone < SK_SHOULDER_R + SK_ARM_BONES) ||
+           (bone >= SK_SHOULDER_L && bone < SK_SHOULDER_L + SK_ARM_BONES);
 }
 
 /* The eyes, in the head bone's frame: halfway up the head, at the face. */
@@ -451,7 +479,7 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
     pose_joints(a, &j);
     float t = isfinite(a->time) ? a->time : 0.0f;
     float breath = sinf(2.0f * PI_F * t / BREATH_S);
-    quat turn[AVATAR_BONES] = {{0}};
+    quat turn[SK_BONES] = {{0}};
     bone_turns(&j, isfinite(pitch) ? pitch : 0.0f, breath, turn);
 
     /* Facing yaw: forward is -z turned toward +x, so -yaw about +y. Lying,
@@ -463,23 +491,24 @@ static float pose(const avatar_anim *a, float yaw, float pitch, int dead, float 
     if (dead && lie <= 0.0f) lie = 1.0f;
     lie += CRAWL_TIP * unit(a->crawl) * (1.0f - lie) - PRONE_LIFT * unit(a->prop); /* down on the hands or arms */
     root = quat_mul(root, quat_mul(quat_axis(1.0f, 0.0f, 0.0f, -0.5f * PI_F * lie), quat_axis(0.0f, 1.0f, 0.0f, roll)));
-    xform w[AVATAR_BONES] = {0};
+    xform w[SK_BONES] = {0};
     /* The pelvis stays over the feet whatever the tip: a body lies across
      * the spot it stood on, not a body's length beyond it. */
     const quat level = quat_axis(0.0f, 1.0f, 0.0f, isfinite(yaw) ? -yaw : 0.0f);
-    for (int b = 0; b < AVATAR_BONES; b++) {
-        int p = BONES[b].parent;
+    for (int b = 0; b < SK_BONES; b++) {
+        const sk_bone *bone = skel_bone(b);
+        int p = bone->parent;
         quat pq = p < 0 ? root : w[p].q;
         float off[3] = {0};
-        quat_apply(p < 0 ? level : pq, BONES[b].at, off);
+        quat_apply(p < 0 ? level : pq, bone->at, off);
         for (int k = 0; k < 3; k++) w[b].p[k] = (p < 0 ? 0.0f : w[p].p[k]) + off[k];
         w[b].q = quat_norm(quat_mul(pq, turn[b]));
     }
     if (bones) memcpy(bones, w, sizeof w);
 
     float at[3] = {0};
-    quat_apply(w[AV_HEAD].q, EYES, at);
-    for (int k = 0; k < 3; k++) eyes[k] = w[AV_HEAD].p[k] + at[k];
+    quat_apply(w[SK_HEAD].q, EYES, at);
+    for (int k = 0; k < 3; k++) eyes[k] = w[SK_HEAD].p[k] + at[k];
     float low = 1e9f, seat = 1e9f;
     for (int i = 0; i < AVATAR_BOXES; i++) {
         const xform *x = &w[BOXES[i].bone];
@@ -540,7 +569,7 @@ int avatar_build_self(const avatar_anim *a, const float eye[3], float feet_y, fl
     int n = 0;
     for (int i = 0; i < AVATAR_BOXES && n < max; i++) {
         int b = BOXES[i].bone;
-        if (b == AV_HEAD || b == AV_NECK || (b >= AV_SHOULDER_R && b < AV_HIP_R)) continue;
+        if (b == SK_HEAD || b == SK_NECK || b == SK_JAW || in_arm(b)) continue;
         out[n] = e[i];
         for (int k = 0; k < 3; k++) out[n].pos[k] += shift[k];
         n++;
@@ -556,12 +585,20 @@ void avatar_self_eyes(const avatar_pose *p, float lie, float out[3])
     out[2] = down ? p->eyes[2] : 0.0f;
 }
 
+void avatar_angles(const avatar_anim *a, float pitch, float out[SK_BONES][3])
+{
+    joints j = {0};
+    pose_joints(a, &j);
+    float t = isfinite(a->time) ? a->time : 0.0f;
+    bone_angles(&j, isfinite(pitch) ? pitch : 0.0f, sinf(2.0f * PI_F * t / BREATH_S), out);
+}
+
 void avatar_pose_get(const avatar_anim *a, float yaw, float pitch, int dead, avatar_pose *out)
 {
     entity_instance e[AVATAR_BOXES] = {0};
-    xform w[AVATAR_BONES] = {0};
+    xform w[SK_BONES] = {0};
     float low = pose(a, yaw, pitch, dead, 1.0f, e, out->eyes, w);
-    for (int b = 0; b < AVATAR_BONES; b++) {
+    for (int b = 0; b < SK_BONES; b++) {
         for (int k = 0; k < 3; k++) out->at[b][k] = w[b].p[k];
         out->at[b][1] -= low;
         out->q[b] = w[b].q;
@@ -575,7 +612,7 @@ void avatar_pose_map(const avatar_pose *p, int bone, const float at[3], const fl
     avatar_anim still = {0};
     avatar_pose ref = {0};
     avatar_pose_get(&still, 0.0f, 0.0f, 0, &ref);
-    int b = bone >= 0 && bone < AVATAR_BONES ? bone : AV_CHEST;
+    int b = bone >= 0 && bone < SK_BONES ? bone : SK_CHEST;
     /* Into the bone's own frame on the standing figure, then out of it
      * where the bone is now. */
     quat inv = {-ref.q[b].x, -ref.q[b].y, -ref.q[b].z, ref.q[b].w};

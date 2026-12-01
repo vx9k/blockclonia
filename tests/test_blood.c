@@ -605,8 +605,8 @@ static void test_blood_follows_pose(void)
     CHECK(fabs(dv3_len(o1) - 1.0) < 1e-4 && fabs(dv3_len(o2) - 1.0) < 1e-4);
     /* A shin wound stays by the shin bone in a crouch. */
     blood_spot(BP_RLEG, 0, &low, feet, &a1, &o1);
-    dvec3 knee = dv3(10.0 + (double)low.at[AV_HIP_R + 1][0], 20.0 + (double)low.at[AV_HIP_R + 1][1],
-                     30.0 + (double)low.at[AV_HIP_R + 1][2]);
+    dvec3 knee = dv3(10.0 + (double)low.at[SK_HIP_R + 1][0], 20.0 + (double)low.at[SK_HIP_R + 1][1],
+                     30.0 + (double)low.at[SK_HIP_R + 1][2]);
     CHECK(dv3_len(dv3(a1.x - knee.x, a1.y - knee.y, a1.z - knee.z)) < 0.25);
     health *h = new_body(42u);
     health_cut(h, BP_LLEG, 0.6f, 1, 0.0f);

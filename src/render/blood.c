@@ -438,8 +438,8 @@ void blood_spot(int part, int salt, const avatar_pose *pose, dvec3 feet, dvec3 *
      * far (rad) from the first, so several wounds in one part bleed as
      * separate jets, the first ones on the side the eye sees. */
     static const float TURN[8] = {0.0f, 0.9f, -0.9f, 1.75f, -1.75f, 0.45f, -0.45f, 1.3f};
-    static const int BONE[7] = {AV_HEAD,           AV_CHEST,     AV_SPINE,    AV_SHOULDER_L + 1,
-                                AV_SHOULDER_R + 1, AV_HIP_L + 1, AV_HIP_R + 1};
+    static const int BONE[7] = {SK_HEAD,           SK_CHEST,     SK_ABDOMEN,  SK_SHOULDER_L + 1,
+                                SK_SHOULDER_R + 1, SK_HIP_L + 1, SK_HIP_R + 1};
     int p = part >= 0 && part < 7 ? part : 1;
     const float *sp = SPOT[p];
     int k = salt < 0 ? -salt : salt;
@@ -467,7 +467,7 @@ int blood_from_health(const struct health *h, const avatar_pose *pose, dvec3 fee
 {
     int n = h->wound_count < BLOOD_SOURCES ? h->wound_count : BLOOD_SOURCES;
     int upright = health_awake(h) && h->down <= 0.0f;
-    double heart = feet.y + (double)pose->at[AV_CHEST][1] + 0.08; /* m, a little above the chest joint */
+    double heart = feet.y + (double)pose->at[SK_CHEST][1]; /* m, the heart at the xiphoid's level */
     for (int i = 0; i < n; i++) {
         const wound *wd = &h->wounds[i];
         blood_spot(wd->part, i, pose, feet, &out[i].at, &out[i].out);

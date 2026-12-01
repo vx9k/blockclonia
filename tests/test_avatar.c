@@ -84,7 +84,7 @@ static int joined(int i, int j)
 {
     int a = avatar_box_bone(i), b = avatar_box_bone(j);
     int pa = avatar_bone_parent(a), pb = avatar_bone_parent(b);
-    return a == b || pa == b || pb == a || (pa == pb && pa >= AV_SHOULDER_R && pa < AV_HIP_R);
+    return a == b || pa == b || pb == a || (pa == pb && pa >= SK_SHOULDER_R && pa < SK_HIP_R);
 }
 
 static float worst_overlap(const avatar_anim *a, float pitch, int *bi, int *bj)
@@ -129,12 +129,12 @@ static void test_avatar_boxes(void)
     for (int i = 0; i < AVATAR_BOXES; i++) {
         CHECK(e[i].light == 0.8f);
         CHECK(e[i].scale[0] > 0.0f && e[i].scale[1] > 0.0f && e[i].scale[2] > 0.0f);
-        CHECK(avatar_box_bone(i) >= 0 && avatar_box_bone(i) < AVATAR_BONES);
+        CHECK(avatar_box_bone(i) >= 0 && avatar_box_bone(i) < SK_BONES);
     }
     CHECK(avatar_box_bone(-1) == -1 && avatar_box_bone(AVATAR_BOXES) == -1);
     /* Parents come before children, so one pass poses the skeleton. */
-    CHECK(avatar_bone_parent(AV_PELVIS) == -1 && avatar_bone_parent(AVATAR_BONES) == -1);
-    for (int b = 1; b < AVATAR_BONES; b++) CHECK(avatar_bone_parent(b) >= 0 && avatar_bone_parent(b) < b);
+    CHECK(avatar_bone_parent(SK_PELVIS) == -1 && avatar_bone_parent(SK_BONES) == -1);
+    for (int b = 1; b < SK_BONES; b++) CHECK(avatar_bone_parent(b) >= 0 && avatar_bone_parent(b) < b);
 }
 
 static void test_avatar_stands(void)
@@ -152,7 +152,7 @@ static void test_avatar_stands(void)
         high = fmaxf(high, hi);
     }
     CHECK(fabsf(low - 10.0f) < 1e-4f);
-    CHECK(fabsf(high - 10.0f - AVATAR_HEIGHT) < 0.03f);
+    CHECK(fabsf(high - 10.0f - SK_HEIGHT) < 0.03f);
     CHECK(fabsf(e[0].pos[0] - 3.0f) < 0.01f && fabsf(e[0].pos[2] + 2.0f) < 0.05f); /* centred over the feet */
 
     /* In every gait some part touches the ground at every point of the
@@ -332,23 +332,24 @@ static void test_avatar_symmetry(void)
     avatar_anim a = moving(0.0f, 0, 0.0f);
     avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES);
     for (int k = 0; k < 5; k++) {
-        const entity_instance *r = &e[side_box(AV_SHOULDER_R, AV_SHOULDER_L, 0, k)];
-        const entity_instance *l = &e[side_box(AV_SHOULDER_R, AV_SHOULDER_L, 1, k)];
+        const entity_instance *r = &e[side_box(SK_SHOULDER_R, SK_SHOULDER_L, 0, k)];
+        const entity_instance *l = &e[side_box(SK_SHOULDER_R, SK_SHOULDER_L, 1, k)];
         CHECK(fabsf(r->pos[0] + l->pos[0]) < 1e-4f && fabsf(r->pos[1] - l->pos[1]) < 1e-4f);
         CHECK(fabsf(r->pos[2] - l->pos[2]) < 1e-4f && r->pos[0] > 0.0f);
     }
     for (int k = 0; k < 3; k++) {
-        const entity_instance *r = &e[side_box(AV_HIP_R, AV_HIP_L, 0, k)];
-        const entity_instance *l = &e[side_box(AV_HIP_R, AV_HIP_L, 1, k)];
+        const entity_instance *r = &e[side_box(SK_HIP_R, SK_HIP_L, 0, k)];
+        const entity_instance *l = &e[side_box(SK_HIP_R, SK_HIP_L, 1, k)];
         CHECK(fabsf(r->pos[0] + l->pos[0]) < 1e-4f && fabsf(r->pos[1] - l->pos[1]) < 1e-4f);
         CHECK(r->pos[0] > 0.0f);
     }
-    for (int i = 0; i <= NOSE; i++) CHECK(fabsf(e[i].pos[0]) < 1e-4f);
+    for (int i = 0; i < AVATAR_BOXES; i++)
+        if (skel_side(avatar_box_bone(i)) == 0) CHECK(fabsf(e[i].pos[0]) < 1e-4f);
     /* Every box hangs from a bone that leads back to the pelvis. */
     for (int i = 0; i < AVATAR_BOXES; i++) {
         int b = avatar_box_bone(i), steps = 0;
-        while (b != AV_PELVIS && b >= 0 && steps++ < AVATAR_BONES) b = avatar_bone_parent(b);
-        CHECK(b == AV_PELVIS);
+        while (b != SK_PELVIS && b >= 0 && steps++ < SK_BONES) b = avatar_bone_parent(b);
+        CHECK(b == SK_PELVIS);
     }
 }
 
@@ -356,9 +357,9 @@ static void test_avatar_stride_shape(void)
 {
     /* Walking, the right foot leads at heel strike and the left half a
      * stride later, and each arm swings forward with the other leg. */
-    const int foot_r = side_box(AV_HIP_R, AV_HIP_L, 0, 2), foot_l = side_box(AV_HIP_R, AV_HIP_L, 1, 2);
-    const int hand_r = side_box(AV_SHOULDER_R, AV_SHOULDER_L, 0, 2);
-    const int hand_l = side_box(AV_SHOULDER_R, AV_SHOULDER_L, 1, 2);
+    const int foot_r = side_box(SK_HIP_R, SK_HIP_L, 0, 2), foot_l = side_box(SK_HIP_R, SK_HIP_L, 1, 2);
+    const int hand_r = side_box(SK_SHOULDER_R, SK_SHOULDER_L, 0, 2);
+    const int hand_l = side_box(SK_SHOULDER_R, SK_SHOULDER_L, 1, 2);
     entity_instance e[AVATAR_BOXES] = {0};
     avatar_anim a = moving(1.4f, 0, 0.0f);
     avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES);
@@ -410,8 +411,8 @@ static void test_avatar_wrist(void)
     avatar_anim a = moving(0.0f, 0, 0.0f);
     avatar_build(&a, FEET, 0.0f, 0.0f, 0, 1.0f, e, AVATAR_BOXES);
     for (int s = 0; s < 2; s++) {
-        int fore = side_box(AV_SHOULDER_R, AV_SHOULDER_L, s, 1), wrist = fore + 1;
-        int palm = side_box(AV_SHOULDER_R, AV_SHOULDER_L, s, 2);
+        int fore = side_box(SK_SHOULDER_R, SK_SHOULDER_L, s, 1), wrist = fore + 1;
+        int palm = side_box(SK_SHOULDER_R, SK_SHOULDER_L, s, 2);
         CHECK(avatar_box_bone(wrist) == avatar_box_bone(fore) && palm == wrist + 1);
         CHECK(e[wrist].scale[0] < e[fore].scale[0] - 0.01f && e[wrist].scale[2] < e[fore].scale[2] - 0.005f);
         CHECK(e[wrist].pos[1] < e[fore].pos[1] && e[palm].pos[1] < e[wrist].pos[1]);
@@ -439,10 +440,14 @@ static float box_dist(const entity_instance *e, const float p[3])
 
 /* The boxes the first-person figure keeps: all but the head, the neck and
  * the arms. */
+/* First person leaves out the head, neck and jaw (the camera is inside
+ * them) and the arms, shoulder to finger tips; the shoulder girdles stay. */
 static int self_kept(int box)
 {
     int b = avatar_box_bone(box);
-    return b != AV_HEAD && b != AV_NECK && (b < AV_SHOULDER_R || b >= AV_HIP_R);
+    int arm = (b >= SK_SHOULDER_R && b < SK_SHOULDER_R + SK_ARM_BONES) ||
+              (b >= SK_SHOULDER_L && b < SK_SHOULDER_L + SK_ARM_BONES);
+    return b != SK_HEAD && b != SK_NECK && b != SK_JAW && !arm;
 }
 
 static void test_avatar_self(void)
@@ -606,14 +611,14 @@ static void test_avatar_pose_map(void)
     avatar_pose st = {0}, low = {0};
     avatar_pose_get(&still, 0.0f, 0.0f, 0, &st);
     avatar_pose_get(&crouch, 0.0f, 0.0f, 0, &low);
-    const float crown[3] = {0.0f, AVATAR_HEIGHT, 0.0f}, up[3] = {0.0f, 1.0f, 0.0f};
+    const float crown[3] = {0.0f, SK_HEIGHT, 0.0f}, up[3] = {0.0f, 1.0f, 0.0f};
     float at[3] = {0}, dir[3] = {0};
-    avatar_pose_map(&st, AV_HEAD, crown, up, at, dir);
-    CHECK(fabsf(at[0]) < 1e-4f && fabsf(at[1] - AVATAR_HEIGHT) < 1e-4f && fabsf(at[2]) < 1e-4f);
+    avatar_pose_map(&st, SK_HEAD, crown, up, at, dir);
+    CHECK(fabsf(at[0]) < 1e-4f && fabsf(at[1] - SK_HEIGHT) < 1e-4f && fabsf(at[2]) < 1e-4f);
     CHECK(fabsf(dir[1] - 1.0f) < 1e-4f);
-    avatar_pose_map(&low, AV_HEAD, crown, up, at, dir);
+    avatar_pose_map(&low, SK_HEAD, crown, up, at, dir);
     float drop = st.eyes[1] - low.eyes[1];
-    CHECK(drop > 0.2f && fabsf((AVATAR_HEIGHT - at[1]) - drop) < 0.05f);
+    CHECK(drop > 0.2f && fabsf((SK_HEIGHT - at[1]) - drop) < 0.05f);
     CHECK(fabsf(sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) - 1.0f) < 1e-4f);
 }
 
@@ -631,8 +636,8 @@ static void test_avatar_sits(void)
         float lo = 0.0f, hi = 0.0f;
         span_y(&e[i], &lo, &hi);
         int b = avatar_box_bone(i);
-        if (b == AV_PELVIS) seat = fminf(seat, lo);
-        if (b == AV_HIP_R + 2 || b == AV_HIP_L + 2) foot = fminf(foot, lo);
+        if (b == SK_PELVIS) seat = fminf(seat, lo);
+        if (b == SK_HIP_R + 2 || b == SK_HIP_L + 2) foot = fminf(foot, lo);
         top = fmaxf(top, hi);
     }
     CHECK(fabsf(seat - FEET[1]) < 0.06f);
@@ -725,8 +730,8 @@ static void test_avatar_edge(void)
         float lo = 0.0f, hi = 0.0f;
         span_y(&e[i], &lo, &hi);
         int b = avatar_box_bone(i);
-        if (b == AV_HIP_L + 2 || b == AV_HIP_R + 2) feet = fminf(feet, lo);
-        else if (b != AV_HIP_L + 1 && b != AV_HIP_R + 1) seat = fminf(seat, lo);
+        if (b == SK_HIP_L + 2 || b == SK_HIP_R + 2 || b == SK_HIP_L + 3 || b == SK_HIP_R + 3) feet = fminf(feet, lo);
+        else if (b != SK_HIP_L + 1 && b != SK_HIP_R + 1) seat = fminf(seat, lo);
         top = fmaxf(top, hi);
     }
     avatar_pose p = {0};
@@ -761,9 +766,9 @@ static void test_avatar_low(void)
             span_y(&e[i], &lo, &hi);
             top = fmaxf(top, hi);
             int b = avatar_box_bone(i);
-            if (b == AV_HIP_R + 1 || b == AV_HIP_L + 1) knee = fminf(knee, lo);
-            if ((b >= AV_SHOULDER_R + 2 && b <= AV_SHOULDER_R + 4) ||
-                (b >= AV_SHOULDER_L + 2 && b <= AV_SHOULDER_L + 4))
+            if (b == SK_HIP_R + 1 || b == SK_HIP_L + 1) knee = fminf(knee, lo);
+            if ((b >= SK_SHOULDER_R + 2 && b <= SK_SHOULDER_R + 4) ||
+                (b >= SK_SHOULDER_L + 2 && b <= SK_SHOULDER_L + 4))
                 hand = fminf(hand, lo);
         }
         avatar_pose p = {0};
@@ -797,12 +802,12 @@ static void test_avatar_crawl_gait(void)
         avatar_anim_hold(&a, &sh);
         avatar_pose p = {0};
         avatar_pose_get(&a, 0.0f, 0.0f, 0, &p);
-        float reach = p.at[AV_SHOULDER_R + 2][2] - p.at[AV_HIP_L + 1][2]; /* right hand to left knee */
+        float reach = p.at[SK_SHOULDER_R + 2][2] - p.at[SK_HIP_L + 1][2]; /* right hand to left knee */
         if (f > 30) {
             lo_reach = fminf(lo_reach, reach);
             hi_reach = fmaxf(hi_reach, reach);
-            CHECK(fabsf((p.at[AV_SHOULDER_R + 2][2] - p.at[AV_SHOULDER_L + 2][2]) +
-                        (p.at[AV_HIP_R + 1][2] - p.at[AV_HIP_L + 1][2])) < 0.4f);
+            CHECK(fabsf((p.at[SK_SHOULDER_R + 2][2] - p.at[SK_SHOULDER_L + 2][2]) +
+                        (p.at[SK_HIP_R + 1][2] - p.at[SK_HIP_L + 1][2])) < 0.4f);
             lifted = fmaxf(lifted, fabsf(p.eyes[1] - posture_eye(&ps)));
         }
     }
@@ -815,7 +820,7 @@ static void test_avatar_crawl_gait(void)
     avatar_pose_get(&s, 0.0f, 0.0f, 0, &p0);
     s.phase = 0.75f;
     avatar_pose_get(&s, 0.0f, 0.0f, 0, &p1);
-    CHECK(fabsf(p0.at[AV_SHOULDER_R + 2][2] - p1.at[AV_SHOULDER_R + 2][2]) < 1e-5f);
+    CHECK(fabsf(p0.at[SK_SHOULDER_R + 2][2] - p1.at[SK_SHOULDER_R + 2][2]) < 1e-5f);
 }
 
 /* Lying: flat and low, its head toward the yaw it is built with; looking
@@ -844,11 +849,11 @@ static void test_avatar_lies(void)
         CHECK(fabsf(p.eyes[1] - posture_eye(&lying)) < 0.08f && p.eyes[2] < -0.5f && p.eyes[2] > -1.0f);
         const float fwd[3] = {0.0f, 0.0f, -1.0f};
         float f[3] = {0};
-        quat_apply(p.q[AV_HEAD], fwd, f);
+        quat_apply(p.q[SK_HEAD], fwd, f);
         if (r == 0) CHECK(f[1] > 0.8f);
         if (r == 2) CHECK(f[1] < -0.8f);
-        if (r == 1) CHECK(p.at[AV_SHOULDER_R][1] > p.at[AV_SHOULDER_L][1] + 0.2f);
-        if (r == 3) CHECK(p.at[AV_SHOULDER_L][1] > p.at[AV_SHOULDER_R][1] + 0.2f);
+        if (r == 1) CHECK(p.at[SK_SHOULDER_R][1] > p.at[SK_SHOULDER_L][1] + 0.2f);
+        if (r == 3) CHECK(p.at[SK_SHOULDER_L][1] > p.at[SK_SHOULDER_R][1] + 0.2f);
     }
     /* Dead and not held lying, it lies on its front as before. */
     avatar_anim d = {0};
@@ -901,8 +906,7 @@ static void test_avatar_self_gets_up(void)
             avatar_build(&a, feet, yaw, pitch, 0, 1.0f, all, AVATAR_BOXES);
             int n = avatar_build_self(&a, eyes, 0.0f, yaw, pitch, 1.0f, self, AVATAR_BOXES), j = 0;
             for (int i = 0; i < AVATAR_BOXES && j < n; i++) {
-                int b = avatar_box_bone(i);
-                if (b == AV_HEAD || b == AV_NECK || (b >= AV_SHOULDER_R && b < AV_HIP_R)) continue;
+                if (!self_kept(i)) continue;
                 for (int c = 0; c < 3; c++) worst = fmaxf(worst, fabsf(self[j].pos[c] - all[i].pos[c]));
                 j++;
             }
@@ -913,8 +917,171 @@ static void test_avatar_self_gets_up(void)
     }
 }
 
+/* The worst a figure's joints go past their normal ranges, in degrees;
+ * names the joint in `who`. */
+static float past_range(const avatar_anim *a, float pitch, int *who)
+{
+    float ang[SK_BONES][3] = {{0}};
+    avatar_angles(a, pitch, ang);
+    float worst = 0.0f;
+    for (int b = 1; b < SK_BONES; b++) {
+        float lo[3] = {0}, hi[3] = {0};
+        skel_limits(b, lo, hi);
+        for (int i = 0; i < 3; i++) {
+            float past = fmaxf(lo[i] - ang[b][i], ang[b][i] - hi[i]);
+            if (past > worst) {
+                worst = past;
+                *who = b * 3 + i;
+            }
+        }
+    }
+    return worst;
+}
+
+/* Every gait and posture, looking anywhere, keeps each joint within the
+ * normal range the skeleton gives it: the figure moves the way a body can. */
+static void test_avatar_ranges(void)
+{
+    const posture_shape shapes[] = {
+        {0},
+        {.crouch = 1.0f},
+        {.sit = 1.0f},
+        {.sit = 1.0f, .hang = 1.0f},
+        {.kneel = 1.0f},
+        {.kneel = 1.0f, .crawl = 1.0f},
+        {.kneel = 1.0f, .crawl = 1.0f, .lie = 1.0f, .prop = 1.0f},
+        {.lie = 1.0f},
+        {.lie = 0.5f, .sit = 1.0f},
+    };
+    const float speeds[] = {0.0f, 0.6f, 1.4f, 4.0f, 6.5f};
+    float worst = 0.0f;
+    int who = -1, kind = -1;
+    for (int s = 0; s < (int)(sizeof shapes / sizeof shapes[0]); s++)
+        for (int g = 0; g < 10; g++)
+            for (int k = 0; k < 16; k++)
+                for (int p = -4; p <= 4; p++) {
+                    avatar_anim a = moving(speeds[g % 5], g >= 5, (float)k / 16.0f);
+                    avatar_anim_hold(&a, &shapes[s]);
+                    if (s == 0) a.sneak = g >= 5 ? 1.0f : 0.0f; /* standing: walking, running and sneaking */
+                    int w = -1;
+                    float past = past_range(&a, 0.3f * (float)p, &w);
+                    if (past > worst) {
+                        worst = past;
+                        who = w;
+                        kind = s;
+                    }
+                }
+    if (worst > 0.01f)
+        printf("  avatar: bone %d axis %d %.1f degrees past its range (shape %d)\n", who / 3, who % 3, (double)worst,
+               kind);
+    CHECK(worst <= 0.01f);
+}
+
+/* A lean bends the lumbar and thoracic spine, and a nod the neck and the
+ * head, each part in proportion to how far it can go (skel_limits), so
+ * neither part runs out of range while the other has room. */
+static void test_avatar_spine_shares(void)
+{
+    const posture_shape shapes[] = {{.crouch = 1.0f}, {.sit = 1.0f}, {.kneel = 1.0f, .crawl = 1.0f}};
+    float lumbar_lo[3] = {0}, lumbar_hi[3] = {0}, chest_lo[3] = {0}, chest_hi[3] = {0};
+    float neck_lo[3] = {0}, neck_hi[3] = {0}, head_lo[3] = {0}, head_hi[3] = {0};
+    skel_limits(SK_ABDOMEN, lumbar_lo, lumbar_hi);
+    skel_limits(SK_CHEST, chest_lo, chest_hi);
+    skel_limits(SK_NECK, neck_lo, neck_hi);
+    skel_limits(SK_HEAD, head_lo, head_hi);
+    int leaning = 0, nodding = 0;
+    for (int s = 0; s < (int)(sizeof shapes / sizeof shapes[0]); s++)
+        for (int p = -2; p <= 2; p++) {
+            avatar_anim a = moving(0.0f, 0, 0.0f); /* time 0: no breath in the chest */
+            avatar_anim_hold(&a, &shapes[s]);
+            float ang[SK_BONES][3] = {{0}};
+            avatar_angles(&a, 0.25f * (float)p, ang);
+            if (fabsf(ang[SK_ABDOMEN][0]) > 1.0f) {
+                leaning++;
+                CHECK(fabsf(ang[SK_ABDOMEN][0] * chest_lo[0] - ang[SK_CHEST][0] * lumbar_lo[0]) < 1e-3f);
+            }
+            if (fabsf(ang[SK_NECK][0]) > 1.0f) {
+                nodding++;
+                const float *neck = ang[SK_NECK][0] > 0.0f ? neck_hi : neck_lo;
+                const float *head = ang[SK_NECK][0] > 0.0f ? head_hi : head_lo;
+                CHECK(fabsf(ang[SK_NECK][0] * head[0] - ang[SK_HEAD][0] * neck[0]) < 1e-3f);
+            }
+        }
+    CHECK(leaning >= 10 && nodding >= 10);
+    /* Looking down bows the head further than looking up. */
+    avatar_anim a = moving(0.0f, 0, 0.0f);
+    float down[SK_BONES][3] = {{0}}, up[SK_BONES][3] = {{0}};
+    avatar_angles(&a, -0.4f, down);
+    avatar_angles(&a, 0.4f, up);
+    CHECK(down[SK_NECK][0] + down[SK_HEAD][0] < up[SK_NECK][0] + up[SK_HEAD][0]);
+}
+
+/* Standing still, sitting or kneeling, the left side's joints turn as the
+ * right side's mirrored: the same about x, the other way about y and z. */
+static void test_avatar_mirrored(void)
+{
+    const posture_shape shapes[] = {
+        {0}, {.crouch = 1.0f}, {.sit = 1.0f}, {.kneel = 1.0f, .crawl = 1.0f}, {.lie = 1.0f}};
+    for (int s = 0; s < (int)(sizeof shapes / sizeof shapes[0]); s++) {
+        avatar_anim a = moving(0.0f, 0, 0.0f);
+        avatar_anim_hold(&a, &shapes[s]);
+        float ang[SK_BONES][3] = {{0}};
+        avatar_angles(&a, 0.0f, ang);
+        for (int k = 0; k < SK_SCAPULA_L - SK_SCAPULA_R; k++) {
+            const float *r = ang[SK_SCAPULA_R + k], *l = ang[SK_SCAPULA_L + k];
+            CHECK(fabsf(r[0] - l[0]) < 1e-4f && fabsf(r[1] + l[1]) < 1e-4f && fabsf(r[2] + l[2]) < 1e-4f);
+        }
+        for (int k = 0; k < SK_LEG_BONES; k++) {
+            const float *r = ang[SK_HIP_R + k], *l = ang[SK_HIP_L + k];
+            CHECK(fabsf(r[0] - l[0]) < 1e-4f && fabsf(r[1] + l[1]) < 1e-4f && fabsf(r[2] + l[2]) < 1e-4f);
+        }
+    }
+    /* Walking, each leg does what the other did half a stride before. */
+    for (int k = 0; k < 8; k++) {
+        avatar_anim a = moving(1.4f, 0, (float)k / 8.0f), b = moving(1.4f, 0, (float)k / 8.0f + 0.5f);
+        float now[SK_BONES][3] = {{0}}, half[SK_BONES][3] = {{0}};
+        avatar_angles(&a, 0.0f, now);
+        avatar_angles(&b, 0.0f, half);
+        for (int j = 0; j < SK_LEG_BONES; j++) CHECK(fabsf(now[SK_HIP_R + j][0] - half[SK_HIP_L + j][0]) < 1e-3f);
+        CHECK(fabsf(now[SK_SHOULDER_R][0] - half[SK_SHOULDER_L][0]) < 1e-3f);
+    }
+}
+
+/* On hands and knees, and prone on the forearms, the hands lie palm down:
+ * the flat palm's broad faces (its x) point up and down. */
+static void test_avatar_palms_down(void)
+{
+    const posture_shape shapes[] = {{.kneel = 1.0f, .crawl = 1.0f},
+                                    {.kneel = 1.0f, .crawl = 1.0f, .lie = 1.0f, .prop = 1.0f}};
+    for (int s = 0; s < 2; s++) {
+        avatar_anim a = moving(0.0f, 0, 0.0f);
+        avatar_anim_hold(&a, &shapes[s]);
+        avatar_pose p = {0};
+        avatar_pose_get(&a, 0.0f, 0.0f, 0, &p);
+        for (int side = 0; side < 2; side++) {
+            int wrist = (side ? SK_SHOULDER_L : SK_SHOULDER_R) + 2;
+            const float x[3] = {1.0f, 0.0f, 0.0f};
+            float n[3] = {0};
+            quat_apply(p.q[wrist], x, n);
+            CHECK(fabsf(n[1]) > 0.9f);
+        }
+    }
+    /* Standing, they hang palm to the thigh. */
+    avatar_anim a = moving(0.0f, 0, 0.0f);
+    avatar_pose p = {0};
+    avatar_pose_get(&a, 0.0f, 0.0f, 0, &p);
+    const float x[3] = {1.0f, 0.0f, 0.0f};
+    float n[3] = {0};
+    quat_apply(p.q[SK_SHOULDER_R + 2], x, n);
+    CHECK(fabsf(n[0]) > 0.9f);
+}
+
 void test_avatar_all(void)
 {
+    test_avatar_ranges();
+    test_avatar_palms_down();
+    test_avatar_spine_shares();
+    test_avatar_mirrored();
     test_avatar_self_gets_up();
     test_avatar_sits();
     test_avatar_lies();
