@@ -239,6 +239,10 @@ function(mc_add_core name)
   target_include_directories(${name} PUBLIC src/core src/world src/sim src/health src/render src/audio src/ui src/net
                                             src/save src/game)
   target_link_libraries(${name} PUBLIC Threads::Threads mc::sqlite mc::sodium mc::enet mc::upnp mc::zlibng PRIVATE mc_warnings)
+  # Physics and health replay exactly, so a multiply and an add stay two
+  # roundings everywhere: fusing them into an FMA where the CPU has one
+  # (arm64 always, x86-64-v3) would make results differ between machines.
+  target_compile_options(${name} PUBLIC -ffp-contract=off)
   if(MC_MEM_LIBC)
     target_compile_definitions(${name} PUBLIC MC_MEM_LIBC)
   else()
