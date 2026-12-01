@@ -263,6 +263,7 @@ typedef struct {
     float venous_tone;  /* x the veins' unstressed volume: 0.9..1.1 */
     float symp_noise;   /* x the sympathetic nerves' random traffic: 0.5..1.5 */
     float hr_max;       /* bpm, the sinus node's fastest: 185..215, mean 200 (no aging) */
+    float mass;         /* kg, the whole body: 60..90, mean 75, at a fixed 1.75 m (skel_masses) */
     int vary;
 } health_baseline;
 

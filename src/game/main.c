@@ -2550,7 +2550,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         self_pose(g, &hp);
         self_eyes(g, &hp, to);
         v.eye = dv3(ip.x + (double)to[0], ip.y + (double)to[1], ip.z + (double)to[2]);
-        if (body_down(g)) head_view(hp.q[AV_HEAD], &v.yaw, &v.pitch, &v.roll);
+        if (body_down(g)) head_view(hp.q[SK_HEAD], &v.yaw, &v.pitch, &v.roll);
     }
     if (!on_title) {
         /* A hurt brain or a concussion: the view drifts and rolls. Only the

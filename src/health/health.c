@@ -315,6 +315,7 @@ void health_init(health *h, uint32_t seed)
     h->base.pain_gain = h->base.clot_gain = h->base.metab_gain = 1.0f;
     h->base.heart_size = h->base.art_stiff = h->base.baro_gain = h->base.venous_tone = h->base.symp_noise = 1.0f;
     h->base.hr_max = 200.0f;
+    h->base.mass = 75.0f;
     h->base.blood_per_kg = 70.0f;
     for (int i = 0; i < BP_COUNT; i++) {
         h->part[i].integrity = 1.0f;
@@ -441,6 +442,7 @@ void health_init_varied(health *h, uint32_t seed)
     h->base.vary = 1;
     h->vrng = hash32(s) | 1u; /* a stream of its own for the short-term wander */
     h->base.hr_max = 185.0f + 30.0f * frand_s(&s); /* drawn last: the earlier draws stay as they were */
+    h->base.mass = 60.0f + 30.0f * frand_s(&s);
 
     h->hr = h->base.hr_rest;
     h->co = h->base.hr_rest * 75.0f / 1000.0f;
@@ -4284,6 +4286,7 @@ static const wire_field HEALTH_FIELDS[] = {
     H(base.venous_tone),
     H(base.symp_noise),
     H(base.hr_max),
+    H(base.mass),
     HI(base.vary),
     WIRE_U32(health, vrng),
     H(rr_noise),

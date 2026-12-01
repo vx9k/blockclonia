@@ -161,6 +161,29 @@ The sound overhaul adds the next entries
   coming back over a longer time lying down: the muscle pump's pool.
   `src/health/health.c`.
 
+### Body: the skeleton
+
+- Paolo de Leva, "Adjustments to Zatsiorsky-Seluyanov's segment inertia
+  parameters", *Journal of Biomechanics* 29(9):1223–1230, 1996.
+  <https://doi.org/10.1016/0021-9290(95)00178-6>. The adult male segment
+  masses, centres of mass and radii of gyration (Zatsiorsky and
+  Seluyanov's gamma-scanner data, moved to joint centres), and the
+  trunk's division at the xiphoid and the navel. `src/sim/skeleton.c`.
+- Rudolfs Drillis and Renato Contini, "Body segment parameters",
+  Technical Report 1166.03, New York University School of Engineering
+  and Science, 1966, as tabulated in David A. Winter, *Biomechanics and
+  Motor Control of Human Movement*, 4th ed., Wiley, 2009.
+  <https://doi.org/10.1002/9780470549148>. Joint heights and segment
+  lengths as fractions of the body's height. `src/sim/skeleton.h`.
+- American Academy of Orthopaedic Surgeons, *Joint Motion: Method of
+  Measuring and Recording*, AAOS, Chicago, 1965 (book). The normal ranges
+  of motion of the spine, shoulder, elbow, forearm, wrist, thumb,
+  fingers, hip, knee, ankle and toes. `src/sim/skeleton.c`.
+- Donald A. Neumann, *Kinesiology of the Musculoskeletal System:
+  Foundations for Rehabilitation*, 3rd ed., Elsevier, 2017 (book, ISBN
+  978-0-323-28753-1). The sternoclavicular joint's ranges of elevation,
+  depression, protraction and retraction. `src/sim/skeleton.c`.
+
 ### Sound: the ambisonic bus
 
 - Michael A. Gerzon, "Periphony: with-height sound reproduction",
