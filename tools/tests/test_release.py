@@ -183,6 +183,9 @@ class Script(unittest.TestCase):
         (self.work / 'CHANGELOG.md').write_text('# Changelog\n')
         self.commit('feat: start')
         git(self.work, 'tag', 'v26.11.0', env=self.env)
+        # The script dates the release by the real clock, so the version it
+        # picks moves with the month: work it out the same way.
+        self.next = release.next_version('26.11.0', datetime.datetime.now(datetime.timezone.utc).date())
         git(self.work, 'remote', 'add', 'origin', str(origin), env=self.env)
         git(self.work, 'push', '-q', 'origin', 'main', '--tags', env=self.env)
 
@@ -206,13 +209,13 @@ class Script(unittest.TestCase):
     def test_a_due_release_is_committed_tagged_and_pushed(self):
         sha = self.commit('feat: add boars')
         git(self.work, 'push', '-q', 'origin', 'main', env=self.env)
-        self.assertEqual(self.prepare(sha), 'version=26.11.1\n')
+        self.assertEqual(self.prepare(sha), f'version={self.next}\n')
         git(self.work, 'fetch', '-q', 'origin', '--tags', env=self.env)
-        self.assertEqual(self.origin_log()[0], 'chore(release): 26.11.1 after green CI')
+        self.assertEqual(self.origin_log()[0], f'chore(release): {self.next} after green CI')
         body = git(self.work, 'log', '-1', '--format=%B', 'origin/main', env=self.env)
         self.assertIn('[skip ci]', body)
         self.assertIn(f'Blockclonia-Release-For: {sha}', body)
-        self.assertEqual(git(self.work, 'rev-parse', 'v26.11.1^{commit}', env=self.env),
+        self.assertEqual(git(self.work, 'rev-parse', f'v{self.next}^{{commit}}', env=self.env),
                          git(self.work, 'rev-parse', 'origin/main', env=self.env))
 
     def test_nothing_due_writes_an_empty_version(self):
@@ -232,10 +235,10 @@ class Script(unittest.TestCase):
     def test_a_rerun_resumes_the_release_without_another_bump(self):
         sha = self.commit('feat: add boars')
         git(self.work, 'push', '-q', 'origin', 'main', env=self.env)
-        self.assertEqual(self.prepare(sha), 'version=26.11.1\n')
+        self.assertEqual(self.prepare(sha), f'version={self.next}\n')
         git(self.work, 'checkout', '-q', '--detach', sha, env=self.env)
-        self.assertEqual(self.prepare(sha), 'version=26.11.1\n')
-        self.assertEqual(self.origin_log().count('chore(release): 26.11.1 after green CI'), 1)
+        self.assertEqual(self.prepare(sha), f'version={self.next}\n')
+        self.assertEqual(self.origin_log().count(f'chore(release): {self.next} after green CI'), 1)
 
 
 class Publish(unittest.TestCase):
