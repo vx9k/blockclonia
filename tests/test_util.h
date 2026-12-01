@@ -140,6 +140,7 @@ void test_dark_all(void);
 void test_lamps_all(void);
 void test_shadow_all(void);
 void test_mobmodel_all(void);
+void test_npc_all(void);
 void test_avatar_all(void);
 void test_blood_all(void);
 void test_materials_all(void);

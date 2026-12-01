@@ -264,9 +264,10 @@ next (as #122's slices are).
 | P2 | #123 | Lying on the back, front and sides; falling down when out cold; coming round through the graph (replaces `SIT_S`); eyes from the posed head (replaces `camera_sag`); airway by posture; standing still and the muscle pump |
 | P3 | #123 | Kneeling, crawling on hands and knees and prone; the low collision boxes and probes; staged getting up |
 | P4 | #123 | Sitting on an edge; posture in multiplayer (the save already keeps it, since P1) |
-| P4b | #123 | The recovery position done by another player |
-| R1 | #132 | The refined skeleton as data, de Leva masses and inertias; the avatar draws from it; posture tables retargeted |
+| N1 | #132 | NPCs as test dummies: a player's body and the whole health model with no one at the keys; `--npcs`, `/npc` at the crosshair; saved with the world; stepped by the host. Their multiplayer sync and the K menu on the nearest one follow in N1b |
+| R1 | #132 | The refined skeleton as data, de Leva masses and inertias; the avatar draws from it; posture tables retargeted (fixes the head parting from the torso while getting up) |
 | R2 | #132 | Featherstone ABA passive ragdoll: falls, primary flaccidity at death, voxel contacts, impact impulses; collapse camera follows its head; cost measured |
+| H1 | #123 | Handling another body, on the R2 ragdoll: dragging by one or both wrists or ankles, the rescue drag under the armpits, carrying over the shoulders, and rolling it into the recovery position (replaces P4b). It costs the rescuer effort (watts, heart rate, fatigue), can hurt the body moved (scrapes, head bumps, wrenched joints, a spine injury made worse), and depends on the ground and the load; synced in multiplayer |
 | R3 | #132 | Hill-type muscles, activation, fatigue and energy; voluntary tracking of the postures and gait at today's responsiveness |
 | R4 | #132 | Moving with an impaired body (#132 §3.6) |
 | R5+ | #132 | Motor pathways and emergent posturing, seizures, toxic and metabolic states, feedback, dying and death, sounds: #132 §13 slices 4–9 |

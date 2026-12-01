@@ -158,7 +158,7 @@ texture and sound is generated at start-up, and all memory comes from
 | F5 | Camera: first person, behind, in front (and, with F3 on, a free camera: WASD, Space/Shift, Ctrl for speed) |
 | V | Look over the other shoulder (camera behind) |
 | K (with F3 on) | Debug health menu: trigger any injury, or heal |
-| T | Chat, in a multiplayer game: type a line, Enter sends it, Esc cancels |
+| T | Chat and commands: type a line, Enter sends it, Esc cancels. `/npc` places an NPC where you look (`/npc vfib,bleed` places one already hurt, with what `--hurt` takes), `/npc clear` removes them all |
 | Esc | Close the inventory or panel; otherwise pause |
 | Space (hold 5 s) | Give up while dying, instead of waiting for help |
 | Enter | Respawn after death |
@@ -650,7 +650,7 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
             [--threads N] [--pool-mb N] [--gpu N] [--world DIR | --no-save]
             [--config FILE] [--validate] [--no-sound]
             [--play] [--screen title|worlds|backups|create|multiplayer|pause|settings|controls|debug-health|inventory]
-            [--debug] [--camera first|back|front|free] [--pose stand|crouch|sit|back|side|front|kneel|crawl|prone] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--figures LIST] [--hurt LIST]
+            [--debug] [--camera first|back|front|free] [--pose stand|crouch|sit|back|side|front|kneel|crawl|prone] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--npcs LIST] [--figures LIST] [--hurt LIST]
             [--frames N] [--screenshot F] [--look YAW,PITCH] [--spawn X,Z]
             [--demo] [--health-panel] [--bench] [--sound-render DIR] [--mem-stats]
             [--host [--port N] [--client-server] | --join ADDR[:PORT]] [--name NAME]
@@ -665,7 +665,9 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
   holds a crouch the whole session, as if Shift were held.
 - `--give log:8,sand:4` starts you with items (names as shown in game,
   lower case, spaces as underscores: `plant_fibre`).
-  `--mobs wolf,boar` stands creatures side by side 4 m in front of you, and
+  `--mobs wolf,boar` stands creatures side by side 4 m in front of you,
+  `--npcs well,vfib` does the same with NPCs (people with the whole body and
+  health model, well or with an injury `--hurt` takes, saved with the world), and
   `--figures walk,run,sneak` does the same with players' figures, moving on the spot.
   `--time 21` starts at 21:00, and `--mode creative` plays this session in
   a mode (survival, creative, hardcore or spectator) without changing the world's.

@@ -291,10 +291,10 @@ static void test_give(void)
  * every name is unique and needs no quoting in a shell. */
 static void test_list(void)
 {
-    static const char *const LISTS[] = {"items",   "injuries", "creatures", "gaits",  "screens",
-                                        "cameras", "poses",    "modes",     "colors", "shells"};
-    static const char *const OPT[] = {"--give",   "--hurt", "--mobs", "--figures", "--screen",
-                                      "--camera", "--pose", "--mode", "--color",   NULL};
+    static const char *const LISTS[] = {"items",   "injuries", "creatures", "npc-states", "gaits", "screens",
+                                        "cameras", "poses",    "modes",     "colors",     "shells"};
+    static const char *const OPT[] = {"--give",   "--hurt", "--mobs", "--npcs",  "--figures", "--screen",
+                                      "--camera", "--pose", "--mode", "--color", NULL};
     static char names[1 << 15];
     for (size_t k = 0; k < sizeof LISTS / sizeof LISTS[0]; k++) {
         CHECK(RUN("--list", LISTS[k]) == OPTIONS_DONE);
@@ -514,6 +514,10 @@ static const opt_case CASES[] = {
     {{"--mobs", "WOLF"}, OPTIONS_BAD, "did you mean wolf?"},
     {{"--mobs", "wolf:2"}, OPTIONS_BAD, "no creature called 'wolf:2'"}, /* no counts here */
     {{"--mobs", "dragon"}, OPTIONS_BAD, "--mobs: no creature called 'dragon'"},
+    {{"--npcs", "well"}, OPTIONS_RUN, NULL},
+    {{"--npcs", "well,vfib,cpr,bleed"}, OPTIONS_RUN, NULL},
+    {{"--npcs", "vfb"}, OPTIONS_BAD, "did you mean vfib?"},
+    {{"--npcs", "wolf"}, OPTIONS_BAD, "--npcs: no NPC state called 'wolf'"},
     {{"--figures", "stand,walk,jog,run,sneak,crouch,dead"}, OPTIONS_RUN, NULL},
     {{"--figures", "swim"}, OPTIONS_BAD, "It takes stand, walk, jog, run, sneak, crouch, dead."},
     {{"--hurt", "vest"}, OPTIONS_RUN, NULL},
@@ -871,8 +875,8 @@ static void test_completion_entries(void)
     CHECK(HAS(g_run.out, "        --seed) return;;\n"));
     CHECK(HAS(g_run.out, "        --mode) words=\"survival creative hardcore spectator\";;\n"));
     CHECK(HAS(g_run.out, "        --mobs) words=\"boar wolf\"; [[ $cur == *,* ]] && pre=${cur%,*},;"));
-    CHECK(HAS(g_run.out,
-              "        --list) words=\"items injuries creatures gaits screens cameras poses modes colors shells\""));
+    CHECK(HAS(g_run.out, "        --list) words=\"items injuries creatures npc-states gaits screens cameras poses "
+                         "modes colors shells\""));
     CHECK(!HAS(g_run.out, "        --play)")); /* flags take no value to complete */
 
     CHECK(RUN("--completions", "zsh") == OPTIONS_DONE);

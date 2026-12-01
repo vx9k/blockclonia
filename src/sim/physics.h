@@ -103,7 +103,7 @@ typedef struct {
 } player_hit;
 
 #define MAX_PLAYER_HITS 8
-#define PHYS_MAX_PLAYERS 8 /* bodies and items collide with this many players at once */
+#define PHYS_MAX_PLAYERS 16 /* bodies and items collide with this many players (and NPCs) at once */
 
 /* What the last step did to one player, for survival_impacts, and
  * whether items should come to them. */

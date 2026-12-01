@@ -8,6 +8,7 @@
 #include "mem.h"
 #include "mp.h"
 #include "netkeys.h"
+#include "npc.h"
 #include "os.h"
 #include "save_batch.h"
 #include "save_db.h"
@@ -112,7 +113,7 @@ static int client_join(host_side *h, client_side *c, const nc_keypair *kc, uint1
     memset(&c->pl, 0, sizeof c->pl);
     net *cn = net_join(kc, "Client", "127.0.0.1", port, 0, NULL);
     if (!cn) return 0;
-    mp_world cw = {&c->w, &c->ph, c->th, NULL, &c->pl, c->hl, &c->inv, 0, NULL, NULL, NULL, NULL};
+    mp_world cw = {&c->w, &c->ph, c->th, NULL, &c->pl, c->hl, &c->inv, 0, NULL, NULL, NULL, NULL, NULL};
     c->m = mp_create(cn, &cw);
     uint32_t seed = 0;
     for (int i = 0; i < 3000 && !mp_welcome(c->m, &seed); i++) frame(h, c, NULL);
@@ -215,6 +216,30 @@ static void check_postures(host_side *h, client_side *c)
     CHECK(them.pose.kind == POSTURE_STAND && posture_settled(&them.pose) && c->pl.posture.kind == POSTURE_STAND);
 }
 
+/* The host steps its NPCs beside the players: something to hit while
+ * they live, and a heart that stops takes one down where it stands. */
+static void check_npcs(host_side *h, client_side *c, npcs *s)
+{
+    int before = mp_targets(h->m).n;
+    int a = npcs_add_ahead(s, &h->t.w, &h->pl, 3.0, 0.0);
+    CHECK(a == 0);
+    frame(h, c, NULL);
+    combat_targets t = mp_targets(h->m);
+    CHECK(t.n == before + 1 && t.hl[t.n - 1] == s->n[a].hl && t.pl[t.n - 1] == &s->n[a].pl);
+    dvec3 at = s->n[a].pl.pos;
+    double t0 = s->n[a].hl->t;
+    health_injure(s->n[a].hl, health_debug_find("vfib"), -1);
+    for (int i = 0; i < 3000 && health_awake(s->n[a].hl); i++) frame(h, c, NULL);
+    CHECK(!health_awake(s->n[a].hl) && s->n[a].hl->t > t0 + 1.0);
+    for (int i = 0; i < 600 && !(posture_lying(s->n[a].pl.posture.kind) && posture_settled(&s->n[a].pl.posture)); i++)
+        frame(h, c, NULL);
+    CHECK(posture_lying(s->n[a].pl.posture.kind) &&
+          fabs(s->n[a].pl.pos.x - at.x) + fabs(s->n[a].pl.pos.z - at.z) < 1.0);
+    npcs_free(s);
+    frame(h, c, NULL);
+    CHECK(mp_targets(h->m).n == before);
+}
+
 static void check_modes(host_side *h, client_side *c)
 {
     mp_avatar me = {0}, host = {0};
@@ -259,7 +284,7 @@ static void check_offline_host(host_side *h, const nc_keypair *kh)
         const char name[2] = {(char)('A' + i), 0};
         net_test_add_player(on, i + 1, name, kp[i].pk);
     }
-    mp_world offw = {&h->t.w, &h->t.ph, h->th, h->fx, &h->pl, h->hl, &h->inv, 1, NULL, NULL, NULL, NULL};
+    mp_world offw = {&h->t.w, &h->t.ph, h->th, h->fx, &h->pl, h->hl, &h->inv, 1, NULL, NULL, NULL, NULL, NULL};
     mp *om = mp_create(on, &offw);
     mp_poll(om, 0.0);
     mp_avatar oa[NET_MAX_PLAYERS];
@@ -330,7 +355,7 @@ static void check_saved_players(host_side *h, const nc_keypair *kh, const char *
     net *on = net_offline_host(kh, "Host");
     const char *names[3] = {"A", "B", "C"};
     for (int i = 0; i < 3; i++) net_test_add_player(on, i + 1, names[i], kp[i].pk);
-    mp_world sw = {&h->t.w, &h->t.ph, h->th, h->fx, &h->pl, h->hl, &h->inv, 1, NULL, NULL, NULL, db};
+    mp_world sw = {&h->t.w, &h->t.ph, h->th, h->fx, &h->pl, h->hl, &h->inv, 1, NULL, NULL, NULL, db, NULL};
     mp *sm = mp_create(on, &sw);
     mp_poll(sm, 0.0);
     mp_avatar sa[NET_MAX_PLAYERS];
@@ -412,7 +437,9 @@ void test_mp_all(void)
     mobs_init(&hm, 1);
     hm.spawn_t = 1e9f; /* only the mob placed below */
     combat_init(&hc, 1);
-    mp_world hw = {&h.t.w, &h.t.ph, h.th, h.fx, &h.pl, h.hl, &h.inv, 1, known, &hm, &hc, NULL};
+    static npcs hnpcs;
+    npcs_init(&hnpcs, 5);
+    mp_world hw = {&h.t.w, &h.t.ph, h.th, h.fx, &h.pl, h.hl, &h.inv, 1, known, &hm, &hc, NULL, &hnpcs};
     h.m = mp_create(hn, &hw);
     h.t.w.edit_user = &h;
     h.t.w.on_block_changed = host_edit;
@@ -467,6 +494,7 @@ void test_mp_all(void)
     CHECK(c.hl->t > 1.0); /* the body arrives from the host */
     check_held(&h, &c);
     check_postures(&h, &c);
+    check_npcs(&h, &c, &hnpcs);
 
     check_modes(&h, &c);
 
