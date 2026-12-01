@@ -869,8 +869,53 @@ static void test_avatar_lies(void)
     }
 }
 
+/* Getting up from any lying posture in first person, the body drawn
+ * below the camera is the figure the camera's eyes are in, box for box:
+ * the head and the torso never part (they did by the head's reach, up to
+ * most of a metre, while the camera followed the posed head and the body
+ * stood its eyes over the feet). */
+static void test_avatar_self_gets_up(void)
+{
+    static const int LYING[] = {POSTURE_LIE_BACK, POSTURE_LIE_SIDE_L, POSTURE_LIE_SIDE_R, POSTURE_LIE_FRONT};
+    for (size_t l = 0; l < sizeof LYING / sizeof LYING[0]; l++) {
+        posture s = {.kind = LYING[l], .from = LYING[l], .facing = 0.4f};
+        posture_input in = {
+            .want = POSTURE_STAND, .can_sit = 1, .vigour = 1.0f, .headroom = 3.0f, .length_room = 3.0f, .yaw = 0.4f};
+        float worst = 0.0f, reach = 0.0f;
+        int downs = 0;
+        for (int k = 0; k < 600; k++) {
+            posture_step(&s, &in, 1.0f / 60.0f);
+            posture_shape sh = posture_get_shape(&s);
+            if (sh.lie <= 0.0f) continue;
+            downs++;
+            avatar_anim a = {0};
+            avatar_anim_hold(&a, &sh);
+            const float yaw = s.facing, pitch = 0.2f * (1.0f - sh.lie);
+            avatar_pose p = {0};
+            avatar_pose_get(&a, yaw, pitch, 0, &p);
+            float eyes[3] = {0};
+            avatar_self_eyes(&p, sh.lie, eyes);
+            reach = fmaxf(reach, hypotf(p.eyes[0], p.eyes[2]));
+            const float feet[3] = {0};
+            entity_instance all[AVATAR_BOXES] = {0}, self[AVATAR_BOXES] = {0};
+            avatar_build(&a, feet, yaw, pitch, 0, 1.0f, all, AVATAR_BOXES);
+            int n = avatar_build_self(&a, eyes, 0.0f, yaw, pitch, 1.0f, self, AVATAR_BOXES), j = 0;
+            for (int i = 0; i < AVATAR_BOXES && j < n; i++) {
+                int b = avatar_box_bone(i);
+                if (b == AV_HEAD || b == AV_NECK || (b >= AV_SHOULDER_R && b < AV_HIP_R)) continue;
+                for (int c = 0; c < 3; c++) worst = fmaxf(worst, fabsf(self[j].pos[c] - all[i].pos[c]));
+                j++;
+            }
+        }
+        if (worst > 1e-3f)
+            printf("  avatar: getting up from %d, the body is %.0f mm off the head\n", LYING[l], (double)worst * 1e3);
+        CHECK(downs > 30 && reach > 0.3f && worst <= 1e-3f);
+    }
+}
+
 void test_avatar_all(void)
 {
+    test_avatar_self_gets_up();
     test_avatar_sits();
     test_avatar_lies();
     test_avatar_low();

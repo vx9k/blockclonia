@@ -85,6 +85,14 @@ typedef struct {
 
 void avatar_pose_get(const avatar_anim *a, float yaw, float pitch, int dead, avatar_pose *out);
 
+/* Where the eyes are in first person, from the player's position (the
+ * feet), for a figure posed as p with lie (posture_shape's) of it down:
+ * standing, over the feet, as the camera has always been; going down,
+ * lying or getting up, the posed eyes, so the camera stays in the head and
+ * avatar_build_self, given these eyes, keeps the body on the feet under
+ * it rather than shifted by the head's reach. */
+void avatar_self_eyes(const avatar_pose *p, float lie, float out[3]);
+
 /* Carries a point and a direction given on the still standing figure
  * facing -z (x its right, y up, from its feet) to the same place on bone
  * `bone` of the posed figure p. */

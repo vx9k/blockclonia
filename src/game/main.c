@@ -1191,6 +1191,7 @@ static void restart_blood(game *g)
 }
 
 static void self_pose(const game *g, avatar_pose *out);
+static void self_eyes(const game *g, const avatar_pose *p, float out[3]);
 
 /* This frame's blood from the player's wounds, the arteries surging with
  * the pressure wave in the aorta. It leaves the body as it is drawn:
@@ -1204,9 +1205,11 @@ static void bleed(game *g, double dt)
     avatar_pose pose = {0};
     self_pose(g, &pose);
     dvec3 feet = pl->pos;
-    if (view_mode(g) == CAM_FIRST && !g->hl.dead) {
-        feet.x -= (double)pose.eyes[0];
-        feet.z -= (double)pose.eyes[2];
+    if (view_mode(g) == CAM_FIRST && !g->hl.dead) { /* where add_self draws it */
+        float to[3] = {0};
+        self_eyes(g, &pose, to);
+        feet.x += (double)(to[0] - pose.eyes[0]);
+        feet.z += (double)(to[2] - pose.eyes[2]);
     }
     int n = mode_hands(pl->mode) ? blood_from_health(&g->hl, &pose, feet, src) : 0;
     blood_bleed(g->blood, 0, src, n, g->hl.cv.wave_ao, g->hl.map, g->hl.sao2, pl->vel, (float)dt);
@@ -2319,6 +2322,13 @@ static void self_pose(const game *g, avatar_pose *out)
     avatar_pose_get(&g->self_anim, body_yaw(g), g->pl.pitch * (1.0f - lie), g->hl.dead, out);
 }
 
+/* Where the eyes are in first person, from the feet (avatar_self_eyes):
+ * the camera and the body drawn under it both go by this. */
+static void self_eyes(const game *g, const avatar_pose *p, float out[3])
+{
+    avatar_self_eyes(p, g->pl.flying ? 0.0f : posture_get_shape(&g->pl.posture).lie, out);
+}
+
 /* The player's own body, seen from its eyes: the figure the others see,
  * without the head (the camera is in it) or the arms (the view model draws
  * them), standing where the player stands. The camera's bob and lean move
@@ -2330,7 +2340,11 @@ static void add_self(game *g, dvec3 eye, double alpha, const lightfx_frame *lf, 
     dvec3 ip = dv3_lerp(pl->prev_pos, pl->pos, alpha);
     self_anim_update(g, ip, dt);
     memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
-    const float at[3] = {(float)(ip.x - eye.x), 0.0f, (float)(ip.z - eye.z)};
+    avatar_pose hp = {0};
+    float to[3] = {0};
+    self_pose(g, &hp);
+    self_eyes(g, &hp, to);
+    const float at[3] = {(float)(ip.x + (double)to[0] - eye.x), 0.0f, (float)(ip.z + (double)to[2] - eye.z)};
     float rgb[3] = {1.0f, 1.0f, 1.0f};
     float lit = figure_light(g, lf, eye, dv3(ip.x, ip.y + 1.0, ip.z), rgb);
     float lie = pl->flying ? 0.0f : posture_get_shape(&pl->posture).lie;
@@ -2532,8 +2546,10 @@ static render_view build_view(game *g, double now, double dt, double alpha)
      * its back, the dirt from its front. */
     if (!on_title && cm == CAM_FIRST && !pl->flying && posture_get_shape(&pl->posture).lie > 0.0f) {
         avatar_pose hp = {0};
+        float to[3] = {0};
         self_pose(g, &hp);
-        v.eye = dv3(ip.x + (double)hp.eyes[0], ip.y + (double)hp.eyes[1], ip.z + (double)hp.eyes[2]);
+        self_eyes(g, &hp, to);
+        v.eye = dv3(ip.x + (double)to[0], ip.y + (double)to[1], ip.z + (double)to[2]);
         if (body_down(g)) head_view(hp.q[AV_HEAD], &v.yaw, &v.pitch, &v.roll);
     }
     if (!on_title) {
