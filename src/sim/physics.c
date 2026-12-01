@@ -413,17 +413,35 @@ double player_eye(const player *p) { return p->height > 0.0f ? PLAYER_EYE : (dou
 
 /* m of free space over the feet, up to a standing body's height: the
  * lowest solid block above them anywhere under the body's footprint. */
-static double headroom(const physics *ph, const player *p)
+static double room_at(const physics *ph, double cx, double cz, double feet, double hw)
 {
-    double hw = p->half_w > 0.0f ? (double)p->half_w : PLAYER_HALF_W, feet = p->pos.y, room = PLAYER_HEIGHT;
-    int x0 = (int)floor(p->pos.x - hw + 1e-6), x1 = (int)floor(p->pos.x + hw - 1e-6);
-    int z0 = (int)floor(p->pos.z - hw + 1e-6), z1 = (int)floor(p->pos.z + hw - 1e-6);
+    double room = PLAYER_HEIGHT;
+    int x0 = (int)floor(cx - hw + 1e-6), x1 = (int)floor(cx + hw - 1e-6);
+    int z0 = (int)floor(cz - hw + 1e-6), z1 = (int)floor(cz + hw - 1e-6);
     for (int y = (int)floor(feet + 0.05); y < feet + PLAYER_HEIGHT; y++)
         for (int x = x0; x <= x1; x++)
             for (int z = z0; z <= z1; z++)
                 if (y >= 0 && y < WORLD_H && block_solid(world_get(ph->w, x, y, z)) && (double)y - feet < room)
                     room = fmax((double)y - feet, 0.0);
     return room;
+}
+
+static double headroom(const physics *ph, const player *p)
+{
+    return room_at(ph, p->pos.x, p->pos.z, p->pos.y, p->half_w > 0.0f ? (double)p->half_w : PLAYER_HALF_W);
+}
+
+/* A body down on the ground is longer than its box: on hands and knees
+ * about 1.2 m from hands to feet, lying about 1.8 m. Probes 0.2 m wide at
+ * the head and the feet, along the way the body faces, find the lowest
+ * room over either, so it can't crawl or lie into a gap lower than itself. */
+#define LENGTH_PROBE 0.6
+#define PROBE_HALF_W 0.2
+
+static double length_room_at(const physics *ph, double x, double z, double feet, float facing)
+{
+    double dx = sin((double)facing) * LENGTH_PROBE, dz = -cos((double)facing) * LENGTH_PROBE;
+    return fmin(room_at(ph, x + dx, z + dz, feet, PROBE_HALF_W), room_at(ph, x - dx, z - dz, feet, PROBE_HALF_W));
 }
 
 static void player_step(const physics *ph, player *p, const player_input *in)
@@ -468,30 +486,38 @@ static void player_step(const physics *ph, player *p, const player_input *in)
     /* Sprinting is a state: it starts from the ground or in water, carries
      * through a jump, and ends when forward is let go, a wall stops the
      * player, or they sneak. */
-    int held = 0; /* sitting, or getting down or up: the legs are busy */
+    int held = 0;       /* down off the feet, or getting down or up: the legs are busy */
+    float crawl = 0.0f; /* m/s on hands and knees or the forearms, held */
     if (p->height <= 0.0f) {
         /* A body that drops goes the way it leans: its momentum along the
          * way it faces (1 m/s is a stagger) and its head tipped down. */
         double ahead = p->vel.x * sy - p->vel.z * cy;
+        float along = posture_long(p->posture.kind) ? p->posture.facing : p->yaw;
         posture_input pi = {in->sneak && sub <= 0.5,
                             in->pose,
                             p->on_ground && sub <= 0.3,
                             1.0f - (float)clampd((double)in->weak, 0.0, 1.0),
                             (float)headroom(ph, p),
+                            (float)length_room_at(ph, p->pos.x, p->pos.z, p->pos.y, along),
                             in->down,
                             p->yaw,
                             (float)clampd(ahead - 0.6 * (double)p->pitch, -1.0, 1.0),
                             hypot(p->vel.x, p->vel.z) > 0.3};
         posture_step(&p->posture, &pi, (float)dt);
-        /* Sitting up from the back, the body faces its feet. */
-        if (p->posture.kind == POSTURE_SIT && p->posture.from == POSTURE_LIE_BACK && !posture_settled(&p->posture))
-            p->yaw = (float)fmod((double)p->posture.facing + MC_PI, 2.0 * MC_PI);
-        held = p->posture.kind != POSTURE_STAND || !posture_settled(&p->posture);
+        /* Getting up off the ground the body faces where its head pointed,
+         * or sitting up from the back, its feet. */
+        const posture *po = &p->posture;
+        if (!posture_settled(po) && posture_lying(po->from) && !posture_lying(po->kind)) {
+            double turn = po->kind == POSTURE_SIT && po->from == POSTURE_LIE_BACK ? MC_PI : 0.0;
+            p->yaw = (float)fmod((double)po->facing + turn, 2.0 * MC_PI);
+        }
+        held = po->kind != POSTURE_STAND || !posture_settled(po);
+        crawl = posture_settled(po) ? posture_speed(po->kind) : 0.0f;
         p->sneaking = !held && p->posture.crouch > 0.5f && sub <= 0.5;
     } else {
         p->sneaking = in->sneak && sub <= 0.5;
     }
-    if (held) fx = fz = len = 0.0;
+    if (held && crawl <= 0.0f) fx = fz = len = 0.0;
     int can_start = p->on_ground || sub > 0.3;
     if (!in->sprint || in->forward <= 0.5f || p->sneaking || held || p->hit_wall) p->sprinting = 0;
     else if (can_start) p->sprinting = 1;
@@ -510,6 +536,7 @@ static void player_step(const physics *ph, player *p, const player_input *in)
 
     /* Locomotion: feet can only push as hard as friction allows. */
     double target = p->sprinting ? SPRINT_SPEED : (p->sneaking ? SNEAK_SPEED : WALK_SPEED);
+    if (held) target = (double)crawl;
     double amax = 0.0;
     if (sub > 0.5) {
         target = p->sprinting ? SWIM_SPRINT_SPEED : SWIM_SPEED;
@@ -549,7 +576,20 @@ static void player_step(const physics *ph, player *p, const player_input *in)
         }
     }
 
+    /* A long body moves only where its head and feet have room: never
+     * into less than it has where it is. */
+    double x0 = p->pos.x, z0 = p->pos.z;
     player_move(ph, p, dt);
+    if (p->height <= 0.0f && posture_long(p->posture.kind) && (p->pos.x != x0 || p->pos.z != z0)) {
+        double need = (double)posture_height(&p->posture) - 0.02;
+        double now = length_room_at(ph, p->pos.x, p->pos.z, p->pos.y, p->posture.facing);
+        if (now < need && now < length_room_at(ph, x0, z0, p->pos.y, p->posture.facing)) {
+            p->pos.x = x0;
+            p->pos.z = z0;
+            p->vel.x = p->vel.z = 0.0;
+            p->hit_wall = 1;
+        }
+    }
 }
 
 /* --------------------------------------------------------------- bodies */

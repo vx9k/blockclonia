@@ -16,7 +16,7 @@
 
 static posture_input open_air(void)
 {
-    posture_input in = {.can_sit = 1, .vigour = 1.0f, .headroom = 3.0f};
+    posture_input in = {.can_sit = 1, .vigour = 1.0f, .headroom = 3.0f, .length_room = 3.0f};
     return in;
 }
 
@@ -222,6 +222,83 @@ static void test_posture_player(void)
     tw_free(&t);
 }
 
+/* Down on the hands: kneeling holds still, crawling goes at a crawl's
+ * pace into a tunnel 1 m high that a standing body can't enter, and the
+ * body can't get up off its hands in there; prone it creeps slower still. */
+static void test_posture_crawl_player(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    for (int z = -8; z <= -4; z++) { /* walls either side hold the roof up */
+        world_set(&t.w, -1, GROUND, z, B_STONE, 0);
+        world_set(&t.w, 1, GROUND, z, B_STONE, 0);
+        for (int x = -1; x <= 1; x++) world_set(&t.w, x, GROUND + 1, z, B_STONE, 0);
+    }
+    player p = {0};
+    player_spawn(&p, &t.w, 0.5, 0.5);
+    player_input in = {0};
+    run_steps(&t, &p, &in, 30);
+    in = (player_input){.pose = POSTURE_KNEEL, .forward = 1.0f, .jump = 1, .sprint = 1};
+    dvec3 at = p.pos;
+    run_steps(&t, &p, &in, 120);
+    CHECK(p.posture.kind == POSTURE_KNEEL && posture_settled(&p.posture));
+    CHECK(fabs(p.pos.x - at.x) + fabs(p.pos.z - at.z) < 0.01 && p.on_ground && !p.sprinting);
+    CHECK(fabs(player_eye(&p) - 1.2) < 1e-3 && fabs(player_box(&p).max.y - player_box(&p).min.y - 1.31) < 1e-3);
+    in.pose = POSTURE_CRAWL;
+    run_steps(&t, &p, &in, 60);
+    CHECK(p.posture.kind == POSTURE_CRAWL && posture_settled(&p.posture) && player_eye(&p) < 0.75);
+    run_steps(&t, &p, &in, 30);
+    CHECK(fabs(hypot(p.vel.x, p.vel.z) - 0.6) < 0.05 && p.on_ground);
+    /* Into the tunnel, its roof 1 m over the ground, from z = -3 on. */
+    run_steps(&t, &p, &in, 60 * 12);
+    CHECK(p.pos.z < -5.0 && p.posture.kind == POSTURE_CRAWL);
+    in = (player_input){.pose = POSTURE_STAND};
+    run_steps(&t, &p, &in, 180);
+    CHECK(p.posture.kind == POSTURE_CRAWL && posture_height(&p.posture) < 1.0f);
+    /* Crawling, the body turns with the view and can't jump or sprint. */
+    in = (player_input){.pose = POSTURE_CRAWL, .forward = 1.0f, .jump = 1, .sprint = 1};
+    p.yaw = 0.3f;
+    double y0 = p.pos.y;
+    run_steps(&t, &p, &in, 30);
+    CHECK(fabsf(p.posture.facing - 0.3f) < 1e-5f && !p.sprinting && fabs(p.pos.y - y0) < 1e-6);
+    CHECK(fabs(hypot(p.vel.x, p.vel.z) - 0.6) < 0.05 && p.vel.x > 0.0);
+    p.yaw = 0.0f;
+    run_steps(&t, &p, &in, 30);
+    /* Down onto the forearms: slower. */
+    in = (player_input){.pose = POSTURE_PRONE};
+    run_steps(&t, &p, &in, 90);
+    CHECK(p.posture.kind == POSTURE_PRONE && posture_settled(&p.posture) && player_eye(&p) < 0.5);
+    in.forward = 1.0f;
+    run_steps(&t, &p, &in, 60);
+    CHECK(fabs(hypot(p.vel.x, p.vel.z) - 0.3) < 0.05);
+    tw_free(&t);
+}
+
+/* A long body won't go down where its head or feet would be in a wall,
+ * and won't move its head into one: lying down facing a wall half a metre
+ * away stays up, and crawling up to a wall stops with the head clear. */
+static void test_posture_length_room(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    for (int x = -2; x <= 2; x++)
+        for (int y = GROUND; y < GROUND + 3; y++) world_set(&t.w, x, y, -1, B_STONE, 0);
+    player p = {0};
+    player_spawn(&p, &t.w, 0.5, 0.5);
+    player_input in = {0};
+    run_steps(&t, &p, &in, 30);
+    in = (player_input){.pose = POSTURE_CRAWL};
+    run_steps(&t, &p, &in, 180);
+    CHECK(p.posture.kind == POSTURE_KNEEL); /* the hands would go into the wall */
+    p.pos.z = 1.5;
+    run_steps(&t, &p, &in, 120);
+    CHECK(p.posture.kind == POSTURE_CRAWL);
+    in.forward = 1.0f;
+    run_steps(&t, &p, &in, 300);
+    CHECK(p.pos.z > 0.55 && p.pos.z < 1.0 && p.posture.kind == POSTURE_CRAWL);
+    tw_free(&t);
+}
+
 /* Standing up off the floor: the brain's flow dips for a few seconds as
  * the legs drop 25 cm below where they lay, then recovers. Sitting still
  * it holds steady. */
@@ -241,7 +318,7 @@ static void test_posture_head_rush(void)
         health_step(still, &e, (double)DT);
         seated_min = fminf(seated_min, still->brain_flow);
     }
-    posture_input in = {.can_sit = 1, .vigour = 1.0f, .headroom = 3.0f};
+    posture_input in = {.can_sit = 1, .vigour = 1.0f, .headroom = 3.0f, .length_room = 3.0f};
     for (int i = 0; i < 15 * 60; i++) {
         posture_step(&p, &in, DT);
         ph = posture_get_heights(&p);
@@ -261,20 +338,50 @@ static void test_posture_head_rush(void)
 
 static int is_settled(const posture *p) { return posture_settled(p); }
 
-/* The graph: up and down through sitting, round the lying kinds by rolls,
- * and nowhere it does not go. */
+/* The graph: the quickest way between any two kinds, up through the
+ * knees or the seat, round the lying kinds by rolls, and nowhere it does
+ * not go. */
 static void test_posture_graph(void)
 {
-    CHECK(posture_next(POSTURE_STAND, POSTURE_LIE_FRONT) == POSTURE_SIT);
-    CHECK(posture_next(POSTURE_SIT, POSTURE_LIE_FRONT) == POSTURE_LIE_BACK);
+    CHECK(posture_next(POSTURE_STAND, POSTURE_LIE_FRONT) == POSTURE_KNEEL);
+    CHECK(posture_next(POSTURE_STAND, POSTURE_LIE_BACK) == POSTURE_SIT);
+    CHECK(posture_next(POSTURE_STAND, POSTURE_PRONE) == POSTURE_KNEEL);
+    CHECK(posture_next(POSTURE_KNEEL, POSTURE_PRONE) == POSTURE_CRAWL);
+    CHECK(posture_next(POSTURE_CRAWL, POSTURE_LIE_FRONT) == POSTURE_PRONE);
+    CHECK(posture_next(POSTURE_SIT, POSTURE_LIE_FRONT) == POSTURE_KNEEL); /* quicker than rolling over */
+    CHECK(posture_next(POSTURE_SIT, POSTURE_CRAWL) == POSTURE_KNEEL);
     CHECK(posture_next(POSTURE_SIT, POSTURE_STAND) == POSTURE_STAND);
     CHECK(posture_next(POSTURE_LIE_BACK, POSTURE_STAND) == POSTURE_SIT);
     CHECK(posture_next(POSTURE_LIE_BACK, POSTURE_LIE_FRONT) == POSTURE_LIE_SIDE_L);
     CHECK(posture_next(POSTURE_LIE_BACK, POSTURE_LIE_SIDE_R) == POSTURE_LIE_SIDE_R);
     CHECK(posture_next(POSTURE_LIE_SIDE_L, POSTURE_LIE_SIDE_R) == POSTURE_LIE_BACK);
     CHECK(posture_next(POSTURE_LIE_SIDE_R, POSTURE_LIE_FRONT) == POSTURE_LIE_FRONT);
-    CHECK(posture_next(POSTURE_LIE_FRONT, POSTURE_STAND) == POSTURE_LIE_SIDE_L);
+    CHECK(posture_next(POSTURE_LIE_SIDE_L, POSTURE_STAND) == POSTURE_CRAWL);
+    CHECK(posture_next(POSTURE_LIE_FRONT, POSTURE_STAND) == POSTURE_PRONE);
     CHECK(posture_next(POSTURE_LIE_FRONT, POSTURE_LIE_SIDE_R) == POSTURE_LIE_SIDE_R);
+    CHECK(posture_next(POSTURE_PRONE, POSTURE_STAND) == POSTURE_CRAWL);
+    CHECK(posture_next(POSTURE_KNEEL, POSTURE_KNEEL) == POSTURE_KNEEL);
+    /* Every kind reaches every other, each step along an edge. */
+    int reach = 1;
+    for (int a = 0; a < POSTURE_KINDS; a++)
+        for (int b = 0; b < POSTURE_KINDS; b++) {
+            int at = a, hops = 0;
+            while (at != b && hops < POSTURE_KINDS) {
+                int n = posture_next(at, b);
+                if (posture_move_s(at, n) <= 0.0f) break;
+                at = n;
+                hops++;
+            }
+            reach &= at == b;
+        }
+    CHECK(reach);
+    CHECK(posture_move_s(POSTURE_STAND, POSTURE_PRONE) < 0.0f && posture_move_s(POSTURE_SIT, POSTURE_SIT) < 0.0f);
+    CHECK(posture_move_s(POSTURE_STAND, POSTURE_KNEEL) < posture_move_s(POSTURE_KNEEL, POSTURE_STAND));
+    CHECK(posture_long(POSTURE_CRAWL) && posture_long(POSTURE_PRONE) && posture_long(POSTURE_LIE_BACK));
+    CHECK(!posture_long(POSTURE_KNEEL) && !posture_long(POSTURE_SIT) && !posture_long(POSTURE_STAND));
+    CHECK(posture_speed(POSTURE_STAND) < 0.0f && posture_speed(POSTURE_KNEEL) == 0.0f);
+    CHECK(posture_speed(POSTURE_LIE_BACK) == 0.0f && posture_speed(POSTURE_SIT) == 0.0f);
+    CHECK(posture_speed(POSTURE_CRAWL) > posture_speed(POSTURE_PRONE) && posture_speed(POSTURE_PRONE) > 0.0f);
     CHECK(posture_next(POSTURE_SIT, POSTURE_SIT) == POSTURE_SIT);
     CHECK(posture_next(-1, POSTURE_SIT) == -1 && posture_next(POSTURE_SIT, 99) == POSTURE_SIT);
     /* From the front, every way up passes through each kind once. */
@@ -340,15 +447,162 @@ static void test_posture_lie(void)
     posture_step(&p, &in, DT);
     time_until(&p, &in, is_settled, 5.0f);
     CHECK(p.kind == POSTURE_LIE_FRONT && posture_get_heights(&p).lying == 3);
-    /* Up from the front: side, back, sitting, standing; about 7.6 s. */
+    /* Up from the front: onto the forearms, the hands, the knees and the
+     * feet; about 4.3 s. */
     in.want = POSTURE_STAND;
     t = 0.0f;
     while ((p.kind != POSTURE_STAND || !posture_settled(&p)) && t < 20.0f) {
         posture_step(&p, &in, DT);
         t += DT;
     }
-    CHECK(p.kind == POSTURE_STAND && fabsf(t - 7.6f) < 0.1f);
+    CHECK(p.kind == POSTURE_STAND && fabsf(t - 4.3f) < 0.1f);
     CHECK(fabsf(posture_height(&p) - 1.8f) < 1e-4f);
+}
+
+/* Every edge of the graph, step by step: the shape never jumps (a few
+ * per cent of the way, the roll the short way round), the height and the
+ * eyes move smoothly from one kind's to the other's, and each move takes
+ * the time posture_move_s gives, longer for a weak body. */
+static void test_posture_edges(void)
+{
+    for (int a = 0; a < POSTURE_KINDS; a++)
+        for (int b = 0; b < POSTURE_KINDS; b++) {
+            float d = posture_move_s(a, b);
+            if (d <= 0.0f) continue;
+            posture p = {.kind = a, .from = a};
+            posture_input in = open_air();
+            in.want = b;
+            posture_shape prev = posture_get_shape(&p);
+            float h0 = posture_height(&p), worst = 0.0f, hstep = 0.0f, t = 0.0f;
+            posture_step(&p, &in, DT);
+            t += DT;
+            CHECK(p.kind == b && p.from == a);
+            while (!posture_settled(&p) && t < 10.0f) {
+                posture_shape sh = posture_get_shape(&p);
+                float r = fabsf(sh.roll - prev.roll);
+                r = fminf(r, 2.0f * 3.14159265f - r) *
+                    fmaxf(sh.lie, prev.lie); /* upright, the roll is a turn of the yaw */
+                float m = fmaxf(fmaxf(fabsf(sh.crouch - prev.crouch), fabsf(sh.sit - prev.sit)),
+                                fmaxf(fabsf(sh.kneel - prev.kneel), fabsf(sh.crawl - prev.crawl)));
+                m = fmaxf(m, fmaxf(fmaxf(fabsf(sh.lie - prev.lie), fabsf(sh.prop - prev.prop)), r));
+                worst = fmaxf(worst, m);
+                float h = posture_height(&p);
+                hstep = fmaxf(hstep, fabsf(h - h0));
+                h0 = h;
+                prev = sh;
+                posture_step(&p, &in, DT);
+                t += DT;
+            }
+            if (worst > 0.08f || hstep > 0.05f || fabsf(t - d) > 0.03f)
+                printf("  posture: %d -> %d jumps %.3f, height %.3f m a step, %.2f s for %.2f\n", a, b, (double)worst,
+                       (double)hstep, (double)t, (double)d);
+            CHECK(worst <= 0.08f && hstep <= 0.05f && fabsf(t - d) <= 0.03f);
+            posture settled = {.kind = b, .from = b};
+            CHECK(fabsf(posture_height(&p) - posture_height(&settled)) < 1e-4f);
+            CHECK(fabsf(posture_eye(&p) - posture_eye(&settled)) < 1e-4f);
+            /* Half the strength, twice the time. */
+            p = (posture){.kind = a, .from = a};
+            in.vigour = 0.5f;
+            posture_step(&p, &in, DT);
+            CHECK(fabsf(p.dur - 2.0f * d) < 1e-3f);
+        }
+}
+
+/* The low kinds: each lower than the last, its eyes under its top, and the
+ * circulation told how the body is held: kneeling the head over an upright
+ * trunk and the legs folded under, on the hands the trunk near level,
+ * prone level with the heart and counted as lying on the front. */
+static void test_posture_low_kinds(void)
+{
+    static const int DOWN[5] = {POSTURE_STAND, POSTURE_KNEEL, POSTURE_CRAWL, POSTURE_PRONE, POSTURE_LIE_FRONT};
+    float last = 9.0f;
+    for (int i = 0; i < 5; i++) {
+        posture p = {.kind = DOWN[i], .from = DOWN[i]};
+        float h = posture_height(&p), e = posture_eye(&p);
+        CHECK(h < last && e < h && e > 0.0f);
+        CHECK(h < 1.0f || i < 2); /* through a one-block gap from the hands down */
+        last = h;
+    }
+    posture k = {.kind = POSTURE_KNEEL, .from = POSTURE_KNEEL};
+    posture c = {.kind = POSTURE_CRAWL, .from = POSTURE_CRAWL};
+    posture r = {.kind = POSTURE_PRONE, .from = POSTURE_PRONE};
+    posture_heights hk = posture_get_heights(&k), hc = posture_get_heights(&c), hr = posture_get_heights(&r);
+    CHECK(fabsf(hk.h_head - 0.3f) < 1e-4f && hk.legs_folded == 1.0f && hk.lying == 0);
+    CHECK(hk.h_legs < hc.h_legs && hc.h_head < hk.h_head && hc.lying == 0);
+    CHECK(hc.legs_folded > 0.0f && hc.legs_folded < 1.0f);
+    CHECK(hr.lying == 3 && hr.h_head == 0.0f && hr.h_legs == 0.0f && hr.legs_folded == 0.0f);
+    posture_shape sk = posture_get_shape(&k), sc = posture_get_shape(&c), sr = posture_get_shape(&r);
+    CHECK(sk.kneel == 1.0f && sk.crawl == 0.0f && sk.lie == 0.0f);
+    CHECK(sc.kneel == 1.0f && sc.crawl == 1.0f && sc.lie == 0.0f && sc.roll == 0.0f);
+    CHECK(sr.lie == 1.0f && sr.prop == 1.0f && sr.roll == 0.0f);
+    CHECK(!posture_lying(POSTURE_KNEEL) && !posture_lying(POSTURE_CRAWL) && !posture_lying(POSTURE_PRONE));
+}
+
+/* Health's limits on the low kinds: allowed only up to sitting, a body
+ * can go onto its hands but not its knees or feet; held down it stays
+ * prone or flat; out cold on its hands it slumps onto its front (and
+ * now and then a side), keeping the way it faced. Room is checked over
+ * the feet and, for a long kind, along the body. */
+static void test_posture_low_limits(void)
+{
+    posture p = {.kind = POSTURE_LIE_SIDE_L, .from = POSTURE_LIE_SIDE_L};
+    posture_input in = open_air();
+    in.down = POSTURE_UP_TO_SIT;
+    in.want = POSTURE_CRAWL;
+    for (int i = 0; i < 5 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_CRAWL && posture_settled(&p));
+    in.want = POSTURE_STAND;
+    for (int i = 0; i < 10 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT); /* up only as far as the seat, the long way round */
+    in.want = POSTURE_KNEEL;
+    for (int i = 0; i < 5 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT);
+    p = (posture){.kind = POSTURE_PRONE, .from = POSTURE_PRONE};
+    in.down = POSTURE_STAY_DOWN;
+    in.want = POSTURE_STAND;
+    for (int i = 0; i < 5 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_PRONE);
+    p = (posture){.kind = POSTURE_KNEEL, .from = POSTURE_KNEEL};
+    for (int i = 0; i < 5 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_SIT || p.kind == POSTURE_LIE_BACK);
+    /* Out cold on the hands. */
+    int front = 0;
+    for (unsigned f = 0; f < 100; f++) {
+        posture q = {.kind = POSTURE_CRAWL, .from = POSTURE_CRAWL, .facing = 1.25f, .falls = f};
+        in = open_air();
+        in.down = POSTURE_OUT;
+        in.yaw = -2.0f;
+        posture_step(&q, &in, DT);
+        CHECK(posture_lying(q.kind) && q.fell && fabsf(q.facing - 1.25f) < 1e-6f && fabsf(q.dur - 0.6f) < 1e-4f);
+        front += q.kind == POSTURE_LIE_FRONT;
+    }
+    CHECK(front > 65 && front < 95);
+    posture q = {.kind = POSTURE_PRONE, .from = POSTURE_PRONE};
+    posture_step(&q, &in, DT);
+    CHECK(q.kind == POSTURE_LIE_FRONT);
+    /* Room: no kneeling under 1.2 m, no lying or crawling with a wall at
+     * the head, but a body already down may keep moving between long kinds. */
+    p = (posture){0};
+    in = open_air();
+    in.headroom = 1.2f;
+    in.want = POSTURE_KNEEL;
+    for (int i = 0; i < 3 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_STAND);
+    p = (posture){.kind = POSTURE_KNEEL, .from = POSTURE_KNEEL};
+    in = open_air();
+    in.length_room = 0.0f;
+    in.want = POSTURE_CRAWL;
+    for (int i = 0; i < 3 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_KNEEL);
+    p = (posture){.kind = POSTURE_CRAWL, .from = POSTURE_CRAWL};
+    in.want = POSTURE_PRONE;
+    for (int i = 0; i < 3 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_PRONE);
+    in.length_room = NAN; /* unknown: the room over the feet decides */
+    p = (posture){.kind = POSTURE_KNEEL, .from = POSTURE_KNEEL};
+    in.want = POSTURE_CRAWL;
+    for (int i = 0; i < 3 * 60; i++) posture_step(&p, &in, DT);
+    CHECK(p.kind == POSTURE_CRAWL);
 }
 
 /* Out cold: a standing body drops in under a second, the way it leans,
@@ -662,8 +916,13 @@ void test_posture_all(void)
     TEST_PART(test_posture_headroom);
     TEST_PART(test_posture_heights);
     TEST_PART(test_posture_player);
+    TEST_PART(test_posture_crawl_player);
+    TEST_PART(test_posture_length_room);
     TEST_PART(test_posture_head_rush);
     TEST_PART(test_posture_graph);
+    TEST_PART(test_posture_edges);
+    TEST_PART(test_posture_low_kinds);
+    TEST_PART(test_posture_low_limits);
     TEST_PART(test_posture_lie);
     TEST_PART(test_posture_fall);
     TEST_PART(test_posture_still);

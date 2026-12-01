@@ -1,5 +1,6 @@
-/* How a body is held: standing, crouched, sitting on the ground or lying
- * on its back, side or front, and the moves between them, which take real
+/* How a body is held: standing, crouched, kneeling, sitting on the
+ * ground, on hands and knees, prone on the forearms or lying on its back,
+ * side or front, and the moves between them, which take real
  * time and slow down when the body is weak (docs/design/body.md, issue
  * #123). A body that loses consciousness falls; one that comes round gets
  * up step by step along the same graph. From the posture come
@@ -20,11 +21,15 @@ typedef enum {
     POSTURE_LIE_SIDE_L, /* on the left side */
     POSTURE_LIE_SIDE_R,
     POSTURE_LIE_FRONT,
+    POSTURE_KNEEL, /* upright on both knees */
+    POSTURE_CRAWL, /* on hands and knees */
+    POSTURE_PRONE, /* on the front, propped on the forearms */
     POSTURE_KINDS
 } posture_kind;
 
 /* How far a body may hold itself up (posture_input.down): free; no higher
- * than sitting; staying where it lies; or out cold, which drops it. */
+ * than sitting (or on hands and knees, the head no higher than the heart);
+ * staying where it lies; or out cold, which drops it. */
 enum { POSTURE_FREE, POSTURE_UP_TO_SIT, POSTURE_STAY_DOWN, POSTURE_OUT };
 
 typedef struct {
@@ -44,6 +49,7 @@ typedef struct {
     int can_sit;    /* on the ground, out of the water, not flying */
     float vigour;   /* 0..1: how briskly the body moves (health's move scale) */
     float headroom; /* m of free space above the feet */
+    float length_room; /* m of free space at the head and feet of a body down along its length */
     int down;       /* POSTURE_FREE .. POSTURE_OUT, from health */
     float yaw;      /* radians, where the body faces while it is up */
     float lean;     /* -1 back .. 1 forward: momentum and the head's tip, for a fall */
@@ -58,22 +64,37 @@ int posture_settled(const posture *p);
 /* A lying kind: on the back, a side or the front. */
 int posture_lying(int kind);
 
-/* The next kind on the way from `at` to `want` through the graph
- * (docs/design/body.md 1.2): stand, sit, back, a side, front. */
+/* A kind whose body lies along the ground, longer than it is wide: on
+ * hands and knees, prone or lying. Its head and feet need room too. */
+int posture_long(int kind);
+
+/* m/s a body can move over the ground in a kind: crawling on hands and
+ * knees or prone on the forearms; 0 for the kinds that can't move. Standing
+ * walks at physics.c's own speeds (-1). */
+float posture_speed(int kind);
+
+/* The next kind on the way from `at` to `want` along the quickest path
+ * through the graph (docs/design/body.md 1.2). */
 int posture_next(int at, int want);
+
+/* s a healthy body takes to move between two neighbouring kinds, or -1
+ * where the graph has no edge. */
+float posture_move_s(int from, int to);
 
 /* The lying kind one roll over from `at`: dir -1 rolls to the body's
  * left (back, left side, front, right side, back), 1 to its right. */
 int posture_roll(int at, int dir);
 
-/* How far a figure is crouched and sat, 0..1 each, at this point of a
- * move: sitting down goes through a deep crouch before the body rocks
- * back onto the seat, and standing up comes back the same way. lie tips
- * the body over (0 upright, 1 flat, head toward facing) and roll turns it
- * about its own length: 0 face down, pi on its back, -pi/2 on its left
- * side. */
+/* How far a figure is crouched, sat, knelt and down on its hands, 0..1
+ * each, at this point of a move: sitting down goes through a deep crouch
+ * before the body rocks back onto the seat, and standing up comes back the
+ * same way. crawl tips the trunk level over the knees and hands (on top of
+ * kneel). lie tips the body over (0 upright, 1 flat, head toward facing)
+ * and roll turns it about its own length: 0 face down, pi on its back,
+ * -pi/2 on its left side. prop raises a body lying face down onto its
+ * forearms. Each later weight overrides the earlier ones as it grows. */
 typedef struct {
-    float crouch, sit, lie, roll;
+    float crouch, sit, lie, roll, kneel, crawl, prop;
 } posture_shape;
 posture_shape posture_get_shape(const posture *p);
 

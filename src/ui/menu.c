@@ -426,7 +426,7 @@ static void controls_screen(ctx *c)
         {"Ctrl / double-tap W", "Sprint"},
         {"Shift (hold)", "Crouch: sneak, won't fall off"},
         {"C", "Sit down / stand up (Space too)"},
-        {"X / Alt+A D", "Lie down a step / roll over"},
+        {"X / Alt+A D", "Go down a step / roll over"},
         {"Space", "Jump, swim up; hold: give up"},
         {"F", "Fly (creative)"},
         {"Left click (hold)", "Break / strike / fire"},

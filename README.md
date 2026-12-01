@@ -137,7 +137,7 @@ texture and sound is generated at start-up, and all memory comes from
 | Left Ctrl, or double-tap W | Sprint (hold, or toggle in Settings → Controls) |
 | Left Shift | Crouch while held: the body bends down in about half a second (slower when weak); crouched you sneak, slower, and won't walk off edges. In fly mode: down |
 | C | Sit down on the ground or stand back up (Space stands up too). Both take a couple of seconds, longer when weak, and you can't walk while sitting or getting up |
-| X | Go a step further down: from standing sit, from sitting lie on your back. Space comes a step back up (lying → sitting → standing); C goes all the way up |
+| X | Go a step further down: from standing kneel, then onto your hands and knees, down onto your forearms (prone) and flat on your front; from sitting lie on your back. On your hands and knees you crawl at 0.6 m/s and prone at 0.3 m/s, under a one-block gap, but never with your head or feet into a wall. Space comes a step back up the quickest way (from the front or a side through the hands and knees, from the back through sitting); C goes all the way up |
 | Alt + A / D | Lying, roll over: back → left side → front → right side, a second and a half each. The view follows the head |
 | Space | Jump / swim up (in fly mode: up) |
 | F | Toggle flying (creative; a spectator always flies) |
@@ -650,7 +650,7 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
             [--threads N] [--pool-mb N] [--gpu N] [--world DIR | --no-save]
             [--config FILE] [--validate] [--no-sound]
             [--play] [--screen title|worlds|backups|create|multiplayer|pause|settings|controls|debug-health|inventory]
-            [--debug] [--camera first|back|front|free] [--pose stand|crouch|sit|back|side|front] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--figures LIST] [--hurt LIST]
+            [--debug] [--camera first|back|front|free] [--pose stand|crouch|sit|back|side|front|kneel|crawl|prone] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--figures LIST] [--hurt LIST]
             [--frames N] [--screenshot F] [--look YAW,PITCH] [--spawn X,Z]
             [--demo] [--health-panel] [--bench] [--sound-render DIR] [--mem-stats]
             [--host [--port N] [--client-server] | --join ADDR[:PORT]] [--name NAME]
@@ -660,8 +660,9 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
 - `--play` skips the menus and plays the default world; `--screen` opens a menu at start and
   `--debug` turns F3 on. `--camera back` (or `front`, or `free`) starts in
   that view, as if F5 had been pressed. `--pose sit` starts you sitting
-  down (as if C had been pressed), and `--pose crouch` holds a crouch the
-  whole session, as if Shift were held.
+  down (as if C had been pressed), `--pose kneel`, `crawl` or `prone`
+  starts you that far down (as if X had been pressed), and `--pose crouch`
+  holds a crouch the whole session, as if Shift were held.
 - `--give log:8,sand:4` starts you with items (names as shown in game,
   lower case, spaces as underscores: `plant_fibre`).
   `--mobs wolf,boar` stands creatures side by side 4 m in front of you, and

@@ -590,8 +590,11 @@ const char *hud_key_hint(const hud_state *s)
 {
     /* Down on the ground, the way up comes first: nothing else says how. */
     if (s->lying)
-        return s->chat ? "Space: sit up   Alt+A/D: roll   C: stand   T: chat"
-                       : "Space: sit up   Alt+A/D: roll   C: stand up";
+        return s->chat ? "Space: up a step   Alt+A/D: roll   C: stand   T: chat"
+                       : "Space: up a step   Alt+A/D: roll   C: stand up";
+    if (s->low)
+        return s->chat ? "Space: up a step   X: down a step   C: stand   T: chat"
+                       : "Space: up a step   X: down a step   C: stand up";
     if (s->sitting)
         return s->chat ? "C: stand up   H: health   Tab: inventory   T: chat"
                        : "C: stand up   H: health   Tab: inventory";

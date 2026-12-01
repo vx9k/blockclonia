@@ -92,10 +92,15 @@ SIT_EDGE  SIT ───────┘                       LIE_SIDE_L/R
                                               LIE_BACK
 ```
 
-- Until kneeling and the hands exist, P2 joins SIT straight to LIE_BACK
-  (lying back from sitting, sitting up from the back), and the four
-  lying kinds form a ring that Alt + A / D rolls around. X steps
-  STAND → SIT → LIE_BACK; Space steps back up the same way.
+- As built in P3 (`posture.c`): STAND goes down to SIT or KNEEL, KNEEL
+  to SIT or CRAWL, CRAWL to PRONE and down onto either side, PRONE to
+  LIE_FRONT; SIT still lies straight back onto LIE_BACK, and the four
+  lying kinds form a ring that Alt + A / D rolls around. CROUCH stays a
+  continuous depth on STAND rather than a node. A move goes the quickest
+  way through the graph (Dijkstra over the edge durations), so lying on
+  the back gets up through sitting and the front and sides through the
+  hands and knees. X steps STAND → KNEEL → CRAWL → PRONE → LIE_FRONT
+  (and SIT → LIE_BACK); Space takes one step up the quickest way.
 - Lying down goes through kneeling and the hands; getting up reverses
   it: roll to the side, push up onto the hands, kneel, stand. This is
   the staged getting-up #132 §3.6 asks for, and each step can fail once
@@ -131,8 +136,9 @@ The animation and, later, the muscles both follow that profile.
 
 - The physics body stays an upright AABB for STAND, CROUCH (its height
   shrinks with depth) and SIT. Crawling and lying bodies are long, so
-  they get a low box (about 0.6 m for CRAWL, 0.35 m for PRONE and the
-  lying kinds) plus head and feet probes along `facing`: the body can't
+  they get a low box (0.92 m for CRAWL, 0.65 m for PRONE on the
+  forearms, 0.35 m for the lying kinds, all under one block) plus head
+  and feet probes 0.6 m along `facing`: the body can't
   crawl or lie into a gap shorter than itself, and it can't stand up
   where the headroom is lower than its standing height.
 - The eye position comes from the posed head (`avatar_pose.eyes`), not
