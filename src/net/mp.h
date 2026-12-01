@@ -181,6 +181,10 @@ const char *mp_take_message(mp *m);
  * to interpolate between snapshots). */
 int mp_avatars(const mp *m, double now, double alpha, mp_avatar *out, int max);
 
+/* Client: the host's NPCs as last sent, for drawing (none on the host,
+ * which draws its own). */
+int mp_npcs(const mp *m, double now, mp_avatar *out, int max);
+
 /* For the tests and fuzzing: one message as if it arrived from player
  * `from` on channel ch. */
 void mp_receive(mp *m, int from, int ch, const uint8_t *data, size_t len);

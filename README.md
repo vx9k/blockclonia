@@ -157,7 +157,7 @@ texture and sound is generated at start-up, and all memory comes from
 | F3 | Debug overlay |
 | F5 | Camera: first person, behind, in front (and, with F3 on, a free camera: WASD, Space/Shift, Ctrl for speed) |
 | V | Look over the other shoulder (camera behind) |
-| K (with F3 on) | Debug health menu: trigger any injury, or heal |
+| K (with F3 on) | Debug health menu: trigger any injury, or heal; on the nearest NPC within 5 m, if there is one |
 | T | Chat and commands: type a line, Enter sends it, Esc cancels. `/npc` places an NPC where you look (`/npc vfib,bleed` places one already hurt, with what `--hurt` takes), `/npc clear` removes them all |
 | Esc | Close the inventory or panel; otherwise pause |
 | Space (hold 5 s) | Give up while dying, instead of waiting for help |

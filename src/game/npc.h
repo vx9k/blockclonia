@@ -17,6 +17,7 @@
 #include "world.h"
 
 #define NPC_MAX 8
+#define NPC_REACH 5.0 /* m: the debug menu works on an NPC this near (--npcs stands them 4 m off), else the player */
 
 typedef struct {
     player pl;

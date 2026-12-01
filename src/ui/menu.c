@@ -511,7 +511,9 @@ static void debug_health_screen(ctx *c)
     if (m->debug_target < 0 || m->debug_target >= HDBG_TARGET_COUNT) m->debug_target = 0;
     float x = 0.0f, y = 0.0f;
     const float w = 620, h = 304;
-    panel(u, m->age, w, h, &x, &y, "DEBUG: HEALTH");
+    char title[48] = {0};
+    snprintf(title, sizeof title, "DEBUG: HEALTH%s%s", m->debug_who[0] ? " - " : "", m->debug_who);
+    panel(u, m->age, w, h, &x, &y, title);
 
     /* The figure, facing the viewer: the body's left is on screen right. */
     const float lw = 150, cx = x + 8 + lw * 0.5f, fy = y + 24;

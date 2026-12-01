@@ -102,6 +102,7 @@ typedef struct {
     int debug_target;
     uint8_t debug_sev[MENU_DEBUG_TARGETS];
     char debug_status[160];
+    char debug_who[32]; /* whose body: "" for the player's own, else e.g. "NPC 2" */
     /* World screens: the list main.c fills on MENU_WORLDS, the selected
      * row, the first row shown, the text being typed and a line saying
      * what went wrong last. */

@@ -62,13 +62,13 @@ static void bleed_for(blood_state *b, const world *w, blood_source s, float p_me
     for (int i = 0; i < steps + rest; i++) {
         blood_source now = s;
         if (i >= steps) now.ml_min = 0.0f;
-        blood_bleed(b, &now, 1, pulse(p_mean, hr, (float)i * dt), p_mean, 0.98f, dv3(0, 0, 0), dt);
+        blood_bleed(b, 0, &now, 1, pulse(p_mean, hr, (float)i * dt), p_mean, 0.98f, dv3(0, 0, 0), dt);
         blood_step(b, w, dt);
     }
 }
 
 /* What a source has bled that is not yet out as drops. */
-static float pending(const blood_state *b, int i) { return b->owed[i] + b->ready[i]; }
+static float pending(const blood_state *b, int i) { return b->body[0].owed[i] + b->body[0].ready[i]; }
 
 static void test_blood_drips(void)
 {
@@ -81,7 +81,7 @@ static void test_blood_drips(void)
     bleed_for(&b, &t.w, venous(60.0f), 120.0f, 0.0f, 10.0f, 60.0f, 0.0f);
     float all = stained(&b, NULL) + flying(&b) + pending(&b, 0);
     CHECK(fabsf(all - 10.0f) < 0.01f);
-    CHECK(b.owed[0] < BLOOD_DROP_ML + 1e-4f);
+    CHECK(b.body[0].owed[0] < BLOOD_DROP_ML + 1e-4f);
     /* After a few seconds it has all landed, on the ground's top faces,
      * near the wound and below it, dark red. */
     bleed_for(&b, &t.w, venous(0.0f), 120.0f, 0.0f, 0.0f, 60.0f, 3.0f);
@@ -130,7 +130,7 @@ static float stream(blood_state *b, blood_source s, float p_now, float p_mean, i
     int with = 0;
     for (int i = 0; i < frames; i++) {
         int had = b->drops;
-        blood_bleed(b, &s, 1, p_now, p_mean, 0.98f, dv3(0, 0, 0), 1.0f / 60.0f);
+        blood_bleed(b, 0, &s, 1, p_now, p_mean, 0.98f, dv3(0, 0, 0), 1.0f / 60.0f);
         with += b->drops > had;
     }
     if (frames_with_drops) *frames_with_drops = with;
@@ -204,7 +204,7 @@ static void test_blood_stream(void)
     blood_free(&b);
     /* Low oxygen darkens arterial blood toward venous red. */
     blood_init(&b, 64, 3u);
-    blood_bleed(&b, &s, 1, 100.0f, 100.0f, 0.6f, dv3(0, 0, 0), 1.0f);
+    blood_bleed(&b, 0, &s, 1, 100.0f, 100.0f, 0.6f, dv3(0, 0, 0), 1.0f);
     CHECK(b.drops > 0 && b.drop[0].shade < 160);
     blood_free(&b);
     tw_free(&t);
@@ -529,15 +529,16 @@ static void test_blood_garbage(void)
     s[3].ml_min = -5.0f;
     s[4].out = dv3(0, 0, 0);
     s[4].ml_min = 60.0f;
-    blood_bleed(&b, s, BLOOD_SOURCES + 2, NAN, NAN, NAN, dv3((double)NAN, 0, 0), 1.0f / 60.0f);
-    blood_bleed(&b, s, BLOOD_SOURCES + 2, INFINITY, 0.0f, 0.98f, dv3(0, 0, 0), NAN);
+    blood_bleed(&b, 0, s, BLOOD_SOURCES + 2, NAN, NAN, NAN, dv3((double)NAN, 0, 0), 1.0f / 60.0f);
+    blood_bleed(&b, 0, s, BLOOD_SOURCES + 2, INFINITY, 0.0f, 0.98f, dv3(0, 0, 0), NAN);
     blood_step(&b, &t.w, NAN);
     blood_step(&b, &t.w, -1.0f);
     for (int i = 0; i < 120; i++) {
-        blood_bleed(&b, s, BLOOD_SOURCES + 2, 120.0f, 100.0f, 0.98f, dv3(0, 0, 0), 1.0f / 60.0f);
+        blood_bleed(&b, 0, s, BLOOD_SOURCES + 2, 120.0f, 100.0f, 0.98f, dv3(0, 0, 0), 1.0f / 60.0f);
         blood_step(&b, &t.w, 1.0f / 60.0f);
     }
-    for (int i = 0; i < BLOOD_SOURCES; i++) CHECK(isfinite(pending(&b, i)) && b.owed[i] >= 0.0f && b.ready[i] >= 0.0f);
+    for (int i = 0; i < BLOOD_SOURCES; i++)
+        CHECK(isfinite(pending(&b, i)) && b.body[0].owed[i] >= 0.0f && b.body[0].ready[i] >= 0.0f);
     for (int i = 0; i < b.drops; i++) CHECK(isfinite(b.drop[i].pos.x) && isfinite(b.drop[i].vel.y));
     blood_free(&b);
     blood_init(&b, 0, 1u); /* a zero budget still keeps a few */
@@ -648,8 +649,30 @@ static void test_blood_nearest_first(void)
     blood_free(&b);
 }
 
+/* Each body's wounds hold back their own blood: an NPC bleeding in the
+ * same frame as the player neither takes nor adds to the player's, and a
+ * body past the last carry bleeds nothing. */
+static void test_blood_bodies(void)
+{
+    blood_state b = {0};
+    blood_init(&b, 64, 5u);
+    blood_source s = venous(0.6f); /* a slow ooze: it builds up before a drop forms */
+    for (int i = 0; i < 3; i++) blood_bleed(&b, 0, &s, 1, 100.0f, 100.0f, 0.98f, dv3(0, 0, 0), 1.0f / 60.0f);
+    float mine = pending(&b, 0);
+    CHECK(mine > 0.0f && b.drops == 0);
+    for (int i = 0; i < 3; i++)
+        blood_bleed(&b, BLOOD_BODIES - 1, &s, 1, 100.0f, 100.0f, 0.98f, dv3(0, 0, 0), 1.0f / 60.0f);
+    CHECK(pending(&b, 0) == mine && b.body[BLOOD_BODIES - 1].owed[0] + b.body[BLOOD_BODIES - 1].ready[0] == mine);
+    blood_bleed(&b, BLOOD_BODIES, &s, 1, 100.0f, 100.0f, 0.98f, dv3(0, 0, 0), 60.0f);
+    blood_bleed(&b, -1, &s, 1, 100.0f, 100.0f, 0.98f, dv3(0, 0, 0), 60.0f);
+    CHECK(b.drops == 0 && pending(&b, 0) == mine);
+    for (int k = 1; k < BLOOD_BODIES - 1; k++) CHECK(b.body[k].owed[0] == 0.0f && b.body[k].ready[0] == 0.0f);
+    blood_free(&b);
+}
+
 void test_blood_all(void)
 {
+    test_blood_bodies();
     test_blood_nearest_first();
     test_blood_follows_pose();
     test_blood_from_health();

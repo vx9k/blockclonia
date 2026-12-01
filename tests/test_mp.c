@@ -14,6 +14,7 @@
 #include "save_db.h"
 #include "survival.h"
 #include "test_util.h"
+#include "wire.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -216,13 +217,25 @@ static void check_postures(host_side *h, client_side *c)
     CHECK(them.pose.kind == POSTURE_STAND && posture_settled(&them.pose) && c->pl.posture.kind == POSTURE_STAND);
 }
 
+/* The NPCs the client was last sent, drawn as of now. */
+static int client_npcs(const client_side *c, mp_avatar *out) { return mp_npcs(c->m, os_now() + 1.0, out, NPC_MAX); }
+
 /* The host steps its NPCs beside the players: something to hit while
- * they live, and a heart that stops takes one down where it stands. */
+ * they live, and a heart that stops takes one down where it stands. The
+ * client is sent them to draw, as the host has them. */
 static void check_npcs(host_side *h, client_side *c, npcs *s)
 {
     int before = mp_targets(h->m).n;
+    mp_avatar seen[NPC_MAX] = {0};
+    CHECK(client_npcs(c, seen) == 0);
     int a = npcs_add_ahead(s, &h->t.w, &h->pl, 3.0, 0.0);
-    CHECK(a == 0);
+    int b = npcs_add_ahead(s, &h->t.w, &h->pl, 3.0, 2.0);
+    CHECK(a == 0 && b == 1);
+    for (int i = 0; i < 300 && client_npcs(c, seen) < 2; i++) frame(h, c, NULL);
+    CHECK(client_npcs(c, seen) == 2 && seen[1].id == b && !seen[0].dead && seen[0].pose.kind == POSTURE_STAND);
+    CHECK(fabs(seen[1].pos.x - s->n[b].pl.pos.x) < 1e-6 && fabs(seen[1].pos.z - s->n[b].pl.pos.z) < 1e-6);
+    CHECK(seen[0].yaw == s->n[a].pl.yaw && mp_npcs(h->m, os_now(), seen, NPC_MAX) == 0);
+    npcs_remove(s, b);
     frame(h, c, NULL);
     combat_targets t = mp_targets(h->m);
     CHECK(t.n == before + 1 && t.hl[t.n - 1] == s->n[a].hl && t.pl[t.n - 1] == &s->n[a].pl);
@@ -235,9 +248,78 @@ static void check_npcs(host_side *h, client_side *c, npcs *s)
         frame(h, c, NULL);
     CHECK(posture_lying(s->n[a].pl.posture.kind) &&
           fabs(s->n[a].pl.pos.x - at.x) + fabs(s->n[a].pl.pos.z - at.z) < 1.0);
+    for (int i = 0; i < 300 && !posture_lying(seen[0].pose.kind); i++) {
+        frame(h, c, NULL);
+        client_npcs(c, seen);
+    }
+    CHECK(client_npcs(c, seen) == 1 && posture_lying(seen[0].pose.kind));
+    s->n[a].hl->dead = 1; /* as health_step marks it */
+    for (int i = 0; i < 300 && !seen[0].dead; i++) {
+        frame(h, c, NULL);
+        client_npcs(c, seen);
+    }
+    CHECK(seen[0].dead);
     npcs_free(s);
-    frame(h, c, NULL);
-    CHECK(mp_targets(h->m).n == before);
+    for (int i = 0; i < 300 && client_npcs(c, seen) > 0; i++) frame(h, c, NULL);
+    CHECK(mp_targets(h->m).n == before && client_npcs(c, seen) == 0);
+}
+
+/* A snapshot as a host sends it, with nothing in it but the client's own
+ * player and n NPCs; bad spoils one field of the last NPC. */
+enum { SNAP_OK, SNAP_FAR, SNAP_FLAGS, SNAP_POSE, SNAP_COUNT, SNAP_TAIL };
+static size_t npc_snapshot(uint8_t *buf, size_t cap, const player *me, int n, int bad)
+{
+    wire_w w = wire_writer(buf, cap);
+    wire_u8(&w, 19); /* H_SNAP in mp.c */
+    wire_u32(&w, 0);
+    wire_f64(&w, 0.5);
+    uint8_t pb[PLAYER_NET_BYTES] = {0};
+    size_t pn = player_encode(me, pb, sizeof pb);
+    wire_u8(&w, (uint8_t)pn);
+    wire_bytes(&w, pb, pn);
+    /* Not cracking (a byte, the block in 10, the progress in 4), then no
+     * other players, bodies, items or creatures. */
+    for (int i = 0; i < 15 + 4; i++) wire_u8(&w, 0);
+    wire_u8(&w, (uint8_t)(bad == SNAP_COUNT ? NPC_MAX + 1 : n));
+    for (int i = 0; i < n; i++) {
+        int last = i == n - 1;
+        wire_f64(&w, last && bad == SNAP_FAR ? 1.5 * WORLD_LIMIT : 2.0 * i);
+        wire_f64(&w, GROUND);
+        wire_f64(&w, 3.0);
+        wire_f32(&w, 0.5f * (float)i);
+        wire_f32(&w, 0.0f);
+        wire_u8(&w, last && bad == SNAP_FLAGS ? 0x80 : (uint8_t)(i == 1 ? 4 : 0)); /* F_DEAD */
+        wire_u8(&w, last && bad == SNAP_POSE ? POSTURE_KINDS : (uint8_t)(i == 1 ? POSTURE_LIE_BACK : POSTURE_STAND));
+        wire_u8(&w, POSTURE_STAND);
+        for (int k = 0; k < 4; k++) wire_f32(&w, 0.0f);
+    }
+    if (bad == SNAP_TAIL) wire_u8(&w, 0);
+    CHECK(!w.bad);
+    return w.len;
+}
+
+/* The NPC section of a snapshot is read whole or not at all: a client
+ * keeps the NPCs it had when a field is out of range. */
+static void check_npc_snapshots(host_side *h)
+{
+    player me = h->pl;
+    inventory inv = {0};
+    health *hl = new_body(2);
+    mp_world ctx = {.w = &h->t.w, .ph = &h->t.ph, .pl = &me, .hl = hl, .inv = &inv};
+    mp *cm = mp_create(NULL, &ctx);
+    uint8_t buf[1024] = {0};
+    mp_avatar a[NPC_MAX] = {0};
+    mp_receive(cm, 0, NET_CH_STATE, buf, npc_snapshot(buf, sizeof buf, &me, 3, SNAP_OK));
+    CHECK(mp_npcs(cm, 0.0, a, NPC_MAX) == 3 && a[2].pos.x == 4.0 && a[1].dead && !a[0].dead);
+    CHECK(posture_lying(a[1].pose.kind) && a[2].yaw == 1.0f && mp_npcs(cm, 0.0, a, 2) == 2);
+    for (int bad = SNAP_FAR; bad <= SNAP_TAIL; bad++) {
+        mp_receive(cm, 0, NET_CH_STATE, buf, npc_snapshot(buf, sizeof buf, &me, 1, bad));
+        CHECK(mp_npcs(cm, 0.0, a, NPC_MAX) == 3);
+    }
+    mp_receive(cm, 0, NET_CH_STATE, buf, npc_snapshot(buf, sizeof buf, &me, 1, SNAP_OK));
+    CHECK(mp_npcs(cm, 0.0, a, NPC_MAX) == 1 && a[0].pos.x == 0.0);
+    mp_destroy(cm);
+    mem_free(hl);
 }
 
 static void check_modes(host_side *h, client_side *c)
@@ -495,6 +577,7 @@ void test_mp_all(void)
     check_held(&h, &c);
     check_postures(&h, &c);
     check_npcs(&h, &c, &hnpcs);
+    check_npc_snapshots(&h);
 
     check_modes(&h, &c);
 
