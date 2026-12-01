@@ -548,6 +548,14 @@ int avatar_build_self(const avatar_anim *a, const float eye[3], float feet_y, fl
     return n;
 }
 
+void avatar_self_eyes(const avatar_pose *p, float lie, float out[3])
+{
+    int down = isfinite(lie) && lie > 0.0f;
+    out[0] = down ? p->eyes[0] : 0.0f;
+    out[1] = p->eyes[1];
+    out[2] = down ? p->eyes[2] : 0.0f;
+}
+
 void avatar_pose_get(const avatar_anim *a, float yaw, float pitch, int dead, avatar_pose *out)
 {
     entity_instance e[AVATAR_BOXES] = {0};
