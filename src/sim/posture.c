@@ -346,7 +346,6 @@ posture_shape posture_get_shape(const posture *p)
     if (lk && (p->from == POSTURE_STAND || p->from == POSTURE_SIT)) {
         posture_shape s = {0};
         s.roll = turn(roll_of(p->from, p->kind), roll_of(p->kind, p->from), smooth(u));
-        s.lie = 1.0f;
         if (p->from == POSTURE_SIT) {
             /* Lying back from sitting, or slumping: the trunk tips about
              * the hips as they open (avatar.c unfolds the sit by lie). */

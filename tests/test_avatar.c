@@ -767,8 +767,8 @@ static void test_avatar_crawl_gait(void)
             hi_reach = fmaxf(hi_reach, reach);
             CHECK(fabsf((p.at[AV_SHOULDER_R + 2][2] - p.at[AV_SHOULDER_L + 2][2]) +
                         (p.at[AV_HIP_R + 1][2] - p.at[AV_HIP_L + 1][2])) < 0.4f);
+            lifted = fmaxf(lifted, fabsf(p.eyes[1] - posture_eye(&ps)));
         }
-        if (f > 30) lifted = fmaxf(lifted, fabsf(p.eyes[1] - posture_eye(&ps)));
     }
     CHECK(hi_reach - lo_reach > 0.05f && lifted < 0.04f);
     /* Still, nothing swings. */
