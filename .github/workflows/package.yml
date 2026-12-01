@@ -34,9 +34,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # x86-64-v2 (SSE4.2, 2009 on) runs on every CPU that drives a
-          # Vulkan 1.2 GPU; arm64 keeps the compiler's ARMv8.0 default.
-          - { arch: amd64, runner: ubuntu-latest, cpu: x86-64-v2 }
+          # x86-64-v3 (AVX2 and FMA, 2013 on) is the floor, so x86-64 fuses
+          # multiply-adds like arm64; arm64 keeps the compiler's ARMv8.0 default.
+          - { arch: amd64, runner: ubuntu-latest, cpu: x86-64-v3 }
           - { arch: arm64, runner: ubuntu-26.04-arm, cpu: "" }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -86,7 +86,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-latest, cpu: x86-64-v2 }
+          - { arch: x86_64, runner: ubuntu-latest, cpu: x86-64-v3 }
           - { arch: aarch64, runner: ubuntu-26.04-arm, cpu: "" }
     runs-on: ${{ matrix.runner }}
     # mimalloc and SDL3 build from source before the game.
