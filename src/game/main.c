@@ -2609,8 +2609,8 @@ static render_view build_view(game *g, double now, double dt, double alpha)
     fx_build_entities(g->fx, &g->ph, &g->crack, v.eye, alpha, v.time, v.daylight, &v.lfx, g->ents, RENDER_MAX_ENTS,
                       &n_op, &n_tr);
     if (g->mp) add_players(g, v.eye, alpha, now, &v.lfx, (float)dt, &n_op, n_tr);
-    if (!on_title) add_npcs(g, v.eye, alpha, &v.lfx, (float)dt, &n_op, n_tr);
     if (!on_title) {
+        add_npcs(g, v.eye, alpha, &v.lfx, (float)dt, &n_op, n_tr);
         add_figures(g, v.eye, &v.lfx, (float)dt, &n_op, n_tr);
         if (cm == CAM_FIRST && mode_hands(g->pl.mode) && !g->hl.dead) {
             add_self(g, v.eye, alpha, &v.lfx, (float)dt, &n_op, n_tr);
