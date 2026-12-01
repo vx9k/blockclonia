@@ -24,6 +24,11 @@ message saying so.
 | Other Linux (Debian, Arch, ...) | Builds from source; not tested in CI |
 | 32-bit systems, Windows | Not supported |
 
+On x86-64 the game needs an x86-64-v3 CPU (AVX2, FMA and BMI2: Intel
+Haswell or AMD Excavator, 2013, or newer) and says so at start-up on an
+older one. Every supported CPU then rounds multiply-adds the same way,
+so the simulation replays exactly between x86-64 and arm64.
+
 **To build it:**
 
 - LLVM: clang 21 or newer, lld and LLVM's binutils (`llvm-ar` and
@@ -145,7 +150,8 @@ working or not. A native Metal renderer is deferred;
 
 Options you can add when configuring, with `-D`:
 
-- `MC_CPU=native|x86-64-v2|x86-64-v3` picks the CPU to tune for.
+- `MC_CPU=native|x86-64-v3` picks the CPU to tune for. Empty (the default)
+  means x86-64-v3 on x86-64, the lowest x86 CPU the game supports.
 - `MC_SOUND=OFF` builds without sound output (SDL3 then only opens the window).
 - `MC_WERROR=ON` turns compiler warnings into errors.
 - `MC_CCACHE=ON|OFF` compiles through `ccache` when it is installed.
@@ -176,7 +182,7 @@ Release builds (`release`, `native`) compile the game with
 **profile-guided optimisation** (PGO) where they can: Linux, building for
 the same machine, with `llvm-profdata` and clang's profile runtime
 (`libclang-rt-<version>-dev` on Debian and Ubuntu). The build compiles an
-instrumented copy (`blockclonia_pgogen`), runs it through `--bench`, and
+instrumented copy (`pgo/blockclonia_pgogen`), runs it through `--bench`, and
 compiles the game again from that profile, so the compiler knows which
 calls and branches are hot. The mesher is compiled without the profile,
 which made it slower (`cmake/Pgo.cmake` has the numbers).
@@ -186,8 +192,10 @@ it can: Linux on x86-64 or arm64, building for the same machine, with
 `llvm-bolt` 18 or newer installed. The build instruments a copy of the
 game, runs it through `--bench` (world generation, meshing, physics), and
 rewrites the binary from that profile, so the hot code is laid out
-together. The un-optimised binary stays next to it as
-`blockclonia.prebolt`; compare the two with `--bench`. Cross builds skip
+together. All of this happens in one `cmake --build`, leaving one game
+binary in the build folder; the training copies stay in `pgo/` and
+`bolt/`, the un-optimised binary as `bolt/blockclonia.prebolt` (compare
+the two with `--bench`). Cross builds skip
 both, since they can't run the binary to profile it, and 32-bit ARM skips
 BOLT, which has no 32-bit ARM support.
 

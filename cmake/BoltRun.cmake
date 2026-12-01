@@ -42,5 +42,6 @@ run("optimising" "${BOLT}" "${EXE}" "-data=${_fdata}" -o "${_out}"
     -reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions -split-all-cold
     -split-eh -icf -use-gnu-stack -no-huge-pages -use-old-text -dyno-stats)
 
-file(RENAME "${EXE}" "${EXE}.prebolt")
+get_filename_component(_name "${EXE}" NAME)
+file(RENAME "${EXE}" "${WORK}/${_name}.prebolt")
 file(RENAME "${_out}" "${EXE}")
