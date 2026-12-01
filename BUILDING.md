@@ -182,7 +182,7 @@ Release builds (`release`, `native`) compile the game with
 **profile-guided optimisation** (PGO) where they can: Linux, building for
 the same machine, with `llvm-profdata` and clang's profile runtime
 (`libclang-rt-<version>-dev` on Debian and Ubuntu). The build compiles an
-instrumented copy (`blockclonia_pgogen`), runs it through `--bench`, and
+instrumented copy (`pgo/blockclonia_pgogen`), runs it through `--bench`, and
 compiles the game again from that profile, so the compiler knows which
 calls and branches are hot. The mesher is compiled without the profile,
 which made it slower (`cmake/Pgo.cmake` has the numbers).
@@ -192,8 +192,10 @@ it can: Linux on x86-64 or arm64, building for the same machine, with
 `llvm-bolt` 18 or newer installed. The build instruments a copy of the
 game, runs it through `--bench` (world generation, meshing, physics), and
 rewrites the binary from that profile, so the hot code is laid out
-together. The un-optimised binary stays next to it as
-`blockclonia.prebolt`; compare the two with `--bench`. Cross builds skip
+together. All of this happens in one `cmake --build`, leaving one game
+binary in the build folder; the training copies stay in `pgo/` and
+`bolt/`, the un-optimised binary as `bolt/blockclonia.prebolt` (compare
+the two with `--bench`). Cross builds skip
 both, since they can't run the binary to profile it, and 32-bit ARM skips
 BOLT, which has no 32-bit ARM support.
 

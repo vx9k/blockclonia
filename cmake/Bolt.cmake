@@ -14,7 +14,7 @@
 # llvm-bolt 18 or newer is found; ON fails the configure where it does not.
 #
 # After linking, the build replaces the game binary with the optimised one
-# and keeps the original as blockclonia.prebolt, for comparing the two with
+# and keeps the original as bolt/blockclonia.prebolt, for comparing the two with
 # `--bench`.
 
 function(mc_bolt target)
