@@ -1209,7 +1209,16 @@ static void bleed(game *g, double dt)
         feet.z -= (double)pose.eyes[2];
     }
     int n = mode_hands(pl->mode) ? blood_from_health(&g->hl, &pose, feet, src) : 0;
-    blood_bleed(g->blood, src, n, g->hl.cv.wave_ao, g->hl.map, g->hl.sao2, pl->vel, (float)dt);
+    blood_bleed(g->blood, 0, src, n, g->hl.cv.wave_ao, g->hl.map, g->hl.sao2, pl->vel, (float)dt);
+    /* NPCs bleed the same way, from the figure as it is drawn. */
+    _Static_assert(BLOOD_BODIES >= 1 + NPC_MAX, "a blood carry for the player and each NPC");
+    for (int i = 0; i < g->npcs.count; i++) {
+        const npc *c = &g->npcs.n[i];
+        float lie = posture_get_shape(&c->pl.posture).lie;
+        avatar_pose_get(&g->npc_anims[i], c->pl.yaw, c->pl.pitch * (1.0f - lie), c->hl->dead, &pose);
+        n = blood_from_health(c->hl, &pose, c->pl.pos, src);
+        blood_bleed(g->blood, 1 + i, src, n, c->hl->cv.wave_ao, c->hl->map, c->hl->sao2, c->pl.vel, (float)dt);
+    }
     blood_step(g->blood, &g->w, (float)dt);
 }
 
@@ -2228,8 +2237,16 @@ static void add_players(game *g, dvec3 eye, double alpha, double now, const ligh
 }
 
 /* The NPCs simulated here, between their last two steps. */
-static void add_npcs(game *g, dvec3 eye, double alpha, const lightfx_frame *lf, float dt, int *n_op, int n_tr)
+static void add_npcs(game *g, dvec3 eye, double alpha, double now, const lightfx_frame *lf, float dt, int *n_op,
+                     int n_tr)
 {
+    if (g->client) { /* the host's, as it last sent them */
+        mp_avatar av[NPC_MAX] = {0};
+        int n = mp_npcs(g->mp, now, av, NPC_MAX);
+        for (int i = 0; i < n; i++)
+            if (!add_avatar(g, &g->npc_anims[av[i].id], &av[i], eye, lf, dt, n_op, n_tr)) return;
+        return;
+    }
     for (int i = 0; i < g->npcs.count; i++) {
         const npc *c = &g->npcs.n[i];
         mp_avatar av = {.id = i,
@@ -2610,7 +2627,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
                       &n_op, &n_tr);
     if (g->mp) add_players(g, v.eye, alpha, now, &v.lfx, (float)dt, &n_op, n_tr);
     if (!on_title) {
-        add_npcs(g, v.eye, alpha, &v.lfx, (float)dt, &n_op, n_tr);
+        add_npcs(g, v.eye, alpha, now, &v.lfx, (float)dt, &n_op, n_tr);
         add_figures(g, v.eye, &v.lfx, (float)dt, &n_op, n_tr);
         if (cm == CAM_FIRST && mode_hands(g->pl.mode) && !g->hl.dead) {
             add_self(g, v.eye, alpha, &v.lfx, (float)dt, &n_op, n_tr);
@@ -2912,9 +2929,14 @@ static void run_menu(game *g, ui *u, float mx, float my, double dt)
     g->mn.can_open = !g->backdrop && !g->mp && !g->client;
     g->mn.can_switch = !g->backdrop && !g->client && g->rules.cheats && !g->rules.hardcore;
     g->mn.mode_now = mode_name(g->pl.mode);
+    /* The debug menu works on the NPC within reach, if there is one. */
+    int dn = g->client ? -1 : npcs_nearest(&g->npcs, g->pl.pos, NPC_REACH);
+    health *dh = dn >= 0 ? g->npcs.n[dn].hl : &g->hl;
     if (g->mn.screen == SCREEN_DEBUG_HEALTH) {
-        for (int t = 0; t < HDBG_TARGET_COUNT; t++) g->mn.debug_sev[t] = (uint8_t)health_debug_severity(&g->hl, t);
-        health_debug_describe(&g->hl, g->mn.debug_target, g->mn.debug_status, sizeof g->mn.debug_status);
+        for (int t = 0; t < HDBG_TARGET_COUNT; t++) g->mn.debug_sev[t] = (uint8_t)health_debug_severity(dh, t);
+        health_debug_describe(dh, g->mn.debug_target, g->mn.debug_status, sizeof g->mn.debug_status);
+        if (dn >= 0) snprintf(g->mn.debug_who, sizeof g->mn.debug_who, "NPC %d", dn + 1);
+        else g->mn.debug_who[0] = '\0';
     }
     menu_action act = menu_frame(&g->mn, u, &mi, &g->st);
     switch (act) {
@@ -2989,10 +3011,10 @@ static void run_menu(game *g, ui *u, float mx, float my, double dt)
         update_discord(g);
         g->settings_dirty = 1;
         break;
-    case MENU_DEBUG_INJURE: health_injure(&g->hl, g->mn.debug_kind, g->mn.debug_part); break;
+    case MENU_DEBUG_INJURE: health_injure(dh, g->mn.debug_kind, g->mn.debug_part); break;
     case MENU_DEBUG_RESET:
-        health_init_varied(&g->hl, g->seed ^ (uint32_t)g->frame * 2654435761u);
-        health_settle(&g->hl);
+        health_init_varied(dh, g->seed ^ (uint32_t)g->frame * 2654435761u);
+        health_settle(dh);
         log_info("debug menu: health reset");
         break;
     default: break;

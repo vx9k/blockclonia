@@ -1,4 +1,4 @@
-/* Blood leaving the player's wounds: drops that fly and land, and the
+/* Blood leaving a body's wounds (the player's, and NPCs'): drops that fly and land, and the
  * stains they leave on whatever block face they hit, floor, wall or
  * ceiling. A venous wound oozes and drips at its bleed rate; an arterial
  * one streams out in a jet as fast as the pressure behind it drives it
@@ -55,28 +55,35 @@ typedef struct {
 } blood_stain;
 
 #define BLOOD_SOURCES 8 /* wounds followed at once (health.h's wounds, the worst first) */
+#define BLOOD_BODIES 9  /* bodies bleeding at once: the player and npc.h's NPC_MAX */
+
+/* What one body's wounds have bled but not yet let go of. */
+typedef struct {
+    float owed[BLOOD_SOURCES];  /* mL bled, still in the wound */
+    float ready[BLOOD_SOURCES]; /* mL out of the wound but short of a whole drop */
+} blood_carry;
 
 typedef struct {
     blood_drop drop[BLOOD_MAX_DROPS];
     int drops;
     blood_stain *stain; /* a ring of max_stains (sys_plan's blood_stains) */
     int max_stains, next;
-    float owed[BLOOD_SOURCES];  /* mL bled, still in the wound */
-    float ready[BLOOD_SOURCES]; /* mL out of the wound but short of a whole drop */
+    blood_carry body[BLOOD_BODIES]; /* 0 the player's, 1 + i NPC i's */
     uint32_t rng;
 } blood_state;
 
 void blood_init(blood_state *b, int max_stains, uint32_t seed);
 void blood_free(blood_state *b);
 
-/* This frame's bleeding from n sources (at most BLOOD_SOURCES; source i
- * keeps its place from frame to frame). p_now is the arterial pressure
+/* This frame's bleeding from body who's n sources (at most BLOOD_SOURCES;
+ * source i keeps its place from frame to frame; who out of range bleeds
+ * nothing). p_now is the arterial pressure
  * this moment (mmHg, the pulse's wave), p_mean its mean, sat the arterial
  * oxygen saturation (0..1), and body the body's velocity, which the blood
  * leaves with. Venous blood drips out as it bleeds; arterial blood
  * streams out, more and faster while p_now is above the mean. */
-void blood_bleed(blood_state *b, const blood_source *s, int n, float p_now, float p_mean, float sat, dvec3 body,
-                 float dt);
+void blood_bleed(blood_state *b, int who, const blood_source *s, int n, float p_now, float p_mean, float sat,
+                 dvec3 body, float dt);
 
 /* Drops fly under gravity and air drag and stain the face they hit (a
  * drop in water is gone); stains age, and wash off under water. */

@@ -32,6 +32,8 @@ static void test_npc_place(void)
     me.yaw = 0.0f; /* facing -z */
     int a = npcs_add_ahead(&s, &t.w, &me, 4.0, 0.0);
     CHECK(a == 0 && fabs(s.n[a].pl.pos.z - (me.pos.z - 4.0)) < 1e-9 && fabs(s.n[a].pl.pos.x - me.pos.x) < 1e-9);
+    /* The debug menu reaches one stood where --npcs stands them. */
+    CHECK(npcs_nearest(&s, me.pos, NPC_REACH) == a && npcs_nearest(&s, dv3(0.5, GROUND, 9.0), NPC_REACH) == -1);
     CHECK(fabs(s.n[a].pl.pos.y - GROUND) < 1e-9 && fabsf(fabsf(s.n[a].pl.yaw) - 3.14159265f) < 1e-4f);
     for (int i = 1; i < NPC_MAX; i++) CHECK(npcs_add(&s, &t.w, 3.0 * i, 6.0, 0.0f) == i);
     CHECK(npcs_add(&s, &t.w, 0.0, 9.0, 0.0f) == -1 && s.count == NPC_MAX);

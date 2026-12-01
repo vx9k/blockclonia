@@ -85,10 +85,11 @@ static void leave(blood_state *b, dvec3 at, dvec3 vel, dvec3 body, float dt, flo
     emit(b, dv3(at.x + (vel.x - body.x) * u, at.y + (vel.y - body.y) * u, at.z + (vel.z - body.z) * u), vel, ml, shade);
 }
 
-void blood_bleed(blood_state *b, const blood_source *s, int n, float p_now, float p_mean, float sat, dvec3 body,
-                 float dt)
+void blood_bleed(blood_state *b, int who, const blood_source *s, int n, float p_now, float p_mean, float sat,
+                 dvec3 body, float dt)
 {
-    if (!b->stain || !isfinite(dt) || dt <= 0.0f) return;
+    if (!b->stain || !isfinite(dt) || dt <= 0.0f || who < 0 || who >= BLOOD_BODIES) return;
+    blood_carry *c = &b->body[who];
     if (!finite3(body)) body = dv3(0, 0, 0);
     if (!isfinite(p_mean) || p_mean <= 0.0f) p_mean = isfinite(p_now) && p_now > 0.0f ? p_now : 0.0f;
     if (!isfinite(p_now) || p_now < 0.0f) p_now = p_mean;
@@ -108,17 +109,17 @@ void blood_bleed(blood_state *b, const blood_source *s, int n, float p_now, floa
         /* A minute of bleeding is the most a wound holds back; what was
          * already bled stays owed when the bleeding stops. */
         float cap = fmaxf(rate, 1.0f);
-        if (b->owed[i] < cap) b->owed[i] = fminf(b->owed[i] + rate / 60.0f * dt, cap);
+        if (c->owed[i] < cap) c->owed[i] = fminf(c->owed[i] + rate / 60.0f * dt, cap);
         float p = p_now + (isfinite(s[i].p_column) ? s[i].p_column : 0.0f);
         if (s[i].arterial && p >= JET_MIN) {
             /* Blood leaves the artery through the hole at Bernoulli's
              * speed, less what the wound's narrow track takes, in a tight
              * jet. */
-            float a = b->owed[i] * release;
-            b->owed[i] -= a;
-            b->ready[i] += a;
+            float a = c->owed[i] * release;
+            c->owed[i] -= a;
+            c->ready[i] += a;
             float v = BLOOD_JET * sqrtf(2.0f * p * MMHG / RHO);
-            while (b->ready[i] >= BLOOD_DROP_ML && b->drops < BLOOD_MAX_DROPS) {
+            while (c->ready[i] >= BLOOD_DROP_ML && b->drops < BLOOD_MAX_DROPS) {
                 float sp = v * (0.97f + 0.06f * frand(&b->rng));
                 dvec3 d = dv3(out.x + (double)((frand(&b->rng) - 0.5f) * 0.06f),
                               out.y + (double)((frand(&b->rng) - 0.5f) * 0.06f),
@@ -126,19 +127,19 @@ void blood_bleed(blood_state *b, const blood_source *s, int n, float p_now, floa
                 double dl = dv3_len(d) / (double)sp;
                 leave(b, s[i].at, dv3(body.x + d.x / dl, body.y + d.y / dl, body.z + d.z / dl), body, dt, BLOOD_DROP_ML,
                       shade);
-                b->ready[i] -= BLOOD_DROP_ML;
+                c->ready[i] -= BLOOD_DROP_ML;
             }
         } else {
             /* A vein, or an artery without the pressure to jet, wells up
              * and drips off the wound a drop at a time. */
-            while (b->owed[i] >= BLOOD_DROP_ML && b->drops < BLOOD_MAX_DROPS) {
+            while (c->owed[i] >= BLOOD_DROP_ML && b->drops < BLOOD_MAX_DROPS) {
                 dvec3 at = dv3(s[i].at.x + (double)((frand(&b->rng) - 0.5f) * 0.008f), s[i].at.y,
                                s[i].at.z + (double)((frand(&b->rng) - 0.5f) * 0.008f));
                 dvec3 vel = dv3(body.x + out.x * 0.05 + (double)((frand(&b->rng) - 0.5f) * 0.04f),
                                 body.y + out.y * 0.05,
                                 body.z + out.z * 0.05 + (double)((frand(&b->rng) - 0.5f) * 0.04f));
                 emit(b, at, vel, BLOOD_DROP_ML, shade);
-                b->owed[i] -= BLOOD_DROP_ML;
+                c->owed[i] -= BLOOD_DROP_ML;
             }
         }
     }

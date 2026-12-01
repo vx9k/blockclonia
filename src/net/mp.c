@@ -114,6 +114,7 @@ typedef struct {
     int cracking;
     char msg[96], taken[96];
     mobs mobs;           /* the creatures near this player, as last sent */
+    ghost npc[NPC_MAX];  /* the host's NPCs, by their index there */
     double retry_t;      /* last world_retry_requests */
 } client;
 
@@ -644,10 +645,21 @@ static void host_snapshot(mp *m, int id)
         wire_u8(&w, (uint8_t)((mb->hurt_t > 0.0f ? 1 : 0) | (mb->burn_t > 0.0f ? 2 : 0)));
         n++;
     }
-    if (!w.bad) {
-        buf[at] = (uint8_t)n;
-        net_send(m->n, id, NET_CH_STATE, buf, w.len);
+    if (!w.bad) buf[at] = (uint8_t)n;
+    /* NPCs, all of them: there are few, and a client may walk to any. */
+    const npcs *s = m->ctx.npcs;
+    wire_u8(&w, (uint8_t)(s ? s->count : 0));
+    for (int i = 0; s && i < s->count; i++) {
+        const player *p = &s->n[i].pl;
+        wire_f64(&w, p->pos.x);
+        wire_f64(&w, p->pos.y);
+        wire_f64(&w, p->pos.z);
+        wire_f32(&w, p->yaw);
+        wire_f32(&w, p->pitch);
+        wire_u8(&w, s->n[i].hl->dead ? F_DEAD : 0);
+        put_pose(&w, &p->posture);
     }
+    if (!w.bad) net_send(m->n, id, NET_CH_STATE, buf, w.len);
 }
 
 /* A remote player's hands for one step, from its intent: as frame_interact
@@ -976,6 +988,27 @@ static void client_edits(mp *m, wire_r *rd)
     }
 }
 
+/* A new snapshot's place for g, the last one kept to interpolate from;
+ * one just appeared starts where it is. */
+static void ghost_move(ghost *g, dvec3 pos, float yaw, float pitch, double now)
+{
+    if (!g->present) {
+        g->pos[1] = pos;
+        g->yaw[1] = yaw;
+        g->pitch[1] = pitch;
+        g->t[1] = now;
+    }
+    g->pos[0] = g->pos[1];
+    g->yaw[0] = g->yaw[1];
+    g->pitch[0] = g->pitch[1];
+    g->t[0] = g->t[1];
+    g->pos[1] = pos;
+    g->yaw[1] = yaw;
+    g->pitch[1] = pitch;
+    g->t[1] = now;
+    g->present = 1;
+}
+
 static void client_snapshot(mp *m, wire_r *rd)
 {
     client *c = &m->c;
@@ -1067,7 +1100,36 @@ static void client_snapshot(mp *m, wire_r *rd)
             !(fabsf(mb->look) <= 1.0f) || !(fabsf(mb->nod) <= 1.0f))
             rd->bad = 1;
     }
+    struct {
+        dvec3 pos;
+        float yaw, pitch;
+        uint8_t flags;
+        posture pose;
+    } q[NPC_MAX] = {0};
+    int nn = wire_get_u8(rd);
+    if (nn > NPC_MAX) rd->bad = 1;
+    for (int i = 0; i < nn && !rd->bad; i++) {
+        q[i].pos.x = wire_get_f64(rd);
+        q[i].pos.y = wire_get_f64(rd);
+        q[i].pos.z = wire_get_f64(rd);
+        q[i].yaw = wire_get_f32(rd);
+        q[i].pitch = wire_get_f32(rd);
+        q[i].flags = wire_get_u8(rd);
+        get_pose(rd, &q[i].pose);
+        if (fabs(q[i].pos.x) > WORLD_LIMIT || fabs(q[i].pos.z) > WORLD_LIMIT || fabs(q[i].pos.y) > 1e5 ||
+            !(fabsf(q[i].yaw) < 1e4f) || !(fabsf(q[i].pitch) < 1e4f) || (q[i].flags & ~F_DEAD))
+            rd->bad = 1;
+    }
     if (rd->bad || rd->pos != rd->len || day < 0.0 || day > 1.0) return;
+    for (int i = 0; i < NPC_MAX; i++) {
+        if (i < nn) {
+            ghost_move(&c->npc[i], q[i].pos, q[i].yaw, q[i].pitch, m->now);
+            c->npc[i].flags = q[i].flags;
+            c->npc[i].pose = q[i].pose;
+        } else {
+            c->npc[i].present = 0;
+        }
+    }
     memcpy(c->mobs.m, near, sizeof near[0] * (size_t)nm);
     c->mobs.count = nm;
 
@@ -1100,24 +1162,10 @@ static void client_snapshot(mp *m, wire_r *rd)
     for (int i = 0; i < others; i++) {
         ghost *g = &c->g[o[i].id];
         seen[o[i].id] = 1;
-        if (!g->present) {
-            g->pos[1] = o[i].pos;
-            g->yaw[1] = o[i].yaw;
-            g->pitch[1] = o[i].pitch;
-            g->t[1] = m->now;
-        }
-        g->pos[0] = g->pos[1];
-        g->yaw[0] = g->yaw[1];
-        g->pitch[0] = g->pitch[1];
-        g->t[0] = g->t[1];
-        g->pos[1] = o[i].pos;
-        g->yaw[1] = o[i].yaw;
-        g->pitch[1] = o[i].pitch;
-        g->t[1] = m->now;
+        ghost_move(g, o[i].pos, o[i].yaw, o[i].pitch, m->now);
         g->flags = o[i].flags;
         g->held = o[i].held;
         g->pose = o[i].pose;
-        g->present = 1;
     }
     for (int i = 0; i < NET_MAX_PLAYERS; i++)
         if (!seen[i]) c->g[i].present = 0;
@@ -1332,6 +1380,32 @@ const char *mp_take_message(mp *m)
     return m->c.taken;
 }
 
+/* Where a ghost was this long ago, between the last two snapshots. */
+static dvec3 ghost_at(const ghost *g, double now)
+{
+    double span = g->t[1] - g->t[0];
+    double f = span > 1e-6 ? (now - INTERP_DELAY - g->t[0]) / span : 1.0;
+    f = f < 0.0 ? 0.0 : f > 1.0 ? 1.0 : f;
+    return lerp3(g->pos[0], g->pos[1], f);
+}
+
+int mp_npcs(const mp *m, double now, mp_avatar *out, int max)
+{
+    int n = 0;
+    for (int i = 0; !m->host && i < NPC_MAX && n < max; i++) {
+        const ghost *g = &m->c.npc[i];
+        if (!g->present) continue;
+        out[n] = (mp_avatar){.pos = ghost_at(g, now),
+                             .id = i,
+                             .yaw = g->yaw[1],
+                             .pitch = g->pitch[1],
+                             .dead = (g->flags & F_DEAD) != 0,
+                             .pose = g->pose};
+        n++;
+    }
+    return n;
+}
+
 int mp_avatars(const mp *m, double now, double alpha, mp_avatar *out, int max)
 {
     int n = 0;
@@ -1354,10 +1428,7 @@ int mp_avatars(const mp *m, double now, double alpha, mp_avatar *out, int max)
         } else {
             const ghost *g = &m->c.g[id];
             if (!g->present || (g->flags & F_WATCHING)) continue;
-            double span = g->t[1] - g->t[0];
-            double f = span > 1e-6 ? (now - INTERP_DELAY - g->t[0]) / span : 1.0;
-            f = f < 0.0 ? 0.0 : f > 1.0 ? 1.0 : f;
-            a->pos = lerp3(g->pos[0], g->pos[1], f);
+            a->pos = ghost_at(g, now);
             a->yaw = g->yaw[1];
             a->pitch = g->pitch[1];
             a->flying = (g->flags & F_FLYING) != 0;

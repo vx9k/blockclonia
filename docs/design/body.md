@@ -264,7 +264,8 @@ next (as #122's slices are).
 | P2 | #123 | Lying on the back, front and sides; falling down when out cold; coming round through the graph (replaces `SIT_S`); eyes from the posed head (replaces `camera_sag`); airway by posture; standing still and the muscle pump |
 | P3 | #123 | Kneeling, crawling on hands and knees and prone; the low collision boxes and probes; staged getting up |
 | P4 | #123 | Sitting on an edge; posture in multiplayer (the save already keeps it, since P1) |
-| N1 | #132 | NPCs as test dummies: a player's body and the whole health model with no one at the keys; `--npcs`, `/npc` at the crosshair; saved with the world; stepped by the host. Their multiplayer sync and the K menu on the nearest one follow in N1b |
+| N1 | #132 | NPCs as test dummies: a player's body and the whole health model with no one at the keys; `--npcs`, `/npc` at the crosshair; saved with the world; stepped by the host. Their multiplayer sync, the K menu on them and their blood are N1b |
+| N1b | #132 | NPCs sent to clients in snapshots and drawn there; the K debug menu works on the nearest NPC within 5 m; bleeding NPCs leave blood like the player |
 | R1 | #132 | The refined skeleton as data, de Leva masses and inertias; the avatar draws from it; posture tables retargeted (fixes the head parting from the torso while getting up) |
 | R2 | #132 | Featherstone ABA passive ragdoll: falls, primary flaccidity at death, voxel contacts, impact impulses; collapse camera follows its head; cost measured |
 | H1 | #123 | Handling another body, on the R2 ragdoll: dragging by one or both wrists or ankles, the rescue drag under the armpits, carrying over the shoulders, and rolling it into the recovery position (replaces P4b). It costs the rescuer effort (watts, heart rate, fatigue), can hurt the body moved (scrapes, head bumps, wrenched joints, a spine injury made worse), and depends on the ground and the load; synced in multiplayer |
