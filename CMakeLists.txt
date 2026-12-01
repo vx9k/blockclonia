@@ -60,8 +60,8 @@ if(MC_CCACHE)
   endif()
 endif()
 set(MC_CPU "" CACHE STRING
-  "CPU to optimise for: empty = compiler default, native, x86-64-v2, x86-64-v3")
-set_property(CACHE MC_CPU PROPERTY STRINGS "" native x86-64-v2 x86-64-v3)
+  "CPU to optimise for: empty = x86-64-v3 on x86-64 and the compiler default on arm64, native, x86-64-v3")
+set_property(CACHE MC_CPU PROPERTY STRINGS "" native x86-64-v3)
 set(MC_DISCORD_APP_ID "" CACHE STRING
   "Discord application ID for the status the player can turn on (empty: no Discord status)")
 if(NOT MC_DISCORD_APP_ID MATCHES "^[0-9]*$")
@@ -89,14 +89,19 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)")
 endif()
 
 set(MC_CPU_FLAGS "")
-if(MC_CPU STREQUAL "")
+if(MC_CPU STREQUAL "" AND NOT MC_ARM64)
+  # x86-64-v3 (AVX2, FMA, BMI2: Haswell, 2013, and Excavator on) is the
+  # floor, so every build fuses multiply-adds the same way arm64 does and
+  # physics replays exactly between them.
+  set(MC_CPU_FLAGS -march=x86-64-v3 -mtune=generic)
+elseif(MC_CPU STREQUAL "")
 elseif(MC_CPU STREQUAL "native")
   if(MC_ARM64)
     set(MC_CPU_FLAGS -mcpu=native)
   else()
     set(MC_CPU_FLAGS -march=native)
   endif()
-elseif(MC_CPU MATCHES "^x86-64-v[234]$")
+elseif(MC_CPU STREQUAL "x86-64-v3")
   set(MC_CPU_FLAGS -march=${MC_CPU} -mtune=generic)
 else()
   message(FATAL_ERROR "Unknown MC_CPU '${MC_CPU}'")
@@ -105,6 +110,20 @@ if(MC_CPU_FLAGS)
   message(STATUS "blockclonia: CPU flags ${MC_CPU_FLAGS}")
   add_compile_options(${MC_CPU_FLAGS})
   add_link_options(${MC_CPU_FLAGS}) # LTO code generation happens at link time
+endif()
+
+# ---------------------------------------------------------------- code generation
+# The game never reads errno after a maths call, so sqrtf, floorf and lrintf
+# can become single instructions (and loops calling them can vectorise).
+# Results don't change: those operations are exact or correctly rounded.
+add_compile_options(-fno-math-errno)
+if(NOT APPLE)
+  # One section per function lets lld drop unused code and fold identical
+  # functions (safe mode: only those whose address is never compared).
+  # -fno-plt with -z now binds libc, SDL and Vulkan loader calls at load time:
+  # one indirect jump fewer per call, and the tables become read-only.
+  add_compile_options(-ffunction-sections -fdata-sections -fno-plt)
+  add_link_options(LINKER:--gc-sections LINKER:--icf=safe LINKER:-z,now LINKER:-z,relro)
 endif()
 
 # ---------------------------------------------------------------- dependencies
@@ -239,10 +258,10 @@ function(mc_add_core name)
   target_include_directories(${name} PUBLIC src/core src/world src/sim src/health src/render src/audio src/ui src/net
                                             src/save src/game)
   target_link_libraries(${name} PUBLIC Threads::Threads mc::sqlite mc::sodium mc::enet mc::upnp mc::zlibng PRIVATE mc_warnings)
-  # Physics and health replay exactly, so a multiply and an add stay two
-  # roundings everywhere: fusing them into an FMA where the CPU has one
-  # (arm64 always, x86-64-v3) would make results differ between machines.
-  target_compile_options(${name} PUBLIC -ffp-contract=off)
+  # Physics and health replay exactly, so multiply-adds fuse only where the
+  # source writes a * b + c as one expression, decided before optimisation:
+  # every supported CPU (arm64, x86-64-v3) then fuses the same ones.
+  target_compile_options(${name} PUBLIC -ffp-contract=on)
   if(MC_MEM_LIBC)
     target_compile_definitions(${name} PUBLIC MC_MEM_LIBC)
   else()

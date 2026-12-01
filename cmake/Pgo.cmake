@@ -8,7 +8,7 @@
 # physics), the same training run BOLT uses.
 #
 # It takes two compiles of the same sources. An instrumented copy of the
-# core library and the game (blockclonia_pgogen, built with
+# core library and the game (pgo/blockclonia_pgogen, built with
 # -fprofile-generate) runs `--bench`, llvm-profdata merges what it wrote,
 # and the real mccore and blockclonia compile with -fprofile-use from that
 # profile. The profile is built before them, so an edited file is always
@@ -78,6 +78,10 @@ function(mc_pgo core game)
   target_compile_definitions(${game}_pgogen PRIVATE ${_defs})
   target_include_directories(${game}_pgogen PRIVATE ${_incs})
   target_link_libraries(${game}_pgogen PRIVATE ${_libs})
+  # The training copies stay in pgo/, so the build folder holds one game.
+  set_target_properties(${game}_pgogen ${core}_pgogen PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pgo"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pgo")
 
   set(_work "${CMAKE_CURRENT_BINARY_DIR}/pgo")
   set(_profdata "${_work}/bench.profdata")

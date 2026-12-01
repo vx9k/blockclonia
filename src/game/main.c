@@ -3103,6 +3103,16 @@ static void game_shutdown(game *g)
 
 int main(int argc, char **argv)
 {
+#if defined(__x86_64__)
+    /* Built for x86-64-v3: say so on an older CPU rather than dying on the
+     * first AVX2 or FMA instruction with an illegal-instruction signal. */
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma") || !__builtin_cpu_supports("bmi2")) {
+        fprintf(stderr, "blockclonia needs an x86-64-v3 CPU (AVX2, FMA, BMI2: Intel Haswell or AMD Excavator, "
+                        "2013, or newer)\n");
+        return 1;
+    }
+#endif
     game *g = &g_game;
     paths_resolve(&g_paths);
     options_io io = {0};
