@@ -689,7 +689,7 @@ static void host_hands(mp *m, remote *r, int who)
     if (m->ctx.mobs && m->ctx.cb) {
         /* A creature or player in reach takes the blow instead of the block
          * behind it. */
-        combat_targets t = {m->tpl, m->thl, m->tn, m->tsense};
+        combat_targets t = {m->tpl, m->thl, m->tn, m->tsense, NULL};
         double block_d = hit.hit ? dv3_len(dv3(hit.block.x + 0.5 - eye.x, hit.block.y + 0.5 - eye.y,
                                                hit.block.z + 0.5 - eye.z))
                                  : 5.0;
@@ -741,7 +741,7 @@ static int terrain_ready(const world *w, const player *p)
 
 combat_targets mp_targets(const mp *m)
 {
-    combat_targets t = {m->tpl, m->thl, m->tn, m->tsense};
+    combat_targets t = {m->tpl, m->thl, m->tn, m->tsense, NULL};
     return t;
 }
 
@@ -796,7 +796,7 @@ void mp_host_step(mp *m, const player_input *local_in)
                                  thermo_daylight(m->ctx.th), held && held->count ? held->id : 0, &se->fire);
     }
     if (m->ctx.mobs && m->ctx.cb) {
-        combat_targets t = {m->tpl, m->thl, m->tn, m->tsense};
+        combat_targets t = {m->tpl, m->thl, m->tn, m->tsense, NULL};
         combat_creatures(m->ctx.cb, m->ctx.mobs, m->ctx.ph, &t, thermo_daylight(m->ctx.th));
     }
     if (m->ctx.npcs) npcs_live(m->ctx.npcs, m->ctx.ph, m->ctx.w, m->ctx.th, m->ctx.mobs, thermo_daylight(m->ctx.th));

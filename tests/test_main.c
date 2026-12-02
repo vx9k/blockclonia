@@ -2620,6 +2620,7 @@ static const test_suite SUITES[] = {
     SUITE(test_avatar_all),
     SUITE(test_skeleton_all),
     SUITE(test_ragdoll_all),
+    SUITE(test_muscle_all),
     SUITE(test_limp_all),
     SUITE(test_blood_all),
     SUITE(test_conduction_all),

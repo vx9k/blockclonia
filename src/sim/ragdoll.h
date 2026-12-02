@@ -2,8 +2,9 @@
  * joined at their joints, moved by gravity, soft tissue at the ends of
  * the joints' ranges and contact with the blocks, and nothing else. A body
  * that falls unconscious or dies goes limp and lands the way its mass and
- * the ground make it (primary flaccidity, issue #132 §6.3); muscles that
- * hold it up come later (R3).
+ * the ground make it (primary flaccidity, issue #132 §6.3). Muscles
+ * (muscle.h) act through each joint's drive: a spring toward an aimed
+ * angle, as stiff as the muscles can make it, plus a torque.
  *
  * Featherstone's articulated-body algorithm in reduced coordinates: every
  * joint axis is an angle, so the joints can't come apart or drift. The
@@ -47,6 +48,17 @@ typedef struct {
      * no_limits leaves the joints free through any angle. */
     double g, damp;
     int no_limits;
+    /* The joints' drive, set by the muscles before a step: a spring of kp
+     * N m/rad toward aim (rad) with kd N m s/rad of damping, both taken
+     * implicitly, and a torque tau (N m). Zero kp and kd: no drive. */
+    double aim[RAG_LINKS], kp[RAG_LINKS], kd[RAG_LINKS], tau[RAG_LINKS];
+    /* Springs holding the pelvis at pin[] (pin_k N/m) and turned as
+     * pin_rot (pin_kr N m/rad), both damped critically, for a body the
+     * player still moves: 0 lets it go. */
+    double pin[3], pin_k, pin_rot[4], pin_kr;
+    /* N on each bone at its centre of mass, in the world, for the next
+     * step only: a blow's impulse over one step. */
+    double push[SK_BONES][3];
 
     /* Fixed by ragdoll_init from the skeleton and the body's mass. */
     float kg;
@@ -56,6 +68,7 @@ typedef struct {
     double at[RAG_LINKS][3];                                 /* m, from the parent link, on a bone's first link */
     double lo[RAG_LINKS], hi[RAG_LINKS];                     /* rad, the normal range */
     double edge[RAG_LINKS];  /* N m, the tissue's moment at the end of the range */
+    double hold[RAG_LINKS];  /* N m, the moment of the subtree below held out level against gravity */
     double drag[RAG_LINKS];  /* N m s/rad, the joint's damping */
     double rotor[RAG_LINKS]; /* kg m^2, armature: keeps a ball joint's axes solvable where two line up */
     sk_mass mass[SK_BONES];
@@ -72,6 +85,16 @@ void ragdoll_init(ragdoll *r, float kg);
  * as rot[b] in the world (quaternions x, y, z, w; a joint's turn about an
  * axis it lacks is dropped), all moving at vel (m/s). */
 void ragdoll_start(ragdoll *r, const double root[3], const float rot[SK_BONES][4], const float vel[3]);
+
+/* The angles of every link for a body posed as rot[b] (as ragdoll_start
+ * takes it). */
+void ragdoll_angles(const ragdoll *r, const float rot[SK_BONES][4], double q[RAG_LINKS]);
+
+/* Where every link's joint is in the world and the axis it turns about,
+ * and every bone's frame: rot[b] takes the bone's coordinates to the
+ * world's, at[b] is its joint. */
+void ragdoll_frames(const ragdoll *r, double pivot[RAG_LINKS][3], double axis[RAG_LINKS][3], double rot[SK_BONES][3][3],
+                    double at[SK_BONES][3]);
 
 /* One physics step of dt (PHYS_DT) in RAG_SUB sub-steps against w's blocks. */
 void ragdoll_step(ragdoll *r, const world *w, double dt);
