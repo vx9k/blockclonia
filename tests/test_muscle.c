@@ -169,7 +169,7 @@ static void test_muscle_actions(void)
         {"EDC_arm_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, 1},
         {"rect_abd_r", SK_ABDOMEN, 0, -1},
         {"IL_pel_abd", SK_ABDOMEN, 0, 1},
-        {"MF_pel_abd", SK_ABDOMEN, 0, 1},
+        {"MF_L3_pel_abd", SK_ABDOMEN, 0, 1},
         {"stern_mast", SK_HEAD, 0, -1},
         {"semi_cap_sklthx", SK_HEAD, 0, 1},
         {"splen_cap_sklc6", SK_HEAD, 0, 1},
