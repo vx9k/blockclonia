@@ -187,6 +187,22 @@ static void test_session(void)
     net_destroy(p[3].n);
 }
 
+/* A hello opens with the game's tag, HMN1, then the two public keys; one
+ * with any other tag, such as an older build's BCN1, derives no session. */
+static void test_hello_tag(void)
+{
+    nc_keypair id = {0}, eph = {0}, peer = {0}, peer_eph = {0};
+    nc_keypair_new(&id);
+    nc_keypair_new(&peer);
+    uint8_t mine[NC_HELLO_BYTES] = {0}, theirs[NC_HELLO_BYTES] = {0};
+    nc_hello_make(&id, &eph, mine);
+    nc_hello_make(&peer, &peer_eph, theirs);
+    CHECK(memcmp(mine, "HMN1", 4) == 0 && memcmp(mine + 4, id.pk, NC_KEY_BYTES) == 0);
+    memcpy(theirs, "BCN1", 4);
+    nc_session s = {0};
+    CHECK(nc_session_derive(&s, &id, &eph, mine, theirs) == -1);
+}
+
 static void test_keys(void)
 {
     char dir[256] = {0}, id[300] = {0}, hosts[300] = {0};
@@ -423,6 +439,7 @@ void test_net_all(void)
 {
     CHECK(nc_init() == 0);
     test_names();
+    test_hello_tag();
     test_keys();
     test_session();
     test_forged_mesh();
