@@ -44,6 +44,10 @@ typedef struct {
     int pending_pre;       /* the impulse on its way took the accessory pathway */
     int preexcited;        /* the last ventricular beat came through the accessory pathway */
     uint32_t rng;          /* its own chance stream: nothing else that draws shifts an ectopic beat */
+    float apd, apd_prev;   /* s, the action potential of the last ventricular beat and of the one before */
+    float cl_mem;          /* s, the cycle length the ventricles' action potential has adapted to */
+    int prev_ectopic;      /* the beat before the last was ectopic */
+    int prev_pre;          /* the beat before the last came through the accessory pathway */
 } conduction;
 
 typedef struct {
@@ -52,6 +56,7 @@ typedef struct {
     float irritability; /* ectopic ventricular beats per minute expected now */
     int rhythm;         /* rhythm_kind (health.h) */
     int accessory;      /* an accessory pathway beside the AV node (WPW) */
+    float apd_scale;    /* x action potential duration: sympathetic tone and adrenaline shorten it; 0 means 1 */
 } conduction_input;
 
 void cond_init(conduction *k);
@@ -59,6 +64,11 @@ void cond_init(conduction *k);
 /* Advances from t to t + dt, drawing chance from k->rng. Returns how
  * many times the ventricles fired. */
 int cond_step(conduction *k, const conduction_input *in, double t, double dt);
+
+/* s a ventricular action potential lasts after a diastolic interval of
+ * di seconds in a heart adapted to cycles of cl seconds (see
+ * conduction.c), before sympathetic shortening. */
+double cond_apd(double di, double cl);
 
 /* When the next ventricular activation already on its way lands: an
  * impulse in the AV node, a focus's next beat, a waiting ectopic or, in

@@ -107,6 +107,20 @@ implements the method, not for work that was only read.
   at 25, where taking the vagus away leaves a heart before the
   sympathetic nerves take it higher. `src/health/autonomic.c`,
   `tests/test_autonomic.c`.
+- M. R. Franz, C. D. Swerdlow, L. B. Liem and J. Schaefer, "Cycle
+  length dependence of human action potential duration
+  in vivo: effects of single extrastimuli, sudden sustained rate
+  acceleration and deceleration, and different steady-state
+  frequencies", *Journal of Clinical Investigation* 82(3):972–979, 1988.
+  <https://doi.org/10.1172/JCI113706>. Ventricular action potentials
+  recorded in patients: an early beat's is cut short at once, most of a
+  sudden change in rate shows within beats and the rest over minutes,
+  and at steady rates the duration falls in line with the cycle. The
+  shape of the ventricles' action potential, which sets their refractory
+  period, how long they contract and where the T wave falls.
+  `src/health/conduction.c`, `src/health/circulation.c`,
+  `src/health/health.c`, `tests/test_conduction.c`,
+  `tests/test_circulation.c`, `tests/test_cardio.c`.
 - Timothy J. Walilko, David C. Viano and Cynthia A. Bir, "Biomechanics of
   the head for Olympic boxer punches to the face", *British Journal of
   Sports Medicine* 39(10):710–719, 2005.

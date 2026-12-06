@@ -74,6 +74,47 @@ static circ *new_circ(void)
     return c;
 }
 
+/* A beat that comes while the last is still squeezing never leaves the
+ * ventricle slack between them: the pressure holds until the new beat
+ * takes over (it fell to the filling pressure within a step). And a cycle
+ * under 0.2 s is taken as it is (it was taken as a resting one's). */
+static void test_circ_overlap(void)
+{
+    circ *c = new_circ();
+    circ_input in = rest_input();
+    double t = 0.0;
+    drive(c, &t, 20.0, 70.0f, &in);
+    in.t_vent_prev = in.t_vent;
+    in.t_vent = t + 0.05;
+    in.t_atria_prev = in.t_atria;
+    in.apd = in.apd_prev = 0.30f;
+    const double h = 1.0 / 960.0;
+    for (; t < in.t_vent + 0.2 - 1e-9; t += h) circ_step(c, &in, t, h);
+    float before = c->p[CC_LV];
+    in.t_vent_prev = in.t_vent;
+    in.t_vent = t;
+    circ_step(c, &in, t, h);
+    t += h;
+    circ_step(c, &in, t, h);
+    CHECK(before > 60.0f && c->p[CC_LV] > 0.8f * before);
+    mem_free(c);
+
+    float ra[2] = {0};
+    for (int k = 0; k < 2; k++) {
+        c = new_circ();
+        in = rest_input();
+        t = 0.0;
+        drive(c, &t, 10.0, 70.0f, &in);
+        in.t_atria_prev = in.t_atria;
+        in.t_atria = t;
+        in.rr = k ? 0.15f : 0.857f;
+        for (int i = 0; i < 24; i++, t += 1.0 / 240.0) circ_step(c, &in, t, 1.0 / 240.0);
+        ra[k] = c->p[CC_RA];
+        mem_free(c);
+    }
+    CHECK(fabsf(ra[0] - ra[1]) > 0.3f);
+}
+
 /* Bytes alike: "changed nothing" includes every float, NaN or not. */
 static int same_bytes(const void *a, const void *b, size_t n) { return memcmp(a, b, n) == 0; }
 
@@ -885,12 +926,18 @@ static float jog(health *h, uint32_t seed, int fright, float *sbp_max, float *db
 static void test_body_fright_jog(void)
 {
     health *h = mem_alloc(sizeof *h);
+    float added = 0.0f;
     for (uint32_t seed = 1; seed <= 6; seed++) {
         float sbp = 0.0f, dbp = 0.0f, rise = 0.0f, sbp_f = 0.0f, dbp_f = 0.0f, rise_f = 0.0f;
         float calm = jog(h, seed, 0, &sbp, &dbp, &rise), scared = jog(h, seed, 1, &sbp_f, &dbp_f, &rise_f);
-        CHECK(scared > calm && scared < calm + 15.0f && rise_f < rise + 5.0f);
+        /* The two runs part ways at the first roll the fright changes, so
+         * one body's frightened run can come out a few beats under its
+         * calm one: the mean over six tells the fright's own push. */
+        CHECK(scared < calm + 15.0f && rise_f < rise + 5.0f);
         CHECK(sbp_f < 190.0f && dbp_f < 105.0f);
+        added += (scared - calm) / 6.0f;
     }
+    CHECK(added > 3.0f);
     /* A fright standing still. */
     health_init_varied(h, 1337);
     health_settle(h);
@@ -980,6 +1027,7 @@ void test_circulation_all(void)
     TEST_PART(test_circ_unstressed_scales);
     TEST_PART(test_body_fright_jog);
     TEST_PART(test_circ_needs_time);
+    TEST_PART(test_circ_overlap);
     TEST_PART(test_circ_rest);
     TEST_PART(test_circ_conserves);
     TEST_PART(test_circ_starling);

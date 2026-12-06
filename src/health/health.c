@@ -1351,11 +1351,15 @@ static float ecg_delta(float t)
     return 0.35f * minf(t / 0.05f, 1.0f) * expf(-maxf(t - 0.05f, 0.0f) / 0.02f);
 }
 
-static float ecg_qrst(float t, float rr, int wide, float st_shift)
+/* A ventricular complex t seconds after its activation. Repolarisation,
+ * the T wave, comes as the beat's own action potential (apd, s) ends. */
+static float ecg_qrst(float t, float apd, int wide, float st_shift)
 {
     if (t < -0.1f || t > 1.2f) return 0.0f;
-    if (wide) return 1.4f * gauss(t, 0.04f, 0.03f) - 0.7f * gauss(t, 0.11f, 0.03f) - 0.45f * gauss(t, 0.34f, 0.06f);
-    float qt = sqrtf(rr);
+    float qt = 0.926f * apd / 0.30f; /* 1 for a resting beat's 0.30 s, as sqrt(0.857 s) */
+    if (wide)
+        return 1.4f * gauss(t, 0.04f, 0.03f) - 0.7f * gauss(t, 0.11f, 0.03f) -
+               0.45f * gauss(t, 0.04f + 0.32f * qt, 0.065f * qt);
     float v = -0.12f * gauss(t, 0.005f, 0.01f) + 1.2f * gauss(t, 0.04f, 0.012f) - 0.3f * gauss(t, 0.075f, 0.012f) +
               0.33f * gauss(t, 0.04f + 0.25f * qt, 0.045f * qt);
     if (st_shift != 0.0f && t > 0.09f && t < 0.2f * qt + 0.14f) v += st_shift;
@@ -1376,7 +1380,6 @@ static void write_samples(health *h, const health_env *e, double dt, const float
     const double t0 = h->t - dt;
     const conduction *c = &h->cond;
     const int r = h->rhythm;
-    const float rr = 60.0f / maxf(h->hr, 30.0f);
     const float st = ecg_st(h);
     /* Mobitz II is disease of the bundle branches, so its beats are wide too. */
     const int wide = r == RHYTHM_VT || r == RHYTHM_PVT || r == RHYTHM_AVB3 || r == RHYTHM_MOBITZ2;
@@ -1388,16 +1391,23 @@ static void write_samples(health *h, const health_env *e, double dt, const float
         float ecg = 0.0f, art = 0.0f, pleth = 0.0f, capno = 0.0f;
         const float s = (float)ts;
         if (!h->dead && r != RHYTHM_VF && r != RHYTHM_ASYSTOLE) {
-            double tv = ts >= c->t_vent ? c->t_vent : c->prev_vent;
-            int ectopic = tv == c->t_vent && c->last_ectopic;
+            const int newest = ts >= c->t_vent;
+            double tv = newest ? c->t_vent : c->prev_vent;
+            int ectopic = newest ? c->last_ectopic : c->prev_ectopic;
             /* A beat the pathway began: in sinus the node's impulse joins it
              * 0.05 s later (a delta wave, then a normal QRS); from flutter or
              * AF the pathway carries all of it, wide. */
-            int pre = tv == c->t_vent && c->preexcited;
+            int pre = newest ? c->preexcited : c->prev_pre;
+            float apd = newest ? c->apd : c->apd_prev;
             const int fast_atria = r == RHYTHM_AF || r == RHYTHM_FLUTTER;
             if (tv >= 0.0 && pre && !fast_atria)
-                ecg += ecg_delta((float)(ts - tv)) + ecg_qrst((float)(ts - tv) - 0.05f, rr, 0, st);
-            else if (tv >= 0.0) ecg += ecg_qrst((float)(ts - tv), rr, wide || ectopic || pre, st);
+                ecg += ecg_delta((float)(ts - tv)) + ecg_qrst((float)(ts - tv) - 0.05f, apd, 0, st);
+            else if (tv >= 0.0) ecg += ecg_qrst((float)(ts - tv), apd, wide || ectopic || pre, st);
+            /* At a fast rate the beat before is still repolarising: its T
+             * wave runs on under this one. */
+            if (newest && c->prev_vent >= 0.0)
+                ecg += ecg_qrst((float)(ts - c->prev_vent) - (c->prev_pre && !fast_atria ? 0.05f : 0.0f), c->apd_prev,
+                                wide || c->prev_ectopic || (c->prev_pre && fast_atria), st);
             double ta = ts >= c->t_atria ? c->t_atria : h->atria_prev;
             if (ta >= 0.0 && cond_atria_on(r) > 0.0f) ecg += ecg_p((float)(ts - ta));
             /* Flutter's sawtooth: each wave a slow fall and a sharp return. */
@@ -2779,11 +2789,11 @@ static void step_strain(health *h, float ex, float fdt)
 
 /* The AV node's conduction time (auto_av_delay) over which a vagal surge
  * breaks SVT's circuit, and the hazard per second above it. Set so that
- * 15 s of bearing down and letting go breaks about one episode in five,
+ * 15 s of bearing down and letting go breaks about one episode in six,
  * as the standard Valsalva manoeuvre did in the REVERT trial (Appelboam
  * et al. 2015, CREDITS.md); the dive reflex, held, breaks most. */
-#define SVT_VAGAL_LO 0.178f
-#define SVT_VAGAL_HI 0.184f
+#define SVT_VAGAL_LO 0.175f
+#define SVT_VAGAL_HI 0.181f
 #define SVT_VAGAL_BREAK 0.09f
 
 /* Arrhythmias of a heart that still beats. Irritability (the strain
@@ -3420,7 +3430,11 @@ void health_step(health *h, const health_env *e, double dt)
                 1.5f * beta * beta + (h->lactate > 10.0f ? 3.5f : 0.0f) +
                 (h->organ[ORG_KIDNEYS] < 0.15f ? 4.0f : 0.0f) + (h->temp < 32.0f ? 3.5f : 0.0f) +
                 minf(1.4f * h->strain, 14.0f) + 2.0f * h->stun + 6.0f * h->scar;
-    conduction_input ki = {sa, ao.av_delay, irr, h->rhythm, h->base.accessory};
+    /* Sympathetic tone and adrenaline shorten the action potential and so
+     * the contraction (lusitropy), which is what leaves a racing heart time
+     * to fill. */
+    conduction_input ki = {sa,        ao.av_delay,       irr,
+                           h->rhythm, h->base.accessory, 1.0f - 0.16f * fminf(1.0f, h->symp + 0.5f * beta)};
     double ta_old = h->cond.t_atria;
     /* The heart's timing draws on a stream of its own: nothing else that
      * draws (breathing's jitter, the nerves' noise) moves an ectopic beat,
@@ -3434,10 +3448,11 @@ void health_step(health *h, const health_env *e, double dt)
     ci.t_vent = h->cond.t_vent;
     ci.t_vent_prev = h->cond.prev_vent;
     double beat_rr = h->cond.prev_vent >= 0.0 ? h->cond.t_vent - h->cond.prev_vent : 60.0 / (double)sa;
-    /* Sympathetic tone and adrenaline speed relaxation as well as
-     * contraction (lusitropy): systole shortens, which is what leaves a
-     * racing heart time to fill. */
-    ci.rr = (float)fmin(fmax(beat_rr, 0.19), 2.0) * (1.0f - 0.3f * fminf(1.0f, h->symp + 0.5f * beta));
+    /* The atria's contraction shortens with the cycle and, as the
+     * ventricles' does, with sympathetic tone and adrenaline. */
+    ci.rr = (float)fmin(beat_rr, 2.0) * (1.0f - 0.3f * fminf(1.0f, h->symp + 0.5f * beta));
+    ci.apd = h->cond.apd;
+    ci.apd_prev = h->cond.apd_prev;
     ci.atria_on = cond_atria_on(h->rhythm);
     /* PEA: the ventricles fire but barely squeeze. */
     ci.vent_on = h->rhythm == RHYTHM_PEA ? 0.1f : cond_vent_on(h->rhythm);
@@ -3591,7 +3606,7 @@ void health_step(health *h, const health_env *e, double dt)
     if (pumping) {
         double rr_now = h->prev_r >= 0.0 ? h->last_r - h->prev_r : 60.0 / (double)sa;
         rr_now = fmax(rr_now, h->t - h->last_r); /* a long pause shows as it happens */
-        h->hr = lag(h->hr, (float)(60.0 / fmax(rr_now, 0.2)), dt, 1.0); /* a monitor averages a few beats */
+        h->hr = lag(h->hr, (float)(60.0 / fmax(rr_now, 0.05)), dt, 1.0); /* a monitor averages a few beats */
     } else {
         h->hr = 0.0f;
     }

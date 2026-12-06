@@ -51,7 +51,9 @@ typedef struct {
     /* s, the last two activations of the atria and of the ventricles; -1
      * for never. A sub-step before the newest uses the one before it. */
     double t_atria, t_atria_prev, t_vent, t_vent_prev;
-    float rr;                    /* s, the current cycle length: sets how long systole lasts */
+    float rr;                    /* s, the cycle length, less under sympathetic tone: how long the atria contract */
+    float apd, apd_prev;         /* s, the action potentials of those two ventricular beats: each
+                                  * contracts as long as its own lasts (0: a resting one's) */
     float atria_on, vent_on;     /* 0..1 how coordinated each contraction is */
     float emax_l, emax_r;        /* x peak elastance of each side (contractility) */
     float r_bed[CB_COUNT];       /* x each bed's arterial resistance */

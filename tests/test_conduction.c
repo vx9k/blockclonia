@@ -5,6 +5,7 @@
 #include "test_util.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #define TICK (1.0 / 60.0)
@@ -408,7 +409,9 @@ static void test_cond_pathway(void)
     in.accessory = 1;
     rates(&in, 120.0, 13u, &fast);
     CHECK(plain.vent < 150.0 && plain.pre == 0 && fast.vent > 180.0 && fast.vent > 1.3 * plain.vent);
-    CHECK(fast.pre == fast.beats && fast.rr_min < 0.25 && fast.rr_min >= 0.19);
+    /* Now and then the node gets a beat in while the pathway recovers: a
+     * narrow beat among the wide ones, as pre-excited AF shows. */
+    CHECK(fast.pre >= 0.95 * fast.beats && fast.rr_min < 0.25 && fast.rr_min >= 0.19);
 
     in.rhythm = RHYTHM_FLUTTER;
     rates(&in, 60.0, 14u, &fast);
@@ -483,8 +486,57 @@ static void test_cond_next_vent(void)
     CHECK(cond_next_vent(&k) == 1.5);
 }
 
+/* The ventricles' action potential (Franz et al. 1988): at a steady rate
+ * 0.30 s at 70 bpm and shorter the faster, about as QT follows Bazett;
+ * most of a change in rate shows at once, the rest as the muscle adapts;
+ * an early beat is shorter still; sympathetic shortening scales it; and
+ * the ventricles take nothing new until it is over. */
+static void test_cond_apd(void)
+{
+    static const float RATE[3] = {70.0f, 120.0f, 190.0f};
+    float apd[3] = {0}, early = 0.0f;
+    for (int r = 0; r < 3; r++) {
+        conduction k;
+        cond_init(&k);
+        conduction_input in = sinus_input(RATE[r]);
+        double t = 0.0;
+        for (int i = 0; i < 120 * 60; i++, t += TICK) {
+            if (r == 2 && i == 60 * 60) in.sa_rate = 190.0f;
+            if (r == 2 && i < 60 * 60) in.sa_rate = 70.0f;
+            cond_step(&k, &in, t, TICK);
+            /* An instant jump sets the first beats alternating, as sudden
+             * pacing does: read two beats together, 5 s on. */
+            if (r == 2 && i == 65 * 60) early = 0.5f * (k.apd + k.apd_prev);
+        }
+        apd[r] = k.apd;
+    }
+    CHECK(fabsf(apd[0] - 0.30f) < 0.01f && apd[1] < apd[0] - 0.04f && apd[2] < apd[1] - 0.03f);
+    double bazett = 0.30 * sqrt(60.0 / 190.0 / 0.857);
+    CHECK(fabs((double)apd[2] - bazett) < 0.15 * bazett);
+    CHECK(early > apd[2] && early - apd[2] < 0.5f * (apd[0] - apd[2]));
+    CHECK(cond_apd(0.05, 0.857) < cond_apd(0.5, 0.857) - 0.1 && cond_apd(0.0, 0.3) > 0.0);
+
+    conduction k;
+    cond_init(&k);
+    conduction_input in = sinus_input(70.0f);
+    in.apd_scale = 0.84f;
+    double t = 0.0;
+    for (int i = 0; i < 60 * 60; i++, t += TICK) cond_step(&k, &in, t, TICK);
+    CHECK(fabsf(k.apd - 0.84f * apd[0]) < 0.01f);
+
+    cond_init(&k);
+    k.rhythm = RHYTHM_SINUS;
+    k.t_vent = 1.0;
+    k.apd = 0.30f;
+    k.pending_av = 1.28;
+    CHECK(cond_next_vent(&k) < 0.0);
+    k.pending_av = 1.31;
+    CHECK(cond_next_vent(&k) == 1.31);
+}
+
 void test_conduction_all(void)
 {
+    test_cond_apd();
     test_cond_next_vent();
     test_cond_svt();
     test_cond_flutter();

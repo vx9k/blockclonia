@@ -590,6 +590,41 @@ static void test_readout(void)
     mem_free(h);
 }
 
+/* s from the last complete beat's R wave to the peak of its T wave, as
+ * the ECG trace shows it. */
+static double r_to_t(const health *h)
+{
+    const double a = h->prev_r, b = fmin(h->last_r - 0.02, h->prev_r + 0.6);
+    double best = -1e9, at = 0.0;
+    for (int k = 0; k < HEALTH_WAVE_LEN - 1; k++) {
+        double ts = h->t - (double)k / HEALTH_WAVE_HZ;
+        if (ts <= a + 0.12 || ts >= b) continue;
+        float v = h->ecg[(h->wave_pos - 1 - k + 2 * HEALTH_WAVE_LEN) % HEALTH_WAVE_LEN];
+        if ((double)v > best) {
+            best = (double)v;
+            at = ts;
+        }
+    }
+    return at - a;
+}
+
+/* The T wave comes when each beat's action potential ends: ~0.27 s after
+ * the R wave at rest, much sooner with the heart racing after a run. */
+static void test_ecg_qt(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(31);
+    live(h, &e, 30.0);
+    double rest = r_to_t(h);
+    e.speed = 6.5;
+    live(h, &e, 90.0);
+    e.speed = 0.0;
+    live(h, &e, 1.0);
+    double fast = r_to_t(h);
+    CHECK(fabs(rest - 0.27) < 0.03 && h->hr > 160.0f && fast < rest - 0.06);
+    mem_free(h);
+}
+
 void test_cardio_all(void)
 {
     TEST_PART(test_svt);
@@ -608,4 +643,5 @@ void test_cardio_all(void)
     TEST_PART(test_heart_stream);
     TEST_PART(test_step_needs_time);
     TEST_PART(test_readout);
+    TEST_PART(test_ecg_qt);
 }
