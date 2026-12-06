@@ -13,6 +13,7 @@
 #include "entity.h"
 #include "health.h"
 #include "inventory.h"
+#include "limp.h"
 #include "mob.h"
 #include "physics.h"
 #include "thermo.h"
@@ -51,13 +52,19 @@ typedef struct {
 
 /* The bodies that can be hit, by player index: pl[i] or hl[i] NULL for an
  * absent or dead player. sense[i] is what creatures can make out of
- * player i in the light (mobs_step); NULL for plain view. */
+ * player i in the light (mobs_step); NULL for plain view. lp[i], when lp is
+ * given, takes the push of a blow or bullet on player i (limp_push). */
 typedef struct {
     player *const *pl;
     health *const *hl;
     int n;
     const mob_sense *sense;
+    limp *const *lp;
 } combat_targets;
+
+/* N s a blow worth `damage` hit points gives the body it lands on: a fist
+ * about a punch's 10-20 (Walilko, Viano & Bir 2005), a weapon more. */
+float combat_push(float damage);
 
 #define COMBAT_CYCLE_S 1.2f /* s from a shot to the next: recoil settles, the bolt is worked */
 

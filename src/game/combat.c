@@ -119,6 +119,16 @@ static int part_at(const player *p, double y, combat *c)
     return side ? BP_LLEG : BP_RLEG;
 }
 
+float combat_push(float damage) { return 10.0f + 3.0f * damage; }
+
+/* Hands a blow's impulse (N s along dir) to player pl's figure. */
+static void push(const combat_targets *t, int pl, int part, vec3 dir, float ns)
+{
+    if (!t->lp || !t->lp[pl]) return;
+    const float j[3] = {dir.x * ns, dir.y * ns, dir.z * ns};
+    limp_push(t->lp[pl], part, j);
+}
+
 /* A wound on a player from a blow or a bullet worth `damage` hit points:
  * blades and bullets cut (deeper the harder), fists bruise. */
 static void injure(combat *c, health *h, int part, float damage, int edged)
@@ -222,7 +232,9 @@ combat_out combat_frame(combat *c, mobs *ms, physics *ph, const combat_targets *
     if (mi >= 0) {
         o.killed = mobs_hurt(ms, ph, mi, dmg, eye);
     } else {
-        injure(c, t->hl[pl], part_at(t->pl[pl], o.at.y, c), dmg, edged);
+        int part = part_at(t->pl[pl], o.at.y, c);
+        injure(c, t->hl[pl], part, dmg, edged);
+        push(t, pl, part, dir, combat_push(dmg));
         t->pl[pl]->vel.x += (double)dir.x * 3.0;
         t->pl[pl]->vel.z += (double)dir.z * 3.0;
     }
@@ -283,7 +295,10 @@ static int bullet_segment(combat *c, mobs *ms, physics *ph, const combat_targets
     }
     if (pl >= 0) {
         double y = b->pos.y + (double)dir.y * d;
-        injure(c, t->hl[pl], part_at(t->pl[pl], y, c), dmg, 1);
+        int part = part_at(t->pl[pl], y, c);
+        injure(c, t->hl[pl], part, dmg, 1);
+        /* Half the bullet's momentum stays in the body; the rest leaves with it. */
+        push(t, pl, part, dir, (float)(0.5 * (double)ammo_get(b->ammo)->mass * speed));
         (*hits)++;
         return 1;
     }

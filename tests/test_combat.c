@@ -17,7 +17,7 @@ static int step(test_world *t, mobs *ms, combat *c, player *pl, health *h, float
     ms->spawn_t = 1e9f;
     player *tp[1] = {pl};
     health *th[1] = {h};
-    combat_targets tg = {tp, th, 1, NULL};
+    combat_targets tg = {tp, th, 1, NULL, NULL};
     return combat_creatures(c, ms, &t->ph, &tg, daylight);
 }
 
@@ -89,7 +89,7 @@ static void test_blows(void)
     player_spawn(&pl, &t.w, 8.5, 8.5);
     player *tp[1] = {&pl};
     health *th[1] = {h};
-    combat_targets tg = {tp, th, 1, NULL};
+    combat_targets tg = {tp, th, 1, NULL, NULL};
     inventory inv = {0};
     inv_init(&inv);
     dvec3 eye = dv3(8.5, GROUND + PLAYER_EYE, 8.5);
@@ -145,7 +145,9 @@ static void test_rifle(void)
     player_spawn(&them, &t.w, 30.5, 8.5);
     player *tp[2] = {&pl, &them};
     health *th[2] = {h, other};
-    combat_targets tg = {tp, th, 2, NULL};
+    limp lp = {0};
+    limp *lps[2] = {NULL, &lp};
+    combat_targets tg = {tp, th, 2, NULL, lps};
     inventory inv = {0};
     inv_init(&inv);
     inv_add(&inv, I_RIFLE, 1);
@@ -163,6 +165,9 @@ static void test_rifle(void)
     int hits = 0;
     for (int i = 0; i < 30 && c.count; i++) hits += combat_step(&c, &ms, &t.ph, &tg);
     CHECK(hits == 1 && c.count == 0 && other->wound_count == 1 && h->wound_count == 0);
+    /* It leaves half its momentum in the body it hit, eastward: a few N s. */
+    CHECK(lp.push[0] > 1.0f && lp.push[0] < 8.0f && fabsf(lp.push[2]) < 0.1f * lp.push[0]);
+    CHECK(lp.push_part >= 0 && lp.push_part < BP_COUNT && !lp.on);
 
     /* A wall stops the next one; glass would have shattered. */
     world_set(&t.w, 14, GROUND + 1, 8, B_STONE, 0);
@@ -197,7 +202,7 @@ static void test_rifle_aim(void)
     health *h = new_body(7);
     player *tp[1] = {&pl};
     health *th[1] = {h};
-    combat_targets tg = {tp, th, 1, NULL};
+    combat_targets tg = {tp, th, 1, NULL, NULL};
     inventory inv = {0};
     inv_init(&inv);
     inv_add(&inv, I_RIFLE, 1);
@@ -255,10 +260,103 @@ static void test_rifle_aim(void)
     tw_free(&t);
 }
 
+/* A fist on another player pushes their figure the way it was thrown, by
+ * a punch's impulse; a sword's harder; a body with no figure to push
+ * takes the wound alone. */
+static void test_blow_push(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    mobs ms = {0};
+    mobs_init(&ms, 13);
+    combat c = {0};
+    combat_init(&c, 13);
+    health *h = new_body(8), *other = new_body(9);
+    player pl = {0}, them = {0};
+    player_spawn(&pl, &t.w, 8.5, 8.5);
+    player_spawn(&them, &t.w, 9.5, 8.5);
+    player *tp[2] = {&pl, &them};
+    health *th[2] = {h, other};
+    limp lp = {0};
+    limp *lps[2] = {NULL, &lp};
+    combat_targets tg = {tp, th, 2, NULL, lps};
+    inventory inv = {0};
+    inv_init(&inv);
+    dvec3 eye = dv3(8.5, GROUND + PLAYER_EYE, 8.5);
+    vec3 east = v3(0.96f, -0.28f, 0.0f);
+    combat_out o = combat_frame(&c, &ms, &t.ph, &tg, 0, &inv, eye, east, 5.0, 1, 0.0f, 1.0f / 60.0f);
+    CHECK(o.struck && lp.push_part >= 0 && lp.push_part < BP_COUNT);
+    float ns = sqrtf(lp.push[0] * lp.push[0] + lp.push[1] * lp.push[1] + lp.push[2] * lp.push[2]);
+    CHECK(fabsf(ns - combat_push(combat_blow(0))) < 0.01f && lp.push[0] > 0.9f * ns && lp.push[1] < 0.0f);
+    CHECK(combat_push(1.0f) > 10.0f && combat_push(1.0f) < 20.0f && combat_push(10.0f) > 2.0f * combat_push(1.0f));
+    /* No figure given: nothing to push, no harm. */
+    tg.lp = NULL;
+    c.cooldown[0] = 0.0f;
+    o = combat_frame(&c, &ms, &t.ph, &tg, 0, &inv, eye, east, 5.0, 1, 0.0f, 1.0f / 60.0f);
+    CHECK(o.struck);
+    mem_free(h);
+    mem_free(other);
+    tw_free(&t);
+}
+
+/* A blow thrown through combat_frame, then the target's limp_step: the
+ * figure goes physical and its chest gives the way the blow came, and an
+ * iron sword's gives more than a fist's. Returns how far the chest moved
+ * east of where it started, in the reaction's first quarter second. */
+static double struck_chest(item_id held)
+{
+    test_world t = {0};
+    tw_init(&t);
+    mobs ms = {0};
+    mobs_init(&ms, 17);
+    combat c = {0};
+    combat_init(&c, 17);
+    health *h = new_body(10), *other = new_body(11);
+    player pl = {0}, them = {0};
+    player_spawn(&pl, &t.w, 8.5, 8.5);
+    player_spawn(&them, &t.w, 9.5, 8.5);
+    player *tp[2] = {&pl, &them};
+    health *th[2] = {h, other};
+    limp lp = {0};
+    limp *lps[2] = {NULL, &lp};
+    combat_targets tg = {tp, th, 2, NULL, lps};
+    inventory inv = {0};
+    inv_init(&inv);
+    if (held) inv_add(&inv, held, 1);
+    dvec3 eye = dv3(8.5, GROUND + PLAYER_EYE, 8.5);
+    combat_out o = combat_frame(&c, &ms, &t.ph, &tg, 0, &inv, eye, v3(0.96f, -0.28f, 0.0f), 5.0, 1, 0.0f, 1.0f / 60.0f);
+    CHECK(o.struck);
+    double from = 0.0, to = 0.0;
+    for (int i = 0; i < 15; i++) {
+        player_input in = {0};
+        in.limp = limp_step(&lp, &them, other, &t.w);
+        CHECK(in.limp == 0 && lp.on && lp.react > 0.0f);
+        double at[SK_BONES][3] = {{0}};
+        float rot[SK_BONES][4] = {{0}};
+        ragdoll_bones(lp.rd, at, rot);
+        if (i == 0) from = at[SK_CHEST][0] - at[SK_PELVIS][0];
+        to = at[SK_CHEST][0] - at[SK_PELVIS][0];
+        run_steps(&t, &them, &in, 1);
+    }
+    limp_free(&lp);
+    mem_free(h);
+    mem_free(other);
+    tw_free(&t);
+    return to - from;
+}
+
+static void test_blow_reacts(void)
+{
+    double fist = struck_chest(0), sword = struck_chest(item_tool_id(TOOL_SWORD, TIER_IRON));
+    CHECK(fist > 0.002 && sword > 1.5 * fist);
+}
+
 void test_combat_all(void)
 {
     test_mobs();
     test_blows();
     test_rifle();
     test_rifle_aim();
+    test_blow_push();
+    test_blow_reacts();
 }

@@ -86,7 +86,7 @@ static int step(test_world *t, mobs *ms, combat *c, player *pl, health *h, const
     ms->spawn_t = 1e9f;
     player *tp[1] = {pl};
     health *th[1] = {h};
-    combat_targets tg = {tp, th, 1, sense};
+    combat_targets tg = {tp, th, 1, sense, NULL};
     return combat_creatures(c, ms, &t->ph, &tg, NIGHT_LIGHT);
 }
 

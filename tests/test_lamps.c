@@ -166,7 +166,7 @@ static void test_flashes(void)
     player_spawn(&them, &t.w, 8.5, 30.5);
     player *tp[2] = {&pl, &them};
     health *th[2] = {h, h2};
-    combat_targets tg = {tp, th, 2, NULL};
+    combat_targets tg = {tp, th, 2, NULL, NULL};
     inventory inv = {0};
     inv_init(&inv);
     inv_add(&inv, I_RIFLE, 1);

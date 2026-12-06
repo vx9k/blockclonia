@@ -1,7 +1,8 @@
 /* The passive ragdoll (ragdoll.c): its links follow the skeleton, it takes
  * over a pose exactly, falls as a body falls, keeps its energy when nothing
  * takes it away, lands and comes to rest the way it leaned, holds its
- * joints near their ranges and replays exactly. */
+ * joints near their ranges and replays exactly; its drive, pins and
+ * pushes do what the muscles and blows ask of them. */
 #include <math.h>
 #include <string.h>
 
@@ -620,6 +621,202 @@ static void test_ragdoll_sleeps(void)
     tw_free(&t);
 }
 
+/* The angles of a pose are the ones ragdoll_start takes, and the frames
+ * put every link's pivot at its bone's joint with its axis the bone's
+ * own x, y or z in the world. */
+static void test_ragdoll_frames(void)
+{
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 70.0f);
+    double ang[SK_BONES][3] = {{0}};
+    for (int b = 1; b < SK_BONES; b++)
+        for (int a = 0; a < 3; a++) ang[b][a] = (skel_bone(b)->axes & (1 << a)) ? 0.1 * (double)((b + a) % 5 - 2) : 0.0;
+    float root[4] = {0}, rot[SK_BONES][4] = {{0}};
+    quat_of(0.1, 0.3, 0.0, 0.9, root);
+    pose_of(root, ang, rot);
+    double q[RAG_LINKS] = {0};
+    ragdoll_angles(r, rot, q);
+    const double at[3] = {1.0, 20.0, 2.0};
+    const float vel[3] = {0};
+    ragdoll_start(r, at, rot, vel);
+    for (int i = 0; i < r->links; i++) CHECK(q[i] == r->q[i] && fabs(q[i] - ang[r->bone[i]][r->axis[i]]) < 1e-4);
+    static double pivot[RAG_LINKS][3], axis[RAG_LINKS][3], frot[SK_BONES][3][3], fat[SK_BONES][3];
+    ragdoll_frames(r, pivot, axis, frot, fat);
+    double bat[SK_BONES][3] = {{0}};
+    float brot[SK_BONES][4] = {{0}};
+    ragdoll_bones(r, bat, brot);
+    for (int i = 0; i < r->links; i++) {
+        int b = r->bone[i];
+        double len = sqrt(axis[i][0] * axis[i][0] + axis[i][1] * axis[i][1] + axis[i][2] * axis[i][2]);
+        CHECK(fabs(len - 1.0) < 1e-9);
+        for (int k = 0; k < 3; k++) CHECK(fabs(pivot[i][k] - bat[b][k]) < 1e-9);
+        /* A bone's last link turns about the bone's own axis. */
+        if (r->last[b] == i)
+            for (int k = 0; k < 3; k++) CHECK(fabs(axis[i][k] - frot[b][k][r->axis[i]]) < 1e-9);
+    }
+    for (int k = 0; k < 3; k++) CHECK(fat[SK_PELVIS][k] == r->root[k]);
+    mem_free(r);
+}
+
+/* The drive's spring takes a free joint to its aim and holds it there
+ * against gravity, about as far off as its stiffness says, without
+ * ringing; a torque alone turns it; with no drive it hangs. */
+static void test_ragdoll_drive(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    ragdoll *r = mem_alloc(sizeof *r);
+    stand(r, 0.0, 0.0, 0.0);
+    r->root[1] = GROUND + 30.0;
+    r->g = 0.0;
+    int el = r->last[SK_SHOULDER_R + 1] - 1; /* the elbow's flexion, before its pronation */
+    CHECK(r->bone[el] == SK_SHOULDER_R + 1 && r->axis[el] == 0);
+    r->aim[el] = 1.2;
+    r->kp[el] = 200.0;
+    r->kd[el] = 10.0;
+    double peak = 0.0;
+    for (int i = 0; i < 60; i++) {
+        ragdoll_step(r, &t.w, PHYS_DT);
+        peak = fmax(peak, r->q[el]);
+    }
+    CHECK(fabs(r->q[el] - 1.2) < 0.02 && peak < 1.2 + 0.1 && !r->asleep);
+    /* A torque with no spring: it turns the forearm up. */
+    r->kp[el] = r->kd[el] = 0.0;
+    r->tau[el] = 2.0;
+    double from = r->q[el];
+    ragdoll_step(r, &t.w, PHYS_DT);
+    ragdoll_step(r, &t.w, PHYS_DT);
+    CHECK(r->q[el] > from + 0.01);
+    mem_free(r);
+    tw_free(&t);
+}
+
+/* The pin holds the pelvis where it's put and turned as it's put, and
+ * follows it when it moves; a push for one step gives a bone its
+ * impulse and is gone. */
+static void test_ragdoll_pin_push(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    ragdoll *r = mem_alloc(sizeof *r);
+    stand(r, 0.0, 0.0, 0.0);
+    r->root[1] = GROUND + 30.0;
+    memcpy(r->pin, r->root, sizeof r->pin);
+    r->pin_k = 75.0 * 25.0 * 25.0;
+    r->pin_rot[3] = 1.0;
+    r->pin_kr = 5000.0;
+    run(r, &t.w, 1.0);
+    CHECK(fabs(r->root[1] - r->pin[1]) < 0.05 && fabs(r->root[0] - r->pin[0]) < 0.01 && !r->asleep);
+    CHECK(fabs(r->rot[3]) > 0.99);
+    r->pin[0] += 0.3;
+    run(r, &t.w, 1.0);
+    CHECK(fabs(r->root[0] - r->pin[0]) < 0.02);
+    /* Unpinned in the air, 15 N s on the chest moves the body at 0.2 m/s. */
+    r->pin_k = r->pin_kr = 0.0;
+    r->g = 0.0;
+    memset(r->v, 0, sizeof r->v);
+    memset(r->w, 0, sizeof r->w);
+    memset(r->qd, 0, sizeof r->qd);
+    r->push[SK_CHEST][2] = 15.0 / PHYS_DT;
+    ragdoll_step(r, &t.w, PHYS_DT);
+    double mom[3] = {0};
+    ragdoll_momentum(r, mom);
+    CHECK(fabs(mom[2] - 15.0) < 0.1 && fabs(mom[0]) < 0.1 && r->push[SK_CHEST][2] == 0.0);
+    ragdoll_step(r, &t.w, PHYS_DT);
+    double again[3] = {0};
+    ragdoll_momentum(r, again);
+    CHECK(fabs(again[2] - mom[2]) < 0.01 * mom[2]); /* nothing more: the push lasted one step */
+    mem_free(r);
+    tw_free(&t);
+}
+
+/* What each joint's drive is scaled to: the moment of what hangs from it,
+ * held out level. It falls along a limb from the trunk to the tips, and
+ * the hip and shoulder hold about a leg's and an arm's weight at their
+ * centres. */
+static void test_ragdoll_hold(void)
+{
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 75.0f);
+    for (int i = 0; i < r->links; i++) CHECK(r->hold[i] > 0.0 && r->edge[i] < r->hold[i]);
+    const int chains[4][3] = {{SK_HIP_R, SK_HIP_R + 1, SK_HIP_R + 2},
+                              {SK_HIP_L, SK_HIP_L + 1, SK_HIP_L + 2},
+                              {SK_SHOULDER_R, SK_SHOULDER_R + 1, SK_SHOULDER_R + 2},
+                              {SK_SHOULDER_L, SK_SHOULDER_L + 1, SK_SHOULDER_L + 2}};
+    for (int c = 0; c < 4; c++)
+        for (int k = 0; k + 1 < 3; k++) CHECK(r->hold[r->last[chains[c][k]]] > r->hold[r->last[chains[c][k + 1]]]);
+    /* Every axis of one joint is held alike, and both sides the same. */
+    int hip = r->last[SK_HIP_R], sh = r->last[SK_SHOULDER_R];
+    CHECK(r->hold[hip] == r->hold[hip - 1] && r->hold[hip] == r->hold[r->last[SK_HIP_L]]);
+    CHECK(r->hold[hip] > 20.0 && r->hold[hip] < 80.0 && r->hold[sh] > 5.0 && r->hold[sh] < 30.0);
+    /* A heavier body's joints hold more. */
+    ragdoll *big = mem_alloc(sizeof *big);
+    ragdoll_init(big, 100.0f);
+    CHECK(big->hold[hip] > r->hold[hip] && big->hold[sh] > r->hold[sh]);
+    mem_free(big);
+    mem_free(r);
+}
+
+/* A body its muscles drive or a pin holds never falls asleep, though it
+ * lies still; a drive, a pin or a push wakes a sleeping one. */
+static void test_ragdoll_driven_awake(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    ragdoll *r = mem_alloc(sizeof *r);
+    for (int how = 0; how < 3; how++) {
+        stand(r, -PI_D / 2.0, 0.0, 0.0);
+        r->root[1] = GROUND + 0.2;
+        run(r, &t.w, 3.0);
+        CHECK(r->asleep);
+        int el = r->last[SK_SHOULDER_R + 1] - 1;
+        if (how == 0) {
+            r->aim[el] = r->q[el];
+            r->kp[el] = 50.0;
+        } else if (how == 1) {
+            memcpy(r->pin, r->root, sizeof r->pin);
+            r->pin_k = 1000.0;
+        } else {
+            r->push[SK_HEAD][1] = 1.0 / PHYS_DT;
+        }
+        ragdoll_step(r, &t.w, PHYS_DT);
+        CHECK(!r->asleep);
+        run(r, &t.w, 3.0);
+        /* The push lasted one step: that body may sleep again. */
+        CHECK(how == 2 ? r->asleep : !r->asleep);
+    }
+    mem_free(r);
+    tw_free(&t);
+}
+
+/* The pin turns the pelvis to the way it's turned, about any axis, and
+ * holds it there. */
+static void test_ragdoll_pin_turn(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    ragdoll *r = mem_alloc(sizeof *r);
+    const double turns[3][4] = {{0.0, sin(PI_D / 4.0), 0.0, cos(PI_D / 4.0)},  /* a quarter turn about y */
+                                {sin(PI_D / 12.0), 0.0, 0.0, cos(PI_D / 12.0)}, /* 30 degrees about x */
+                                {0.0, 0.0, -sin(PI_D / 18.0), cos(PI_D / 18.0)}}; /* -20 degrees about z */
+    for (int k = 0; k < 3; k++) {
+        stand(r, 0.0, 0.0, 0.0);
+        r->root[1] = GROUND + 30.0;
+        r->g = 0.0;
+        memcpy(r->pin, r->root, sizeof r->pin);
+        r->pin_k = 75.0 * 25.0 * 25.0;
+        memcpy(r->pin_rot, turns[k], sizeof r->pin_rot);
+        r->pin_kr = 5000.0;
+        run(r, &t.w, 2.0);
+        double dot = 0.0;
+        for (int i = 0; i < 4; i++) dot += r->rot[i] * turns[k][i];
+        CHECK(fabs(dot) > 0.999);
+        CHECK(fabs(r->root[0] - r->pin[0]) < 0.01 && fabs(r->root[2] - r->pin[2]) < 0.01);
+    }
+    mem_free(r);
+    tw_free(&t);
+}
+
 void test_ragdoll_all(void)
 {
     test_ragdoll_layout();
@@ -639,4 +836,10 @@ void test_ragdoll_all(void)
     test_ragdoll_friction();
     test_ragdoll_wall();
     test_ragdoll_sleeps();
+    test_ragdoll_frames();
+    test_ragdoll_drive();
+    test_ragdoll_pin_push();
+    test_ragdoll_hold();
+    test_ragdoll_driven_awake();
+    test_ragdoll_pin_turn();
 }

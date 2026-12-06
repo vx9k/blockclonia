@@ -326,6 +326,7 @@ void ragdoll_init(ragdoll *r, float kg)
             for (int i = 0; i < 3; i++) r->at[n][i] = first ? (double)k->at[i] : 0.0;
             r->lo[n] = (double)lo[a] * DEG_RAD;
             r->hi[n] = (double)hi[a] * DEG_RAD;
+            r->hold[n] = held;
             r->edge[n] = EDGE_SHARE * held;
             r->drag[n] = DRAG_S * held;
             r->rotor[n] = ROTOR_SHARE * sub_m[b] * reach * reach + 1e-6;
@@ -363,12 +364,8 @@ void ragdoll_init(ragdoll *r, float kg)
     }
 }
 
-void ragdoll_start(ragdoll *r, const double root[3], const float rot[SK_BONES][4], const float vel[3])
+void ragdoll_angles(const ragdoll *r, const float rot[SK_BONES][4], double q[RAG_LINKS])
 {
-    const double q[4] = {(double)rot[SK_PELVIS][0], (double)rot[SK_PELVIS][1], (double)rot[SK_PELVIS][2],
-                         (double)rot[SK_PELVIS][3]};
-    double l = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-    for (int k = 0; k < 4; k++) r->rot[k] = l > 1e-9 ? q[k] / l : (k == 3 ? 1.0 : 0.0);
     double m[SK_BONES][3][3] = {{{0}}};
     for (int b = 0; b < SK_BONES; b++) {
         const double qb[4] = {(double)rot[b][0], (double)rot[b][1], (double)rot[b][2], (double)rot[b][3]};
@@ -387,10 +384,17 @@ void ragdoll_start(ragdoll *r, const double root[3], const float rot[SK_BONES][4
         angle[b][0] = atan2(-loc[1][2], loc[2][2]);
         angle[b][2] = atan2(-loc[0][1], loc[0][0]);
     }
-    for (int i = 0; i < r->links; i++) {
-        r->q[i] = angle[r->bone[i]][r->axis[i]];
-        r->qd[i] = 0.0;
-    }
+    for (int i = 0; i < r->links; i++) q[i] = angle[r->bone[i]][r->axis[i]];
+}
+
+void ragdoll_start(ragdoll *r, const double root[3], const float rot[SK_BONES][4], const float vel[3])
+{
+    const double q[4] = {(double)rot[SK_PELVIS][0], (double)rot[SK_PELVIS][1], (double)rot[SK_PELVIS][2],
+                         (double)rot[SK_PELVIS][3]};
+    double l = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    for (int k = 0; k < 4; k++) r->rot[k] = l > 1e-9 ? q[k] / l : (k == 3 ? 1.0 : 0.0);
+    ragdoll_angles(r, rot, r->q);
+    memset(r->qd, 0, sizeof r->qd);
     for (int k = 0; k < 3; k++) {
         r->root[k] = root[k];
         r->v[k] = (double)vel[k];
@@ -548,6 +552,39 @@ static double substep(ragdoll *r, const world *w, double h)
         }
     }
 
+    /* The pin: a spring on the pelvis joint, the frame's origin, so it
+     * pushes without turning. */
+    if (r->pin_k > 0.0) {
+        double cd = 2.0 * sqrt(r->pin_k * (double)r->kg), fw[3] = {0}, fl[3] = {0};
+        for (int j = 0; j < 3; j++) fw[j] = -r->pin_k * (r->root[j] - r->pin[j]) - cd * r->v[j];
+        mul3t(f.rw[0], fw, fl);
+        for (int j = 0; j < 3; j++) pa[0][3 + j] -= fl[j];
+    }
+    if (r->pin_kr > 0.0) {
+        /* The turn still to go, rot^-1 pin_rot, as a rotation vector in
+         * the pelvis's frame, against the pelvis's spin; damped as a body
+         * of the whole mass 0.3 m round. */
+        const double *a = r->rot, *b = r->pin_rot;
+        const double e[4] = {a[3] * b[0] - a[0] * b[3] - a[1] * b[2] + a[2] * b[1],
+                             a[3] * b[1] + a[0] * b[2] - a[1] * b[3] - a[2] * b[0],
+                             a[3] * b[2] - a[0] * b[1] + a[1] * b[0] - a[2] * b[3],
+                             a[3] * b[3] + a[0] * b[0] + a[1] * b[1] + a[2] * b[2]};
+        double sg = e[3] < 0.0 ? -2.0 : 2.0, cr = 2.0 * sqrt(r->pin_kr * (double)r->kg * 0.09);
+        for (int j = 0; j < 3; j++) pa[0][j] -= r->pin_kr * sg * e[j] - cr * v[0][j];
+    }
+    for (int b = 0; b < SK_BONES; b++) {
+        if (r->push[b][0] == 0.0 && r->push[b][1] == 0.0 && r->push[b][2] == 0.0) continue;
+        int k = frame_of(r, b);
+        const double cm[3] = {(double)r->mass[b].com[0], (double)r->mass[b].com[1], (double)r->mass[b].com[2]};
+        double fl[3] = {0}, mo[3] = {0};
+        mul3t(f.rw[k], r->push[b], fl);
+        cross(cm, fl, mo);
+        for (int j = 0; j < 3; j++) {
+            pa[k][j] -= mo[j];
+            pa[k][3 + j] -= fl[j];
+        }
+    }
+
     /* Inward: each link's articulated inertia and bias force, folded into
      * its parent's past the joint's axis. */
     double tau_u[RAG_LINKS] = {0}, d_ii[RAG_LINKS] = {0};
@@ -567,8 +604,10 @@ static double substep(ragdoll *r, const world *w, double h)
          * (CREDITS.md): stiff at the end of a range without shrinking the
          * step. */
         tau -= h * stiff * r->qd[i];
+        /* The muscles' drive, its spring and damping implicit the same way. */
+        tau += r->tau[i] + r->kp[i] * (r->aim[i] - r->q[i]) - (r->kd[i] + h * r->kp[i]) * r->qd[i];
         for (int j = 0; j < 6; j++) ucol[i][j] = ia[k][j][ax];
-        d_ii[i] = ia[k][ax][ax] + r->rotor[i] + h * r->damp * r->drag[i] + h * h * stiff;
+        d_ii[i] = ia[k][ax][ax] + r->rotor[i] + h * (r->damp * r->drag[i] + r->kd[i]) + h * h * (stiff + r->kp[i]);
         tau_u[i] = tau - pa[k][ax];
         sm a = {{0}};
         sv bias = {0}, ic = {0};
@@ -638,16 +677,22 @@ void ragdoll_step(ragdoll *r, const world *w, double dt)
     memset(r->impulse, 0, sizeof r->impulse);
     memset(r->hit, 0, sizeof r->hit);
     memset(r->strike, 0, sizeof r->strike);
+    /* A body its muscles hold, a pin or a push moves never sleeps; slack
+     * muscles pull no more than tissue does, and a body they rest in may. */
+    int driven = r->pin_k > 0.0 || r->pin_kr > 0.0;
+    for (int b = 0; b < SK_BONES; b++) driven |= r->push[b][0] != 0.0 || r->push[b][1] != 0.0 || r->push[b][2] != 0.0;
+    for (int i = 0; i < r->links; i++) driven |= r->kp[i] > 0.0;
     if (r->asleep) {
         /* A sleeping body wakes when what it rests on changes. */
-        if (resting(r, w) == r->support) return;
+        if (!driven && resting(r, w) == r->support) return;
         r->asleep = 0;
         r->still = 0.0f;
     }
     double h = dt / RAG_SUB, fastest = 0.0;
     for (int s = 0; s < RAG_SUB; s++) fastest = fmax(fastest, substep(r, w, h));
+    memset(r->push, 0, sizeof r->push);
     r->still = fastest < STILL_SPEED && r->touching > 0 ? r->still + (float)dt : 0.0f;
-    if (r->still >= STILL_S) {
+    if (r->still >= STILL_S && !driven) {
         r->asleep = 1;
         r->support = resting(r, w);
         memset(r->qd, 0, sizeof r->qd);
@@ -668,6 +713,25 @@ void ragdoll_bones(const ragdoll *r, double at[SK_BONES][3], float rot[SK_BONES]
         mat_to_quat(f.rw[k], q);
         for (int j = 0; j < 3; j++) at[b][j] = f.pw[k][j];
         for (int j = 0; j < 4; j++) rot[b][j] = (float)q[j];
+    }
+}
+
+void ragdoll_frames(const ragdoll *r, double pivot[RAG_LINKS][3], double axis[RAG_LINKS][3], double rot[SK_BONES][3][3],
+                    double at[SK_BONES][3])
+{
+    frames f = {0};
+    place(r, &f);
+    /* A turn about an axis leaves it where it was: the link's own frame
+     * holds it as well as its parent's. */
+    for (int i = 0; i < r->links; i++)
+        for (int j = 0; j < 3; j++) {
+            pivot[i][j] = f.pw[i + 1][j];
+            axis[i][j] = f.rw[i + 1][j][r->axis[i]];
+        }
+    for (int b = 0; b < SK_BONES; b++) {
+        int k = frame_of(r, b);
+        memcpy(rot[b], f.rw[k], sizeof rot[b]);
+        memcpy(at[b], f.pw[k], sizeof at[b]);
     }
 }
 

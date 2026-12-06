@@ -530,15 +530,17 @@ static void place_npcs(npcs *s, const world *w, const player *p, const char *lis
 /* What blows, bullets and creatures can find in single player: the player
  * (index 0), then the NPCs; NULL where a body can't be hit (dead, or the
  * player without one). Returns how many. */
-static int sp_targets_of(player *pl, health *hl, npcs *s, player **tp, health **th)
+static int sp_targets_of(player *pl, health *hl, limp *self, npcs *s, player **tp, health **th, limp **lp)
 {
     int prey = mode_body(pl->mode) && !hl->dead, n = 1;
     tp[0] = prey ? pl : NULL;
     th[0] = prey ? hl : NULL;
+    lp[0] = self;
     for (int i = 0; i < s->count && n < PHYS_MAX_PLAYERS; i++, n++) {
         int live = !s->n[i].hl->dead;
         tp[n] = live ? &s->n[i].pl : NULL;
         th[n] = live ? s->n[i].hl : NULL;
+        lp[n] = &s->n[i].lp;
     }
     return n;
 }
@@ -835,7 +837,10 @@ typedef struct {
     ray_hit hit;
 } game;
 
-static int sp_targets(game *g, player **tp, health **th) { return sp_targets_of(&g->pl, &g->hl, &g->npcs, tp, th); }
+static int sp_targets(game *g, player **tp, health **th, limp **lp)
+{
+    return sp_targets_of(&g->pl, &g->hl, &g->lp, &g->npcs, tp, th, lp);
+}
 
 static game g_game;
 
@@ -1313,6 +1318,8 @@ static void open_world(game *g, const char *dir, int backdrop)
     if (o->npcs && !backdrop) place_npcs(&g->npcs, &g->w, &g->pl, o->npcs);
     if (o->figures && !backdrop) g->nfigs = place_figures(g->figs, &g->pl, o->figures);
     combat_init(&g->cb, g->seed ^ 0xC0BA7u);
+    /* Fitting the muscles takes tens of ms: here, not at the first blow. */
+    if (!backdrop) muscle_fit(0);
     recoil_init(&g->rc, g->seed ^ 0x2EC011u);
     g->bolt_t = 1.0f;
     g->cb.th = g->th;
@@ -1982,11 +1989,12 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
                 player *tp[PHYS_MAX_PLAYERS] = {0};
                 health *th[PHYS_MAX_PLAYERS] = {0};
                 mob_sense sense[PHYS_MAX_PLAYERS] = {me};
-                int nt = sp_targets(g, tp, th);
+                limp *lp[PHYS_MAX_PLAYERS] = {0};
+                int nt = sp_targets(g, tp, th, lp);
                 for (int k = 1; k < nt; k++)
                     sense[k].level = lightfx_seen(&g->w, ps[k]->pos.x, ps[k]->pos.y + PLAYER_EYE, ps[k]->pos.z,
                                                   thermo_daylight(g->th), 0, &sense[k].fire);
-                combat_targets t = {tp, th, nt, sense};
+                combat_targets t = {tp, th, nt, sense, lp};
                 combat_creatures(&g->cb, &g->mobs, &g->ph, &t, thermo_daylight(g->th));
             }
         }
@@ -2107,10 +2115,11 @@ static void frame_interact(game *g, double dt)
          * behind it; the rifle fires on right-click. */
         player *tp[PHYS_MAX_PLAYERS] = {0};
         health *th[PHYS_MAX_PLAYERS] = {0};
-        int nt = sp_targets(g, tp, th);
+        limp *lp[PHYS_MAX_PLAYERS] = {0};
+        int nt = sp_targets(g, tp, th, lp);
         tp[0] = &g->pl; /* the one striking, whatever its mode */
         th[0] = &g->hl;
-        combat_targets t = g->mp ? mp_targets(g->mp) : (combat_targets){tp, th, nt, NULL};
+        combat_targets t = g->mp ? mp_targets(g->mp) : (combat_targets){tp, th, nt, NULL, lp};
         double block_d = g->hit.hit ? dv3_len(dv3(g->hit.block.x + 0.5 - g->eye.x, g->hit.block.y + 0.5 - g->eye.y,
                                                   g->hit.block.z + 0.5 - g->eye.z))
                                     : 5.0;
@@ -2181,6 +2190,7 @@ static void frame_interact(game *g, double dt)
             world_load_blocking(&g->w, g->sx, g->sz, 1);
             player_spawn(pl, &g->w, g->sx, g->sz);
             g->lp.on = 0; /* the new body stands up; the old one is not drawn */
+            g->lp.react = 0.0f;
             /* Hardcore: no second life; the player watches from where they fell. */
             if (last) {
                 pl->pos = pl->prev_pos = died;
@@ -2338,7 +2348,8 @@ static void self_pose(const game *g, avatar_pose *out)
 static void self_eyes(const game *g, const avatar_pose *p, float out[3])
 {
     float lie = g->pl.flying ? 0.0f : posture_get_shape(&g->pl.posture).lie;
-    avatar_self_eyes(p, g->lp.on ? 1.0f : lie, out); /* limp, the camera stays in the falling head */
+    /* Limp, the camera stays in the falling head. */
+    avatar_self_eyes(p, g->lp.on && g->lp.react <= 0.0f ? 1.0f : lie, out);
 }
 
 /* The player's own body, seen from its eyes: the figure the others see,
