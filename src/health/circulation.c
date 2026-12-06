@@ -253,6 +253,7 @@ static void beat_finish(circ *c)
 
 void circ_step(circ *c, const circ_input *in, double t0, double dt)
 {
+    if (!(dt > 0.0) || !isfinite(dt)) return;
     double t_end = t0 + dt;
     if (fabs((double)c->steps * CIRC_H - t0) > 0.5) c->steps = (long long)floor(t0 / CIRC_H + 1e-6);
     double rr = in->rr > 0.2f ? (double)in->rr : 0.857;

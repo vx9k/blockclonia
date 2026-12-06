@@ -21,11 +21,11 @@ typedef struct {
 static void run(conduction *k, const conduction_input *in, double seconds, uint32_t seed, cond_log *log)
 {
     memset(log, 0, sizeof *log);
-    uint32_t rng = seed;
+    k->rng = seed;
     double t = 0.0, last = -1.0;
     int ticks = (int)lround(seconds / TICK);
     for (int i = 0; i < ticks; i++) {
-        int n = cond_step(k, in, t, TICK, &rng);
+        int n = cond_step(k, in, t, TICK);
         t += TICK;
         if (n <= 0) continue;
         log->beats += n;
@@ -72,11 +72,10 @@ static void test_cond_autonomic_av(void)
         cond_init(&k);
         conduction_input in = sinus_input(70.0f);
         in.av_delay = delays[d];
-        uint32_t rng = 7u;
+        k.rng = 7u;
         double t = 0.0, worst = 0.0;
         for (int i = 0; i < 1800; i++) {
-            if (cond_step(&k, &in, t, TICK, &rng) > 0)
-                worst = fmax(worst, fabs(k.t_vent - k.t_atria - (double)delays[d]));
+            if (cond_step(&k, &in, t, TICK) > 0) worst = fmax(worst, fabs(k.t_vent - k.t_atria - (double)delays[d]));
             t += TICK;
         }
         CHECK(worst < 0.005);
@@ -91,11 +90,11 @@ static void test_cond_avb3(void)
     cond_init(&k);
     conduction_input in = sinus_input(80.0f);
     in.rhythm = RHYTHM_AVB3;
-    uint32_t rng = 3u;
+    k.rng = 3u;
     double t = 0.0, last_a = -1.0;
     int atrial = 0, vent = 0;
     for (int i = 0; i < 3600; i++) {
-        vent += cond_step(&k, &in, t, TICK, &rng);
+        vent += cond_step(&k, &in, t, TICK);
         if (k.t_atria != last_a) atrial++;
         last_a = k.t_atria;
         t += TICK;
@@ -209,11 +208,11 @@ static void test_cond_beat_timing(void)
     const conduction_input in = sinus_input(73.0f);
     double t_a[128] = {0}, t_b[128] = {0};
     int n_a = 0, n_b = 0;
-    uint32_t rng_a = 5u, rng_b = 5u;
+    a.rng = b.rng = 5u;
     for (int i = 0; i < 60 * 60; i++)
-        if (cond_step(&a, &in, i / 60.0, 1.0 / 60.0, &rng_a) > 0 && n_a < 128) t_a[n_a++] = a.t_vent;
+        if (cond_step(&a, &in, i / 60.0, 1.0 / 60.0) > 0 && n_a < 128) t_a[n_a++] = a.t_vent;
     for (int i = 0; i < 60 * 144; i++)
-        if (cond_step(&b, &in, i / 144.0, 1.0 / 144.0, &rng_b) > 0 && n_b < 128) t_b[n_b++] = b.t_vent;
+        if (cond_step(&b, &in, i / 144.0, 1.0 / 144.0) > 0 && n_b < 128) t_b[n_b++] = b.t_vent;
     double worst = 0.0;
     for (int i = 0; i < n_a && i < n_b; i++) worst = fmax(worst, fabs(t_a[i] - t_b[i]));
     CHECK(n_a == n_b && n_a > 60);
@@ -251,11 +250,11 @@ static void trace_av(int rhythm, double seconds, uint32_t seed, av_trace *tr)
     cond_init(&k);
     conduction_input in = sinus_input(70.0f);
     in.rhythm = rhythm;
-    uint32_t rng = seed;
+    k.rng = seed;
     memset(tr, 0, sizeof *tr);
     double t = 0.0, last_a = -1.0, last_v = -1.0;
     for (int i = 0; i < (int)lround(seconds / TICK); i++) {
-        cond_step(&k, &in, t, TICK, &rng);
+        cond_step(&k, &in, t, TICK);
         t += TICK;
         if (k.t_atria != last_a && tr->n < 256) tr->pr[tr->n++] = -1.0;
         last_a = k.t_atria;
@@ -340,13 +339,13 @@ static void rates(const conduction_input *in, double seconds, uint32_t seed, rat
 {
     conduction k;
     cond_init(&k);
-    uint32_t rng = seed;
+    k.rng = seed;
     memset(out, 0, sizeof *out);
     out->rr_min = 1e9;
     double t = 0.0, last = -1.0, last_a = -1.0;
     int atria = 0;
     for (int i = 0; i < (int)lround(seconds / TICK); i++) {
-        int n = cond_step(&k, in, t, TICK, &rng);
+        int n = cond_step(&k, in, t, TICK);
         t += TICK;
         atria += k.t_atria != last_a;
         last_a = k.t_atria;
@@ -391,11 +390,11 @@ static void test_cond_pathway(void)
     cond_init(&k);
     conduction_input in = sinus_input(70.0f);
     in.accessory = 1;
-    uint32_t rng = 12u;
+    k.rng = 12u;
     double t = 0.0;
     int beats = 0, short_pr = 0;
     for (int i = 0; i < 3600; i++) {
-        int n = cond_step(&k, &in, t, TICK, &rng);
+        int n = cond_step(&k, &in, t, TICK);
         t += TICK;
         beats += n;
         if (n > 0) short_pr += k.preexcited && fabs(k.t_vent - k.t_atria - COND_AP_DELAY) < 1e-9;
@@ -435,19 +434,58 @@ static void test_cond_svt(void)
     CHECK(r.vent <= 223.0 && r.vent > 215.0);
     conduction k;
     cond_init(&k);
-    uint32_t rng = 16u;
+    k.rng = 16u;
     int ectopic = 0;
     double t = 0.0;
     in.av_delay = 0.16f;
     for (int i = 0; i < 600; i++) {
-        if (cond_step(&k, &in, t, TICK, &rng) > 0) ectopic += k.last_ectopic || k.preexcited;
+        if (cond_step(&k, &in, t, TICK) > 0) ectopic += k.last_ectopic || k.preexcited;
         t += TICK;
     }
     CHECK(ectopic == 0);
 }
 
+/* What cond_next_vent foresees is where the next beat lands: in sinus
+ * once the impulse is in the node, in VT a beat ahead, in complete block
+ * the escape. Nothing foreseen is in the past, asystole foresees nothing,
+ * and an impulse that would find the ventricles refractory isn't a beat. */
+static void test_cond_next_vent(void)
+{
+    static const int RHYTHMS[4] = {RHYTHM_SINUS, RHYTHM_VT, RHYTHM_AVB3, RHYTHM_ASYSTOLE};
+    for (int r = 0; r < 4; r++) {
+        conduction k;
+        cond_init(&k);
+        conduction_input in = sinus_input(70.0f);
+        in.rhythm = RHYTHMS[r];
+        double t = 0.0, said = -1.0;
+        int beats = 0, foreseen = 0, wrong = 0;
+        for (int i = 0; i < 3600; i++) {
+            if (cond_step(&k, &in, t, TICK) > 0) {
+                beats++;
+                if (said >= 0.0) foreseen++;
+                if (said >= 0.0 && fabs(k.t_vent - said) > 1e-9) wrong++;
+            }
+            t += TICK;
+            said = cond_next_vent(&k);
+            if (said >= 0.0 && said < t - TICK) wrong++;
+        }
+        if (RHYTHMS[r] == RHYTHM_ASYSTOLE) CHECK(beats == 0 && said < 0.0);
+        else CHECK(wrong == 0 && beats > 20 && foreseen >= beats - 1);
+    }
+    conduction k;
+    cond_init(&k);
+    k.rhythm = RHYTHM_SINUS;
+    k.prev_vent = 0.2;
+    k.t_vent = 1.0;
+    k.pending_av = 1.1;
+    CHECK(cond_next_vent(&k) < 0.0);
+    k.pending_av = 1.5;
+    CHECK(cond_next_vent(&k) == 1.5);
+}
+
 void test_conduction_all(void)
 {
+    test_cond_next_vent();
     test_cond_svt();
     test_cond_flutter();
     test_cond_pathway();

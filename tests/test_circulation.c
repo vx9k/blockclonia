@@ -74,6 +74,23 @@ static circ *new_circ(void)
     return c;
 }
 
+/* Bytes alike: "changed nothing" includes every float, NaN or not. */
+static int same_bytes(const void *a, const void *b, size_t n) { return memcmp(a, b, n) == 0; }
+
+/* A step of no time, or of time that isn't a number, changes nothing. */
+static void test_circ_needs_time(void)
+{
+    circ *c = new_circ(), *was = mem_alloc(sizeof *was);
+    circ_input in = rest_input();
+    memcpy(was, c, sizeof *c);
+    circ_step(c, &in, 0.0, 0.0);
+    circ_step(c, &in, 0.0, -0.01);
+    circ_step(c, &in, 0.0, (double)NAN);
+    CHECK(same_bytes(was, c, sizeof *c));
+    mem_free(was);
+    mem_free(c);
+}
+
 static void test_circ_rest(void)
 {
     circ *c = new_circ();
@@ -523,39 +540,54 @@ static double power_at(const double *t, const double *x, int n, double f)
     return (re * re + im * im) / n;
 }
 
+/* Power in x around f, averaged over nine bins 0.005 Hz apart: one bin
+ * catches a wave only when its frequency happens to fall on it. */
+static double band_power(const double *t, const double *x, int n, double f)
+{
+    double p = 0.0;
+    for (int q = -4; q <= 4; q++) p += power_at(t, x, n, f + 0.005 * q) / 9.0;
+    return p;
+}
+
 /* A resting body's beat-to-beat variation: the heart quickens on each
- * breath in, and pressure rolls in ~10 s Mayer waves. */
+ * breath in, and pressure rolls in ~10 s Mayer waves, more than it does at
+ * the ~5 s between them and the breaths (over four bodies, as one body's
+ * five minutes leave the bands noisy). */
 static void test_body_rsa_mayer(void)
 {
     health *h = mem_alloc(sizeof *h);
-    health_init_varied(h, 11);
-    health_env e = calm_env();
-    live(h, &e, 60.0);
-    static double bt[1000], bmap[1000];
-    int n = 0, ni = 0, ne = 0;
-    double ins = 0.0, exs = 0.0, last = h->last_r;
-    for (int i = 0; i < 300 * 60 && n < 1000; i++) {
-        health_step(h, &e, TICK);
-        if (h->last_r == last) continue;
-        double rr = h->last_r - h->prev_r;
-        last = h->last_r;
-        if (rr <= 0.2 || rr > 3.0) continue;
-        bt[n] = h->last_r;
-        bmap[n++] = (double)h->map;
-        /* The heart answers the breath about a second late. */
-        double ph = fmod((double)h->breath_phase - (double)h->rr / 60.0 + 1.0, 1.0);
-        if (ph < 0.4) {
-            ins += 60.0 / rr;
-            ni++;
-        } else {
-            exs += 60.0 / rr;
-            ne++;
+    double mayer = 0.0, between = 0.0;
+    for (uint32_t seed = 11; seed < 15; seed++) {
+        health_init_varied(h, seed);
+        health_env e = calm_env();
+        live(h, &e, 60.0);
+        static double bt[1000], bmap[1000];
+        int n = 0, ni = 0, ne = 0;
+        double ins = 0.0, exs = 0.0, last = h->last_r;
+        for (int i = 0; i < 300 * 60 && n < 1000; i++) {
+            health_step(h, &e, TICK);
+            if (h->last_r == last) continue;
+            double rr = h->last_r - h->prev_r;
+            last = h->last_r;
+            if (rr <= 0.2 || rr > 3.0) continue;
+            bt[n] = h->last_r;
+            bmap[n++] = (double)h->map;
+            /* The heart answers the breath about a second late. */
+            double ph = fmod((double)h->breath_phase - (double)h->rr / 60.0 + 1.0, 1.0);
+            if (ph < 0.4) {
+                ins += 60.0 / rr;
+                ni++;
+            } else {
+                exs += 60.0 / rr;
+                ne++;
+            }
         }
+        CHECK(ni > 20 && ne > 20);
+        CHECK(ins / ni - exs / ne >= 2.0);
+        mayer += band_power(bt, bmap, n, 0.1);
+        between += band_power(bt, bmap, n, 0.18);
     }
-    CHECK(ni > 20 && ne > 20);
-    CHECK(ins / ni - exs / ne >= 2.0);
-    double p10 = power_at(bt, bmap, n, 0.1), side = 0.5 * (power_at(bt, bmap, n, 0.03) + power_at(bt, bmap, n, 0.25));
-    CHECK(p10 > 2.0 * side);
+    CHECK(mayer > 2.0 * between);
     mem_free(h);
 }
 
@@ -840,9 +872,15 @@ static void test_body_fright_jog(void)
     e.speed = 0.0;
     h->surge = 30.0f;
     hr_max = 0.0f;
+    /* Adrenaline also throws early beats, whose short interval jolts the
+     * monitor's rate for a moment: the node's own rise is read away from
+     * them. */
+    double last = h->last_r, early = -10.0;
     for (int i = 0; i < 60 * 60; i++) {
         health_step(h, &e, TICK);
-        hr_max = fmaxf(hr_max, h->hr);
+        if (h->last_r != last && h->last_beat_pvc) early = h->t;
+        last = h->last_r;
+        if (h->t - early > 3.0) hr_max = fmaxf(hr_max, h->hr);
     }
     CHECK(hr_max > hr0 + 3.0f && hr_max < hr0 + 20.0f);
     mem_free(h);
@@ -916,6 +954,7 @@ void test_circulation_all(void)
     TEST_PART(test_window_run);
     TEST_PART(test_circ_unstressed_scales);
     TEST_PART(test_body_fright_jog);
+    TEST_PART(test_circ_needs_time);
     TEST_PART(test_circ_rest);
     TEST_PART(test_circ_conserves);
     TEST_PART(test_circ_starling);

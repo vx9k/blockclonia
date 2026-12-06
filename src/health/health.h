@@ -338,7 +338,8 @@ typedef struct health {
     float vf_coarse; /* 0..1: VF's amplitude, 1 when it starts, fading as the myocardium tires */
     float cpr_since; /* s since the last chest compression, large when none */
     int last_beat_pvc; /* the last beat was an ectopic one */
-    double last_r, prev_r, next_r; /* s, ventricular activations: last, before it, expected next */
+    double last_r, prev_r,
+        next_r; /* s, ventricular activations: last, before it, and next already on its way (-1 none) */
     defib_state defib;
     vest_state vest;
     cpr_state cpr;
@@ -442,6 +443,7 @@ typedef struct health {
     float capno[HEALTH_WAVE_LEN];     /* mmHg */
     int wave_pos;
     float wave_acc;
+    int64_t wave_n; /* samples written since the body began, so a reader can tell a wrap from a step */
 
     /* Recent events for the HUD. */
     char log[HEALTH_LOG][72];
@@ -624,6 +626,18 @@ int health_rise(const health *h);
 int health_impaired(const health *h);
 /* "Alert", "Confused", "Drowsy", "Voice only", "Pain only", "Unresponsive". */
 const char *health_cons_name(int cons);
+
+/* What a monitor, a test or a headless tool reads off the heart, all
+ * from the same step. Times are the body's clock (s, -1 none); samples
+ * counts every trace sample written, so a reader can find the newest
+ * ones without the ring's wrap hiding a long step. */
+typedef struct {
+    double t, last_r, prev_r, next_r;
+    int64_t samples;
+    int wave_pos, rhythm, last_beat_pvc, preexcited;
+    float hr, st_mv;
+} health_readout;
+health_readout health_read(const health *h);
 
 /* 1 for rhythms that pump blood (sinus, AF, VT, heart block). */
 int health_rhythm_perfusing(int rhythm);

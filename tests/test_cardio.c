@@ -306,7 +306,7 @@ static void test_av_block(void)
     health *s = new_body(45);
     live(s, &e, 20.0);
     int b0 = s->cond.beats;
-    live(s, &e, 30.0);
+    live(s, &e, 90.0); /* long enough that Mobitz's chance drops average out */
     int sinus_beats = s->cond.beats - b0;
     for (int k = 0; k < 3; k++) {
         health *h = new_body(45);
@@ -314,11 +314,11 @@ static void test_av_block(void)
         health_injure(h, health_debug_find(KIND[k]), -1);
         live(h, &e, 10.0);
         b0 = h->cond.beats;
-        live(h, &e, 30.0);
+        live(h, &e, 90.0);
         int beats = h->cond.beats - b0;
         CHECK(h->rhythm == RHYTHM[k] && health_rhythm_perfusing(h->rhythm) && !health_rhythm_shockable(h->rhythm));
         CHECK(has_alert(h, "Skipped heartbeats") == (k > 0));
-        if (k == 0) CHECK(abs(beats - sinus_beats) <= 2);
+        if (k == 0) CHECK(abs(beats - sinus_beats) <= 4);
         else CHECK(beats < 0.85 * sinus_beats && beats > 0.6 * sinus_beats);
         mem_free(h);
     }
@@ -504,6 +504,86 @@ static void test_svt_vagal(void)
     CHECK(slow_dive < slow_none - 20.0f);
 }
 
+/* The heart draws its chance from a stream of its own: the short-term
+ * wander moving differently leaves it where it was, and its moving leaves
+ * the wander alone. Neutral bodies share one, so their hearts keep the
+ * same time whatever their seed; varied ones each have their own. */
+static void test_heart_stream(void)
+{
+    health_env e = calm_env();
+    health *a = mem_alloc(sizeof *a), *b = mem_alloc(sizeof *b), *c = mem_alloc(sizeof *c);
+    health_init_varied(a, 77);
+    health_init_varied(b, 77);
+    health_init_varied(c, 77);
+    b->vrng ^= 0x5A5A5A5Au; /* even: the stream stays odd, never zero */
+    c->cond.rng ^= 0x5A5A5A5Au;
+    live(a, &e, 60.0);
+    live(b, &e, 60.0);
+    live(c, &e, 60.0);
+    CHECK(a->rr_noise != b->rr_noise && a->cond.rng == b->cond.rng);
+    CHECK(a->cond.rng != c->cond.rng && a->vrng == c->vrng);
+    health *n1 = new_body(1), *n2 = new_body(2);
+    health_init_varied(a, 1);
+    health_init_varied(b, 2);
+    CHECK(n1->cond.rng == n2->cond.rng && a->cond.rng != b->cond.rng && a->cond.rng != 0u && b->cond.rng != 0u);
+    mem_free(n1);
+    mem_free(n2);
+    mem_free(a);
+    mem_free(b);
+    mem_free(c);
+}
+
+/* Bytes alike: "changed nothing" includes every float, NaN or not. */
+static int same_bytes(const void *a, const void *b, size_t n) { return memcmp(a, b, n) == 0; }
+
+/* A step of no time, of negative time or of time that isn't a number
+ * changes nothing at all. */
+static void test_step_needs_time(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(5), *was = mem_alloc(sizeof *was);
+    live(h, &e, 5.0);
+    memcpy(was, h, sizeof *h);
+    static const double BAD[4] = {0.0, -1.0 / 60.0, (double)NAN, (double)INFINITY};
+    for (int i = 0; i < 4; i++) health_step(h, &e, BAD[i]);
+    CHECK(same_bytes(was, h, sizeof *h));
+    mem_free(was);
+    mem_free(h);
+}
+
+/* The readout is the body's own numbers from one step; the sample count
+ * says exactly how many samples came, 240 a second, and where the ring
+ * stands; the next beat it foresees is where the next beat lands; an
+ * ischaemic heart's ST sinks. */
+static void test_readout(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(6);
+    live(h, &e, 2.0);
+    health_readout o = health_read(h);
+    CHECK(o.samples == 2 * HEALTH_WAVE_HZ && o.wave_pos == (int)(o.samples % HEALTH_WAVE_LEN));
+    CHECK(o.t == h->t && o.last_r == h->last_r && o.prev_r == h->prev_r && o.next_r == h->next_r);
+    CHECK(o.rhythm == h->rhythm && o.hr == h->hr && o.last_beat_pvc == h->last_beat_pvc && o.st_mv == 0.0f);
+    live(h, &e, 60.0);
+    CHECK(health_read(h).samples == 62 * HEALTH_WAVE_HZ);
+    double said = -1.0, last = h->last_r;
+    int beats = 0, foreseen = 0, wrong = 0;
+    for (int i = 0; i < 30 * 60; i++) {
+        health_step(h, &e, 1.0 / 60.0);
+        if (h->last_r != last) {
+            beats++;
+            foreseen += said >= 0.0;
+            wrong += said >= 0.0 && h->last_r != said;
+            last = h->last_r;
+        }
+        said = health_read(h).next_r;
+    }
+    CHECK(beats > 20 && foreseen == beats && wrong == 0);
+    h->ischemia = 2.0f;
+    CHECK(fabsf(health_read(h).st_mv + 0.16f) < 1e-6f);
+    mem_free(h);
+}
+
 void test_cardio_all(void)
 {
     TEST_PART(test_svt);
@@ -519,4 +599,7 @@ void test_cardio_all(void)
     TEST_PART(test_stroke);
     TEST_PART(test_commotio_risk);
     TEST_PART(test_commotio_window);
+    TEST_PART(test_heart_stream);
+    TEST_PART(test_step_needs_time);
+    TEST_PART(test_readout);
 }

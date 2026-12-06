@@ -43,6 +43,7 @@ typedef struct {
     int fl_n;              /* flutter waves since the AV node last passed one */
     int pending_pre;       /* the impulse on its way took the accessory pathway */
     int preexcited;        /* the last ventricular beat came through the accessory pathway */
+    uint32_t rng;          /* its own chance stream: nothing else that draws shifts an ectopic beat */
 } conduction;
 
 typedef struct {
@@ -55,9 +56,15 @@ typedef struct {
 
 void cond_init(conduction *k);
 
-/* Advances from t to t + dt, drawing chance from *rng. Returns how many
- * times the ventricles fired. */
-int cond_step(conduction *k, const conduction_input *in, double t, double dt, uint32_t *rng);
+/* Advances from t to t + dt, drawing chance from k->rng. Returns how
+ * many times the ventricles fired. */
+int cond_step(conduction *k, const conduction_input *in, double t, double dt);
+
+/* When the next ventricular activation already on its way lands: an
+ * impulse in the AV node, a focus's next beat, a waiting ectopic or, in
+ * complete block, the escape; one that would find the ventricles
+ * refractory doesn't count. -1 when none is. */
+double cond_next_vent(const conduction *k);
 
 /* How coordinated each contraction is in a rhythm (0..1). */
 float cond_atria_on(int rhythm);
