@@ -80,7 +80,7 @@ static void test_skeleton_rest(void)
     skel_rest(SK_HIP_R + 3, at); /* the balls of the feet, ahead of the ankle, just off the ground */
     CHECK(at[1] > 0.0f && at[1] < 0.03f && at[2] < -0.1f);
     skel_rest(SK_SHOULDER_R, at);
-    CHECK(fabsf(at[1] - SK_SHOULDER_Y) < 1e-5f && at[2] == 0.0f);
+    CHECK(fabsf(at[1] - SK_SHOULDER_Y) < 1e-5f && fabsf(at[2]) < 1e-6f);
     float navel[3] = {0}, xiphoid[3] = {0};
     skel_rest(SK_ABDOMEN, navel);
     skel_rest(SK_CHEST, xiphoid);
@@ -204,7 +204,10 @@ static void test_skeleton_segments(void)
         float len = fabsf(top[1] - bottom[1]), want = DE_LEVA[s].mass * kg;
         CHECK(fabsf(mass - want) < 1e-4f * kg);
         CHECK(fabsf(c[1] - (top[1] + DE_LEVA[s].com * (bottom[1] - top[1]))) < 1e-4f);
-        CHECK(fabsf(c[0] - top[0]) < 1e-4f && fabsf(c[2] - top[2]) < 1e-4f);
+        /* A limb's centre is on its axis; the trunk's on the body's middle,
+         * in front of the spine its joints turn on. */
+        float mid = DE_LEVA[s].bone <= SK_CHEST ? 0.0f : top[2];
+        CHECK(fabsf(c[0] - top[0]) < 1e-4f && fabsf(c[2] - mid) < 1e-4f);
         const float radius[3] = {DE_LEVA[s].trans, DE_LEVA[s].lon, DE_LEVA[s].sag};
         for (int i = 0; i < 3; i++) {
             float r = radius[i] * len;

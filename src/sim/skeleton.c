@@ -74,7 +74,7 @@ static const struct {
 #define ANY {0}
 /* clang-format off */
 #define ARM(s, sx)                                                                                                    \
-    [SK_SCAPULA_##s] = {SK_CHEST, {(sx) * 0.02f, SK_CHEST_TOP + 0.02f, -0.06f}, SK_SADDLE, SK_Y | SK_Z,               \
+    [SK_SCAPULA_##s] = {SK_CHEST, {(sx) * 0.02f, SK_CHEST_TOP + 0.02f, -0.06f - SK_SPINE_Z}, SK_SADDLE, SK_Y | SK_Z, \
                         {0.0f, -30.0f, -10.0f}, {0.0f, 20.0f, 45.0f}, SEG_UPPER_TRUNK, 0.06f,                         \
                         {0.14f, 0.06f, 0.12f}, {(sx) * 0.07f, -0.01f, 0.06f}},                                        \
     [SK_SHOULDER_##s] = {SK_SCAPULA_##s, {(sx) * (SK_SHOULDER_W * 0.5f - 0.045f), -0.02f, 0.06f}, SK_BALL,           \
@@ -116,14 +116,14 @@ static const struct {
                         {0.0f, -0.0025f, -0.5f * SK_TOES}}
 static const sk_bone BONES[SK_BONES] = {
     [SK_PELVIS] = {-1, {0.0f, SK_HIP_Y, 0.0f}, SK_FREE, 0, {0}, {0}, SEG_LOWER_TRUNK, 0.0f, ANY, ANY},
-    [SK_ABDOMEN] = {SK_PELVIS, {0.0f, SK_NAVEL, 0.0f}, SK_BALL, SK_X | SK_Y | SK_Z, {-50.0f, -10.0f, -20.0f},
+    [SK_ABDOMEN] = {SK_PELVIS, {0.0f, SK_NAVEL, SK_SPINE_Z}, SK_BALL, SK_X | SK_Y | SK_Z, {-50.0f, -10.0f, -20.0f},
                     {15.0f, 10.0f, 20.0f}, SEG_MIDDLE_TRUNK, 0.0f, ANY, ANY},
     [SK_CHEST] = {SK_ABDOMEN, {0.0f, SK_XIPHOID - SK_NAVEL, 0.0f}, SK_BALL, SK_X | SK_Y | SK_Z,
                   {-30.0f, -35.0f, -15.0f}, {10.0f, 35.0f, 15.0f}, SEG_UPPER_TRUNK, 0.0f, ANY, ANY},
     /* The carved parts weigh what their boxes would at tissue's density,
      * about 1.05 kg/L: the neck between the shoulders and the chin some
      * 0.6 kg. */
-    [SK_NECK] = {SK_CHEST, {0.0f, SK_CHEST_TOP + 0.04f, 0.0f}, SK_BALL, SK_X | SK_Y | SK_Z, {-31.5f, -30.0f, -35.0f},
+    [SK_NECK] = {SK_CHEST, {0.0f, SK_CHEST_TOP + 0.04f, -SK_SPINE_Z}, SK_BALL, SK_X | SK_Y | SK_Z, {-31.5f, -30.0f, -35.0f},
                  {31.5f, 30.0f, 35.0f}, SEG_HEAD, 0.12f, {0.11f, SK_CHIN_Y - SK_SHOULDER_Y - 0.04f, 0.11f},
                  {0.0f, 0.5f * (SK_CHIN_Y - SK_SHOULDER_Y - 0.04f), 0.0f}},
     [SK_HEAD] = {SK_NECK, {0.0f, SK_CHIN_Y - SK_SHOULDER_Y - 0.04f, 0.0f}, SK_BALL, SK_X | SK_Y | SK_Z,
@@ -152,8 +152,8 @@ static const sk_bone BONES[SK_BONES] = {
 /* clang-format off */
 static const sk_box FLESH[SK_FLESH] = {
     {SK_PELVIS, 0.31f, 0.2f, -0.06f, 0.13f, 0.0f, 0.0f},
-    {SK_ABDOMEN, 0.28f, 0.18f, HEM - SK_NAVEL, RIBS - SK_NAVEL, 0.0f, 0.0f},
-    {SK_CHEST, 0.30f, 0.21f, RIBS - SK_XIPHOID, SK_CHEST_TOP + 0.02f, 0.0f, 0.0f},
+    {SK_ABDOMEN, 0.28f, 0.18f, HEM - SK_NAVEL, RIBS - SK_NAVEL, 0.0f, -SK_SPINE_Z},
+    {SK_CHEST, 0.30f, 0.21f, RIBS - SK_XIPHOID, SK_CHEST_TOP + 0.02f, 0.0f, -SK_SPINE_Z},
     {SK_SCAPULA_R, 0.05f, 0.12f, 0.0f, 0.03f, 0.065f, 0.06f}, /* trapezius, beside the neck */
     {SK_NECK, 0.11f, 0.11f, -0.02f, SK_CHIN_Y - SK_SHOULDER_Y - 0.02f, 0.0f, 0.0f},
     {SK_HEAD, 0.16f, 0.2f, 0.0f, SK_HEAD_H - 0.025f, 0.0f, -0.01f}, /* face */
@@ -273,6 +273,9 @@ void skel_masses(float kg, sk_mass out[SK_BONES])
             c[i] = rest[b][i] + SEGMENTS[seg].p0[i] + SEGMENTS[seg].com * d;
             len2 += d * d;
         }
+        /* The abdomen and chest turn at the spine; their segments run up
+         * the trunk's middle, in front of it. */
+        if (b == SK_ABDOMEN || b == SK_CHEST) c[2] -= SK_SPINE_Z;
         float sag = m * SEGMENTS[seg].r_sag * SEGMENTS[seg].r_sag * len2;
         float trans = m * SEGMENTS[seg].r_trans * SEGMENTS[seg].r_trans * len2;
         float lon = m * SEGMENTS[seg].r_long * SEGMENTS[seg].r_long * len2;

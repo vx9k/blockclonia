@@ -168,7 +168,7 @@ static void test_muscle_actions(void)
         {"FDP_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, -1},
         {"EDC_arm_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, 1},
         {"rect_abd_r", SK_ABDOMEN, 0, -1},
-        {"IL_pel_abd", SK_ABDOMEN, 0, 1},
+        {"IL_L_pel_abd", SK_ABDOMEN, 0, 1},
         {"MF_L3_pel_abd", SK_ABDOMEN, 0, 1},
         {"stern_mast", SK_HEAD, 0, -1},
         {"semi_cap_sklthx", SK_HEAD, 0, 1},
@@ -246,7 +246,7 @@ static void test_muscle_arms(void)
 
 /* The strongest moment each joint's muscles hold, fresh and isometric,
  * near what dynamometers measure in young men: knee (Anderson et al.
- * 2007), hip, ankle, elbow, shoulder and neck (CREDITS.md). */
+ * 2007), hip, ankle, elbow, shoulder, neck and trunk (CREDITS.md). */
 static void test_muscle_strength(void)
 {
     static const struct {
@@ -260,6 +260,11 @@ static void test_muscle_strength(void)
         {SK_SHOULDER_R, 2, 0.0, 50.0, 120.0, 60.0, 150.0},    /* shoulder: abduction, adduction */
         {SK_NECK, 0, 0.0, 20.0, 70.0, 15.0, 60.0},            /* neck: extension, flexion */
         {SK_SHOULDER_R + 2, 2, 0.0, 5.0, 20.0, 5.0, 20.0},    /* wrist: extension, flexion */
+        /* The lumbar spine: extension, flexion (de Zee et al. 2007 reach
+         * 240 N m extending; the source's fascicles, short of optimal
+         * standing, give about half to two thirds), and bending aside. */
+        {SK_ABDOMEN, 0, 0.0, 100.0, 300.0, 80.0, 250.0},
+        {SK_ABDOMEN, 2, 0.0, 80.0, 200.0, 80.0, 200.0},
     };
     ragdoll *r = mem_alloc(sizeof *r);
     ragdoll_init(r, 75.0f);
@@ -429,15 +434,18 @@ static void test_muscle_holds(void)
     muscles *ms = mem_alloc(sizeof *ms);
     double left = 0.0;
     double sag = hold_arm(1.0f, 1.0f, 2.0, ms, &left);
-    /* Each joint on the way gives about 5 degrees under the arm's weight. */
-    CHECK(fabs(sag) < 12.0 && left < 8.0);
+    /* Each joint on the way gives about 5 degrees under the arm's weight:
+     * the chest on the spine, the girdle and the shoulder. */
+    CHECK(fabs(sag) < 16.0 && left < 8.0);
     CHECK(ms->watts > 0.0f && ms->gain[0] > 0.5);
     float strong = ms->watts;
-    /* Weak, the arm sinks; with no drive the muscles let it hang. */
+    /* Weak, the arm sinks; with no drive the muscles let it hang (from a
+     * trunk folding forward over the pinned pelvis, which carries it a
+     * little forward). */
     double weak = hold_arm(1.0f, 0.01f, 2.0, ms, NULL);
     CHECK(weak > 20.0);
     double none = hold_arm(0.0f, 1.0f, 2.0, ms, NULL);
-    CHECK(none > 40.0 && ms->watts == 0.0f);
+    CHECK(none > 30.0 && ms->watts == 0.0f);
     for (int m = 0; m < MU_COUNT; m++) CHECK(ms->a[m] == 0.0f && ms->gain[0] == 0.0);
     /* Fresh muscles held the arm at little cost; a minute of it tires the
      * shoulder's. */
@@ -647,7 +655,7 @@ static void test_muscle_palsy(void)
     for (int m = 0; m < MU_COUNT; m++) s[m] = 1.0f;
     s[muscle_named("BRA")] = 0.0f;
     double elbow = hold_with(1.0f, s, NULL, 2.0, ms, NULL);
-    CHECK(fabs(elbow) < 12.0 && ms->a[muscle_named("BRA")] == 0.0f);
+    CHECK(fabs(elbow) < 16.0 && ms->a[muscle_named("BRA")] == 0.0f);
     mem_free(ms);
     mem_free(s);
 }
@@ -663,13 +671,19 @@ static void test_muscle_tired(void)
     CHECK(sag > 20.0);
     /* Each gives what its rested units can: a little more as they recover. */
     for (int m = 0; m < MU_COUNT; m++) CHECK(ms->a[m] <= 1.0f - ms->mf[m] + 0.002f && ms->mf[m] > 0.9f);
+    /* With the whole left side spent, the trunk leans over its fresh side
+     * but the fresh erectors still hold it: asking a joint for no more than
+     * it can give keeps one spent joint from idling the muscles it shares. */
+    for (int m = 0; m < MU_COUNT; m++) tired[m] = m >= MU_SIDE ? 0.97f : 0.0f;
+    sag = hold_with(1.0f, NULL, tired, 2.0, ms, NULL);
+    CHECK(fabs(sag) < 40.0);
     /* The trunk's muscles hold the arm's base: tire only the left limbs'. */
     for (int m = 0; m < MU_COUNT; m++) {
         mu_class k = MUSCLE_DEFS[m % MU_SIDE].cls;
         tired[m] = m >= MU_SIDE && k != MU_TRUNK && k != MU_GENERAL ? 0.97f : 0.0f;
     }
     sag = hold_with(1.0f, NULL, tired, 2.0, ms, NULL);
-    CHECK(fabs(sag) < 12.0);
+    CHECK(fabs(sag) < 16.0);
     mem_free(ms);
     mem_free(tired);
 }

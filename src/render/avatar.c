@@ -106,7 +106,7 @@ static const gait SNEAK = {
     24.0f,
     3.0f,
     2.0f,
-    8.0f,
+    10.0f, /* the arms held out a little more: the trunk leans from the spine, over the thighs */
 };
 
 /* A monotone cubic through periodic keyframes (Fritsch-Carlson with the

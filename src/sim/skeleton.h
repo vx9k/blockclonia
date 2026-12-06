@@ -37,6 +37,11 @@
 #define SK_NAVEL ((145.7f / 531.9f) * SK_TRUNK)
 #define SK_XIPHOID ((361.2f / 531.9f) * SK_TRUNK)
 #define SK_CHEST_TOP (SK_SHOULDER_Y - SK_HIP_Y - SK_XIPHOID) /* shoulder joints in the chest's frame */
+/* How far behind the trunk's middle the spine is, where the abdomen and
+ * chest turn: the lumbar joint of Rajagopal et al.'s model (CREDITS.md),
+ * at our size. Turning about the middle instead gave every back muscle
+ * 5 cm of leverage it lacks, and took as much from the belly's. */
+#define SK_SPINE_Z 0.048f
 #define SK_HEEL 0.065f                                       /* the ankle sits this far forward of the heel */
 #define SK_TOES 0.055f                                       /* from the ball of the foot to the tips */
 #define SK_PALM 0.1f                                         /* wrist to knuckles */

@@ -1,4 +1,4 @@
-/* The body's skeletal muscles: 142 a side, each a path of points on the
+/* The body's skeletal muscles: 144 a side, each a path of points on the
  * bones of skeleton.h taken from published musculoskeletal models
  * (muscle_data.c, CREDITS.md), pulling along its path with a Hill-type
  * force (rigid tendon, De Groote's curves), after activation dynamics,
@@ -18,9 +18,9 @@
 
 #include "ragdoll.h"
 
-#define MU_SIDE 142              /* muscles on one side */
+#define MU_SIDE 144              /* muscles on one side */
 #define MU_COUNT (2 * MU_SIDE)   /* the right side's, then the left's mirror */
-#define MU_POINTS 507            /* path points of the right side */
+#define MU_POINTS 512            /* path points of the right side */
 #define MU_WRAPS 100             /* surfaces the right side's paths wrap over */
 #define MU_LINKS 16              /* most joint axes one muscle crosses */
 
