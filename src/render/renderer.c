@@ -6,6 +6,7 @@
 #include "log.h"
 #include "mem.h"
 #include "mesher.h"
+#include "occlusion.h"
 #include "os.h"
 #include "paths.h"
 #include "png.h"
@@ -409,6 +410,9 @@ struct renderer {
 
     visible *vis;
     int vis_cap;
+    occ_search occ; /* this frame's occlusion search (occlusion.h) */
+    int occlusion; /* cull hidden sections; HM_NO_OCCLUSION=1 turns it off */
+    int occluded; /* sections it hid this frame */
     render_stats stats;
     /* GPU frame time: timestamps in each frame slot's pool, read once the
      * slot's frame has finished and reset from the CPU (1.2's
@@ -3295,6 +3299,9 @@ renderer *renderer_create(SDL_Window *win, const render_opts *o)
     bloom_glow_mask(r->glow_mask);
     r->radius = o->render_radius < 32 ? o->render_radius : 32;
     r->shot_usage = o->screenshots;
+    /* Developer switch: draw what occlusion culling would hide, to measure it. */
+    const char *no_occ = getenv("HM_NO_OCCLUSION");
+    r->occlusion = !(no_occ && no_occ[0] == '1');
 
     create_instance(r, o->validate);
     if (!SDL_Vulkan_CreateSurface(win, r->inst, r->ac, &r->surf))
@@ -3416,6 +3423,7 @@ void renderer_destroy(renderer *r)
         if (fn) fn(r->inst, r->dbg, r->ac);
     }
     vkDestroyInstance(r->inst, r->ac);
+    occ_free(&r->occ);
     mem_free(r->vis);
     mem_free(r);
 }
@@ -3628,16 +3636,50 @@ static void add_torch(renderer *r, const world *w, const render_view *v, int x, 
                                   &r->torch_insts[r->torch_count]);
 }
 
+/* What the occlusion search asks about the section at column offset
+ * (dx, dz) from the camera's column. */
+typedef struct {
+    const world *w;
+    const render_view *v;
+    const frustum *fr;
+    int ccx, ccz;
+} occ_view;
+
+static uint16_t occ_closed_at(const void *user, int dx, int dz, int sy)
+{
+    const occ_view *o = user;
+    const column *c = world_column(o->w, o->ccx + dx, o->ccz + dz);
+    if (!c) return 0;
+    /* Solid rock enclosed by rock is never meshed, so it has no mask of
+     * its own; a full section that was meshed (leaves) has one. */
+    if (!mesh_held(&c->mesh[sy]) && c->opaque_count[sy] == SECTION_H * COL_AREA) return OCC_ALL_CLOSED;
+    return c->mesh[sy].occ_closed;
+}
+
+static int occ_inside_at(const void *user, int dx, int dz, int sy)
+{
+    const occ_view *o = user;
+    vec3 p = v3((float)((double)((o->ccx + dx) * CHUNK_W) - o->v->eye.x),
+                (float)((double)(sy * SECTION_H) - o->v->eye.y),
+                (float)((double)((o->ccz + dz) * CHUNK_W) - o->v->eye.z));
+    return frustum_box(o->fr, p, v3(16, 16, 16));
+}
+
 static int collect_visible(renderer *r, const world *w, const render_view *v, const frustum *fr, float (*origins)[4])
 {
     int nvis = 0;
     float day = v->daylight > 0.0f ? v->daylight : 1.0f;
     r->torch_count = 0;
+    r->occluded = 0;
     int ccx = chunk_of((int)floor(v->eye.x)), ccz = chunk_of((int)floor(v->eye.z));
     int ey = (int)floor(v->eye.y) / SECTION_H;
     if (ey < 0) ey = 0;
     if (ey >= SECTIONS) ey = SECTIONS - 1;
     int rad = r->radius;
+    if (r->occlusion) {
+        occ_view ov = {w, v, fr, ccx, ccz};
+        occ_run(&r->occ, rad, SECTIONS, (int)floor(v->eye.y / SECTION_H), occ_closed_at, occ_inside_at, &ov);
+    }
     if (r->vis_cap < w->spiral_count * SECTIONS) {
         mem_free(r->vis);
         r->vis_cap = w->spiral_count * SECTIONS;
@@ -3661,6 +3703,10 @@ static int collect_visible(renderer *r, const world *w, const render_view *v, co
                 add_torch(r, w, v, c->cx * CHUNK_W + (m->props[p] & 15), sy * SECTION_H + (m->props[p] >> 8),
                           c->cz * CHUNK_W + (m->props[p] >> 4 & 15), day);
             if (!m->vtx_capacity) continue;
+            if (r->occlusion && !occ_reached(&r->occ, dx, dz, sy)) {
+                r->occluded++;
+                continue;
+            }
             if (nvis == r->vis_cap || nvis == MAX_VIS) break;
             uint32_t slot = light_slot_base((int)m->light_slot, r->light_n);
             origins[nvis][0] = o.x;
@@ -4029,6 +4075,7 @@ static void start_gpu_time(const renderer *r, const frame *f)
 static void finish_stats(renderer *r, render_stats *st)
 {
     st->gpu_ms = r->gpu_ms;
+    st->occluded = r->occluded;
     if (r->memprops2 && r->submitted % 30 == 1) { /* twice a second at 60 fps is plenty for F3 */
         VkDeviceSize used = 0, budget = 0;
         query_budget(r, &used, &budget);

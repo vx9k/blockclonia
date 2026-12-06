@@ -397,6 +397,16 @@ now the data itself.
   ankle's measured strength the muscles are checked against.
   `tests/test_muscle.c`.
 
+### Rendering: occlusion culling
+
+- Tommaso Checchi, "The Advanced Cave Culling Algorithm", parts 1 and 2,
+  blog posts, 2014. <https://tomcc.github.io/2014/08/31/visibility-1.html>,
+  <https://tomcc.github.io/2014/08/31/visibility-2.html>. The 15 bits per
+  section saying which pairs of its faces connect through cells that are
+  not opaque, found by flood fill, and the breadth-first search from the
+  camera's section that crosses only connected faces, in the view, and
+  never back toward the camera. `src/render/occlusion.c`.
+
 ### Sound: the ambisonic bus
 
 - Michael A. Gerzon, "Periphony: with-height sound reproduction",

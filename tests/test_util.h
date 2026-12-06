@@ -91,6 +91,7 @@ void test_sound_all(void);
 void test_ambi_all(void);
 void test_audition_all(void);
 void test_gpucaps_all(void);
+void test_occlusion_all(void);
 void test_png_all(void);
 void test_health_debug_all(void);
 void test_defib_all(void);

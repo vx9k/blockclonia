@@ -90,6 +90,7 @@ typedef struct {
     int sections_drawn;
     int draw_calls;       /* vkCmdDraw* calls recorded */
     int indirect_draws;   /* draws inside those calls issued by multi-draw indirect */
+    int occluded; /* sections in view that occlusion culling hid */
     uint32_t quads;
     uint32_t pool_used_kb, pool_total_kb;
     float cpu_ms;         /* CPU time renderer_end_frame took to record and submit (not the present) */
