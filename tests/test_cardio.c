@@ -331,8 +331,104 @@ static void test_av_block(void)
     mem_free(s);
 }
 
+/* Shocks h with joules just after an R wave, where a shock is safe (what
+ * the defibrillator's sync mode does). */
+static void shock_on_r(health *h, const health_env *e, float joules)
+{
+    for (int i = 0; i < 600 && h->t - h->last_r > 0.03; i++) live(h, e, 1.0 / 60.0);
+    health_shock(h, joules);
+}
+
+/* Atrial flutter, as the debug entry starts it: 2:1 at about 150, felt
+ * and shown; and one circuit converts at energies that leave most AF
+ * (100 J, on the R wave). */
+static void test_flutter(void)
+{
+    health_env e = calm_env();
+    int flutter_back = 0, af_back = 0;
+    for (int i = 0; i < 12; i++) {
+        health *f = new_body(500 + (uint32_t)i), *a = new_body(500 + (uint32_t)i);
+        live(f, &e, 10.0);
+        live(a, &e, 10.0);
+        health_injure(f, health_debug_find("flutter"), -1);
+        health_injure(a, health_debug_find("afib"), -1);
+        live(f, &e, 15.0);
+        live(a, &e, 15.0);
+        if (i == 0)
+            CHECK(f->rhythm == RHYTHM_FLUTTER && fabsf(f->hr - 150.0f) < 8.0f && has_alert(f, "atrial flutter"));
+        shock_on_r(f, &e, 100.0f);
+        shock_on_r(a, &e, 100.0f);
+        live(f, &e, 1.0);
+        live(a, &e, 1.0);
+        flutter_back += f->rhythm == RHYTHM_SINUS;
+        af_back += a->rhythm == RHYTHM_SINUS;
+        mem_free(f);
+        mem_free(a);
+    }
+    CHECK(flutter_back >= 8 && flutter_back >= af_back + 3);
+}
+
+/* Wolff-Parkinson-White, as the debug entry gives it: in sinus every beat
+ * comes early through the pathway (a PR of 0.10 s); in AF the ventricles
+ * race near 200 where the node alone keeps them under 150, and a run of
+ * it can end in VF, which AF through the node alone does not. About one
+ * body in 500 is born with a pathway. */
+static void test_wpw(void)
+{
+    health_env e = calm_env();
+    health *w = new_body(510), *p = new_body(510);
+    live(w, &e, 5.0);
+    health_injure(w, health_debug_find("wpw"), -1);
+    int beats = w->cond.beats, early = 0, n = 0;
+    for (int i = 0; i < 600; i++) {
+        live(w, &e, 1.0 / 60.0);
+        if (w->cond.beats == beats) continue;
+        beats = w->cond.beats;
+        n++;
+        early += w->cond.preexcited && fabs(w->cond.t_vent - w->cond.t_atria - COND_AP_DELAY) < 1e-6;
+    }
+    CHECK(n >= 8 && early == n);
+    live(p, &e, 15.0);
+    health_injure(w, health_debug_find("afib"), -1);
+    health_injure(p, health_debug_find("afib"), -1);
+    live(w, &e, 20.0);
+    live(p, &e, 20.0);
+    CHECK(w->rhythm == RHYTHM_AF && p->rhythm == RHYTHM_AF);
+    CHECK(w->hr > 180.0f && p->hr < 150.0f && w->cond.preexcited);
+    mem_free(w);
+    mem_free(p);
+
+    /* Each run of AF until it ends, by itself or in an arrest. */
+    int vf = 0, vf_plain = 0;
+    for (int i = 0; i < 10; i++) {
+        for (int pathway = 0; pathway < 2; pathway++) {
+            health *h = new_body(520 + (uint32_t)i);
+            h->base.accessory = pathway;
+            live(h, &e, 5.0);
+            health_injure(h, health_debug_find("afib"), -1);
+            for (int k = 0; k < 60 && h->rhythm == RHYTHM_AF; k++) live(h, &e, 10.0);
+            int arrest = !health_rhythm_perfusing(h->rhythm) || h->dead;
+            if (pathway) vf += arrest;
+            else vf_plain += arrest;
+            mem_free(h);
+        }
+    }
+    CHECK(vf >= 2 && vf_plain == 0);
+
+    int born = 0;
+    health *v = mem_alloc(sizeof *v);
+    for (uint32_t s = 0; s < 5000; s++) {
+        health_init_varied(v, s);
+        born += v->base.accessory;
+    }
+    CHECK(born >= 3 && born <= 25);
+    mem_free(v);
+}
+
 void test_cardio_all(void)
 {
+    TEST_PART(test_flutter);
+    TEST_PART(test_wpw);
     TEST_PART(test_av_block);
     TEST_PART(test_calm_and_exercise);
     TEST_PART(test_crisis);

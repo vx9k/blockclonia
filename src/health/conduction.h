@@ -19,6 +19,10 @@
 #define COND_ESCAPE_RATE 36.0 /* bpm, a ventricular escape pacemaker */
 #define COND_AVB1_EXTRA 0.14  /* s added to the PR interval in first-degree block (PR over 0.2 s) */
 #define COND_MOBITZ_DROP 0.3  /* chance Mobitz II blocks an impulse */
+#define COND_FLUTTER_CYCLE 0.2 /* s, once round the flutter circuit in the right atrium: 300 a minute */
+#define COND_FLUTTER_AV 0.33   /* s the AV node takes to recover in flutter, at a sinus drive of 70 */
+#define COND_AP_DELAY 0.10     /* s, atria to ventricles through an accessory pathway: the short PR */
+#define COND_AP_REFRACTORY 0.24 /* s, the pathway's recovery; under 0.25 s marks the dangerous ones */
 
 typedef struct {
     double t_atria, t_vent, prev_vent; /* s, last activations; -1 never */
@@ -34,6 +38,10 @@ typedef struct {
     int rhythm;            /* the mode last stepped, to restart foci on a change */
     int beats;             /* ventricular beats so far (wraps) */
     int wb_n, wb_len;      /* Wenckebach: impulses through in this group, and how many it lets through */
+    double ap_free;        /* s, when the accessory pathway can conduct again */
+    int fl_n;              /* flutter waves since the AV node last passed one */
+    int pending_pre;       /* the impulse on its way took the accessory pathway */
+    int preexcited;        /* the last ventricular beat came through the accessory pathway */
 } conduction;
 
 typedef struct {
@@ -41,6 +49,7 @@ typedef struct {
     float av_delay;     /* s, PR interval */
     float irritability; /* ectopic ventricular beats per minute expected now */
     int rhythm;         /* rhythm_kind (health.h) */
+    int accessory;      /* an accessory pathway beside the AV node (WPW) */
 } conduction_input;
 
 void cond_init(conduction *k);

@@ -226,6 +226,7 @@ static void alerts_vital(const health *h, alert_list *l)
     else if (h->rhythm == RHYTHM_WENCK || h->rhythm == RHYTHM_MOBITZ2)
         add_alert(l, KEY, 2, "Skipped heartbeats (AV block)");
     else if (h->rhythm == RHYTHM_AF) add_alert(l, KEY, 2, "Irregular heartbeat (AF)");
+    else if (h->rhythm == RHYTHM_FLUTTER) add_alert(l, KEY, 2, "Fast heartbeat (atrial flutter)");
     if (h->defib.phase != DEFIB_OFF) {
         char t[64] = {0};
         int sev = defib_prompt(h, t, sizeof t);

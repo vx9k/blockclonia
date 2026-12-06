@@ -328,8 +328,98 @@ static void test_cond_mobitz(void)
     CHECK(lost > 0.2 * (through + lost) && lost < 0.4 * (through + lost));
 }
 
+/* Ventricular beats a minute over seconds, how many came through the
+ * accessory pathway, the atrial impulses a minute, and the shortest and
+ * longest R-R. */
+typedef struct {
+    double vent, atria, rr_min, rr_max;
+    int beats, pre;
+} rate_log;
+
+static void rates(const conduction_input *in, double seconds, uint32_t seed, rate_log *out)
+{
+    conduction k;
+    cond_init(&k);
+    uint32_t rng = seed;
+    memset(out, 0, sizeof *out);
+    out->rr_min = 1e9;
+    double t = 0.0, last = -1.0, last_a = -1.0;
+    int atria = 0;
+    for (int i = 0; i < (int)lround(seconds / TICK); i++) {
+        int n = cond_step(&k, in, t, TICK, &rng);
+        t += TICK;
+        atria += k.t_atria != last_a;
+        last_a = k.t_atria;
+        if (n <= 0) continue;
+        out->beats += n;
+        out->pre += k.preexcited;
+        /* From the second beat, past the start-up. */
+        if (last >= 0.0 && out->beats > 2) {
+            out->rr_min = fmin(out->rr_min, k.t_vent - last);
+            out->rr_max = fmax(out->rr_max, k.t_vent - last);
+        }
+        last = k.t_vent;
+    }
+    out->vent = out->beats * 60.0 / seconds;
+    out->atria = atria * 60.0 / seconds;
+}
+
+/* Flutter: the atria at 300 a minute, the ventricles at exactly half
+ * (2:1), or a quarter (4:1) once vagal tone slows the node; and in step,
+ * not irregular as in AF. */
+static void test_cond_flutter(void)
+{
+    conduction_input in = sinus_input(70.0f);
+    in.rhythm = RHYTHM_FLUTTER;
+    rate_log r;
+    rates(&in, 60.0, 11u, &r);
+    CHECK(fabs(r.atria - 300.0) <= 2.0 && fabs(r.vent - 150.0) <= 2.0);
+    CHECK(fabs(r.rr_min - 0.4) < 1e-6 && fabs(r.rr_max - 0.4) < 1e-6 && r.pre == 0);
+    in.sa_rate = 50.0f;
+    rates(&in, 60.0, 11u, &r);
+    CHECK(fabs(r.atria - 300.0) <= 2.0 && fabs(r.vent - 75.0) <= 2.0 && fabs(r.rr_max - 0.8) < 1e-6);
+}
+
+/* An accessory pathway: in sinus every beat comes through it 0.10 s after
+ * the P wave (the short PR); in AF it lets the ventricles race at 200 a
+ * minute with R-R intervals under 0.25 s (the mark of a dangerous one)
+ * where the node alone held them near 135; in flutter it carries every
+ * beat, still 2:1. */
+static void test_cond_pathway(void)
+{
+    conduction k;
+    cond_init(&k);
+    conduction_input in = sinus_input(70.0f);
+    in.accessory = 1;
+    uint32_t rng = 12u;
+    double t = 0.0;
+    int beats = 0, short_pr = 0;
+    for (int i = 0; i < 3600; i++) {
+        int n = cond_step(&k, &in, t, TICK, &rng);
+        t += TICK;
+        beats += n;
+        if (n > 0) short_pr += k.preexcited && fabs(k.t_vent - k.t_atria - COND_AP_DELAY) < 1e-9;
+    }
+    CHECK(beats >= 69 && short_pr == beats);
+
+    rate_log plain, fast;
+    in.rhythm = RHYTHM_AF;
+    in.accessory = 0;
+    rates(&in, 120.0, 13u, &plain);
+    in.accessory = 1;
+    rates(&in, 120.0, 13u, &fast);
+    CHECK(plain.vent < 150.0 && plain.pre == 0 && fast.vent > 180.0 && fast.vent > 1.3 * plain.vent);
+    CHECK(fast.pre == fast.beats && fast.rr_min < 0.25 && fast.rr_min >= 0.19);
+
+    in.rhythm = RHYTHM_FLUTTER;
+    rates(&in, 60.0, 14u, &fast);
+    CHECK(fabs(fast.vent - 150.0) <= 2.0 && fast.pre == fast.beats);
+}
+
 void test_conduction_all(void)
 {
+    test_cond_flutter();
+    test_cond_pathway();
     test_cond_avb1();
     test_cond_wenckebach();
     test_cond_mobitz();
