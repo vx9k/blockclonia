@@ -299,6 +299,58 @@ static void test_blow_push(void)
     tw_free(&t);
 }
 
+/* A blow thrown through combat_frame, then the target's limp_step: the
+ * figure goes physical and its chest gives the way the blow came, and an
+ * iron sword's gives more than a fist's. Returns how far the chest moved
+ * east of where it started, in the reaction's first quarter second. */
+static double struck_chest(item_id held)
+{
+    test_world t = {0};
+    tw_init(&t);
+    mobs ms = {0};
+    mobs_init(&ms, 17);
+    combat c = {0};
+    combat_init(&c, 17);
+    health *h = new_body(10), *other = new_body(11);
+    player pl = {0}, them = {0};
+    player_spawn(&pl, &t.w, 8.5, 8.5);
+    player_spawn(&them, &t.w, 9.5, 8.5);
+    player *tp[2] = {&pl, &them};
+    health *th[2] = {h, other};
+    limp lp = {0};
+    limp *lps[2] = {NULL, &lp};
+    combat_targets tg = {tp, th, 2, NULL, lps};
+    inventory inv = {0};
+    inv_init(&inv);
+    if (held) inv_add(&inv, held, 1);
+    dvec3 eye = dv3(8.5, GROUND + PLAYER_EYE, 8.5);
+    combat_out o = combat_frame(&c, &ms, &t.ph, &tg, 0, &inv, eye, v3(0.96f, -0.28f, 0.0f), 5.0, 1, 0.0f, 1.0f / 60.0f);
+    CHECK(o.struck);
+    double from = 0.0, to = 0.0;
+    for (int i = 0; i < 15; i++) {
+        player_input in = {0};
+        in.limp = limp_step(&lp, &them, other, &t.w);
+        CHECK(in.limp == 0 && lp.on && lp.react > 0.0f);
+        double at[SK_BONES][3] = {{0}};
+        float rot[SK_BONES][4] = {{0}};
+        ragdoll_bones(lp.rd, at, rot);
+        if (i == 0) from = at[SK_CHEST][0] - at[SK_PELVIS][0];
+        to = at[SK_CHEST][0] - at[SK_PELVIS][0];
+        run_steps(&t, &them, &in, 1);
+    }
+    limp_free(&lp);
+    mem_free(h);
+    mem_free(other);
+    tw_free(&t);
+    return to - from;
+}
+
+static void test_blow_reacts(void)
+{
+    double fist = struck_chest(0), sword = struck_chest(item_tool_id(TOOL_SWORD, TIER_IRON));
+    CHECK(fist > 0.002 && sword > 1.5 * fist);
+}
+
 void test_combat_all(void)
 {
     test_mobs();
@@ -306,4 +358,5 @@ void test_combat_all(void)
     test_rifle();
     test_rifle_aim();
     test_blow_push();
+    test_blow_reacts();
 }
