@@ -841,6 +841,7 @@ typedef struct {
     dvec3 eye;
     vec3 look;
     ray_hit hit;
+    int rd_setting; /* the render distance setting last applied; --radius holds until it changes */
 } game;
 
 static int sp_targets(game *g, player **tp, health **th, limp **lp)
@@ -3100,6 +3101,8 @@ static void run_menu(game *g, ui *u, float mx, float my, double dt)
         renderer_set_smooth_light(g->rd, g->st.smooth_light);
         renderer_set_bloom(g->rd, g->st.bloom);
         renderer_set_shadows(g->rd, g->st.shadows);
+        if (g->st.render_distance != g->rd_setting) /* frame_render applies it, between frames */
+            g->o.radius = g->rd_setting = g->st.render_distance;
         set_fullscreen(g, g->st.fullscreen);
         if (g->st.audio_output != g->snd_output) { /* the device's channel count changes with it */
             audio_device_close(g->audio);
@@ -3278,6 +3281,10 @@ static void frame_render(game *g, double now, double dt)
     }
     if (g->o.screenshot && g->o.frames && g->frame == g->o.frames - 1)
         renderer_request_screenshot(g->rd, g->o.screenshot);
+    if (g->w.grid && g->w.radius != g->o.radius) {
+        world_set_radius(&g->w, g->o.radius);
+        renderer_set_radius(g->rd, &g->w);
+    }
     if (!renderer_begin_frame(g->rd)) {
         jobs_poll(g->js, MESH_UPLOADS_PER_FRAME);
         world_schedule(&g->w);
@@ -3407,6 +3414,7 @@ int main(int argc, char **argv)
     g->cfg_keep = got == SETTINGS_UNUSABLE;
     if (g->cfg_keep) log_warn("cannot use %s; playing with default settings and not saving over it", g->o.config);
     if (!g->o.have_radius) g->o.radius = g->st.render_distance;
+    g->rd_setting = g->st.render_distance;
     g->cfg_vsync = g->st.vsync; /* the file's value, kept while --no-vsync overrides it */
     if (!g->o.no_vsync) g->o.vsync = g->st.vsync;
     else g->st.vsync = 0;

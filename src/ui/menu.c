@@ -317,8 +317,8 @@ static int settings_video(ctx *c, settings *s, float rx, float ry, float rw)
     changed |= slider(c, rx, ry, rw, "Field of view", &s->fov, SETTINGS_FOV_MIN, SETTINGS_FOV_MAX, 1, UI_CH_DEGREE);
     changed |= cycle(c, rx, ry + 20, rw, "View bobbing", &s->view_bob, ONOFF, 2);
     changed |= cycle(c, rx, ry + 40, rw, "Sprint FOV effect", &s->fov_effects, ONOFF, 2);
-    changed |= slider(c, rx, ry + 60, rw, "Render distance (restart)", &s->render_distance, SETTINGS_RD_MIN,
-                      SETTINGS_RD_MAX, 1, "");
+    changed |= slider(c, rx, ry + 60, rw, "Render distance", &s->render_distance, SETTINGS_RD_MIN, SETTINGS_RD_MAX, 1,
+                      "");
     changed |= cycle(c, rx, ry + 80, rw, "Texture filtering (distance)", &s->filtering, ONOFF, 2);
     changed |= slider(c, rx, ry + 100, rw, "Brightness (nights)", &s->brightness, 0, 100, 5, "%");
     changed |= cycle(c, rx, ry + 120, rw, "Smooth lighting", &s->smooth_light, ONOFF, 2);

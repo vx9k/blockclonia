@@ -517,6 +517,106 @@ static void test_world_anchors(void)
     jobs_destroy(js);
 }
 
+static int loaded_within(const world *w, int r)
+{
+    int all = 1;
+    for (int dz = -r; dz <= r; dz++)
+        for (int dx = -r; dx <= r; dx++)
+            if (dx * dx + dz * dz <= r * r) all &= world_column(w, dx, dz) != NULL;
+    return all;
+}
+
+static int held_columns(const world *w)
+{
+    int n = 0;
+    for (int i = 0; i < w->grid_w * w->grid_w; i++) n += w->grid[i] != NULL;
+    return n + w->far_count;
+}
+
+static int g_meshes_freed;
+static int keep_mesh(void *user, column *c, int sy, const uint32_t *verts, const mesh_counts *mc, const mesh_extra *x)
+{
+    (void)user;
+    (void)verts;
+    (void)mc;
+    (void)x;
+    c->mesh[sy].vtx_capacity = 1;
+    return 1;
+}
+
+static void free_mesh(void *user, section_mesh *m)
+{
+    (void)user;
+    g_meshes_freed++;
+    memset(m, 0, sizeof *m);
+}
+
+/* Meshes held by columns at a squared distance above r2 (or, with
+ * outside 0, within it). */
+static int meshes_held(const world *w, int r2, int outside)
+{
+    int n = 0;
+    for (int i = 0; i < w->grid_w * w->grid_w; i++) {
+        const column *c = w->grid[i];
+        if (!c) continue;
+        int d2 = c->cx * c->cx + c->cz * c->cz;
+        if ((d2 > r2) != outside) continue;
+        for (int s = 0; s < SECTIONS; s++) n += mesh_held(&c->mesh[s]);
+    }
+    return n;
+}
+
+/* The render distance changes without a restart: the ring grows and
+ * shrinks across grid sizes, an edit near the player stays, and loads
+ * still running when it changes land or are dropped cleanly. */
+static void test_world_radius(void)
+{
+    jobs *js = jobs_create(0);
+    world w = {0};
+    world_init(&w, 1, 3, js, NULL);
+    w.generator = test_flat_gen;
+    w.max_gen_in_flight = 64;
+    w.on_mesh_ready = keep_mesh;
+    w.on_mesh_free = free_mesh;
+    stream_at(&w, 0.5, 0.5);
+    CHECK(w.grid_w == 16 && loaded_within(&w, 3));
+    CHECK(world_set(&w, 3, GROUND, 3, B_BRICK, 0));
+    int small = held_columns(&w), spiral = w.spiral_count;
+    world_set_radius(&w, 9);
+    CHECK(w.radius == 9 && w.grid_w == 32 && w.spiral_count > spiral);
+    CHECK(world_get(&w, 3, GROUND, 3) == B_BRICK && held_columns(&w) == small);
+    stream_at(&w, 0.5, 0.5);
+    CHECK(loaded_within(&w, 9) && world_get(&w, 3, GROUND, 3) == B_BRICK);
+    /* Shrink while loads for the outer ring are still out. */
+    world_set_radius(&w, 12);
+    world_update(&w, 0.5, 60.0, 0.5);
+    CHECK(w.gen_in_flight > 0);
+    world_set_radius(&w, 2);
+    CHECK(w.grid_w == 16 && w.radius == 2);
+    stream_at(&w, 0.5, 0.5);
+    CHECK(w.gen_in_flight == 0 && w.far_count == 0);
+    CHECK(loaded_within(&w, 2) && world_get(&w, 3, GROUND, 3) == B_BRICK);
+    CHECK(world_column(&w, 6, 0) == NULL && held_columns(&w) <= 9 * 9);
+    world_set_radius(&w, 1); /* clamped */
+    CHECK(w.radius == 2);
+    world_set_radius(&w, 6);
+    for (int i = 0; i < 400; i++) {
+        world_update(&w, 0.5, 60.0, 0.5);
+        world_schedule(&w);
+        jobs_poll(js, -1);
+    }
+    CHECK(loaded_within(&w, 6) && world_get(&w, 3, GROUND, 3) == B_BRICK);
+    /* Shrinking hands back the meshes past the new radius, and only them:
+     * the renderer's light atlas is sized for what is drawn. */
+    int inside = meshes_held(&w, 9, 0), outside = meshes_held(&w, 9, 1);
+    CHECK(inside > 0 && outside > 0);
+    g_meshes_freed = 0;
+    world_set_radius(&w, 3);
+    CHECK(meshes_held(&w, 9, 1) == 0 && meshes_held(&w, 9, 0) == inside && g_meshes_freed == outside);
+    world_destroy(&w);
+    jobs_destroy(js);
+}
+
 /* A multiplayer client asks the host again for columns it never sent,
  * and lets go of the ones it no longer wants. */
 static void test_world_retry(void)
@@ -2625,6 +2725,7 @@ static const test_suite SUITES[] = {
     SUITE(test_world_basics),
     SUITE(test_world_retry),
     SUITE(test_world_anchors),
+    SUITE(test_world_radius),
     SUITE(test_player_physics),
     SUITE(test_friction),
     SUITE(test_sprint_sneak),

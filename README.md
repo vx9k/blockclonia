@@ -535,7 +535,7 @@ starts with the defaults and doesn't save changes over it.
 | Tab | Setting | Range |
 |---|---|---|
 | Video | Field of view | 50–110° (default 70) |
-| Video | Render distance | 2–32 columns; applies on the next start |
+| Video | Render distance | 2–32 columns; applies at once, loading or dropping terrain as it changes |
 | Video | Texture filtering (distance) | on (default): trilinear between mipmaps, with up to 8× anisotropic filtering where the GPU supports it; off: the nearest texel of the nearest mipmap, sharper but shimmering in the distance. Up close textures stay pixel-sharp either way |
 | Video | View bobbing, FOV effects | on/off |
 | Video | Smooth lighting | on (default): light blends across each face from the cells around it; off: each face takes the light of the cell in front of it, in flat steps |
