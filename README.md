@@ -218,7 +218,7 @@ and heads it off; once down, you come round within seconds.
 
 ## Physics
 
-<img align="right" width="42%" src="docs/collapse.png" alt="structural collapse">
+<img align="right" width="42%" src="docs/collapse.jpg" alt="structural collapse">
 
 - **Gravity and drag**: 9.81 m/s², quadratic air drag (terminal velocity
   ≈ 49 m/s for the player), buoyancy from real densities (a human barely
@@ -393,7 +393,7 @@ or burns.
 
 ## Crafting
 
-<p align="center"><img src="docs/inventory.jpg" alt="inventory and crafting" width="70%"></p>
+<p align="center"><img src="docs/inventory.png" alt="inventory and crafting" width="70%"></p>
 
 | Makes | From | Needs |
 |---|---|---|
@@ -522,7 +522,7 @@ touching the world.
 
 ## Settings
 
-<p align="center"><img src="docs/settings.jpg" alt="the settings screen" width="70%"></p>
+<p align="center"><img src="docs/settings.png" alt="the settings screen" width="70%"></p>
 
 Settings are saved in `hemalith.cfg` under the config directory (or
 the file given with `--config`) as one `key value` pair per line. See

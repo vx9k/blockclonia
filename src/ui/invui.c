@@ -120,8 +120,8 @@ static void count_label(ui *u, const item_stack *st, float x, float y, float a)
 
 static void slot_cell(ui *u, float x, float y, int hot, float a)
 {
-    ui_rect(u, x, y, SLOT, SLOT, ui_alpha(hot ? ui_rgba(40, 48, 56, 235) : ui_rgba(22, 26, 32, 220), a));
-    ui_frame(u, x, y, SLOT, SLOT, 1, ui_alpha(hot ? pal_mix(C_BORDER, C_ECG, 0.6f) : C_BORDER, a));
+    ui_rect(u, x, y, SLOT, SLOT, ui_alpha(hot ? C_FILL_HOT : C_FILL, a));
+    ui_frame(u, x, y, SLOT, SLOT, 1, ui_alpha(hot ? pal_mix(C_BORDER, C_ACCENT, 0.6f) : C_BORDER, a));
 }
 
 static void slot_item(ui *u, const item_stack *st, float x, float y, float scale, float a)
@@ -182,7 +182,7 @@ void invui_hotbar(ui *u, invui *s, const inventory *inv, float dt)
     /* The selection frame glides between slots. */
     float sx = x0 + s->sel_x * (SLOT + GAP);
     ui_frame(u, sx - 2, y0 - 2, SLOT + 4, SLOT + 4, 2, C_HEAD);
-    ui_rect(u, sx - 2, y0 + SLOT + 2, SLOT + 4, 1, C_ECG);
+    ui_rect(u, sx - 2, y0 + SLOT + 2, SLOT + 4, 1, C_ACCENT);
 
     const item_stack *held = &inv->slot[inv->selected];
     if (inv->selected != s->last_sel || held->id != s->last_id) {
@@ -244,8 +244,8 @@ static void tooltip(ui *u, float mx, float my, const char *title, const char *li
     float x = mx + 10, y = my - h - 2;
     if (x + w + 8 > u->w) x = u->w - w - 8;
     if (y < 2) y = my + 12;
-    ui_rect(u, x, y, w + 8, h, ui_rgba(10, 12, 16, 245));
-    ui_frame(u, x, y, w + 8, h, 1, pal_mix(C_BORDER, C_ECG, 0.5f));
+    ui_rect(u, x, y, w + 8, h, ui_rgba(12, 11, 11, 245));
+    ui_frame(u, x, y, w + 8, h, 1, pal_mix(C_BORDER, C_ACCENT, 0.5f));
     ui_text(u, x + 4, y + 3, 1, C_HEAD, title);
     if (line && line[0]) ui_text(u, x + 4, y + 13, 1, line_col, line);
 }
@@ -280,7 +280,7 @@ static int item_facts(const item_stack *st, char lines[4][48])
 static void detail_card(ui *u, float x, float y, float w, float h, const inventory *inv, const item_stack *st, int rec,
                         int stations, float a)
 {
-    ui_rect(u, x, y, w, h, ui_alpha(ui_rgba(20, 24, 30, 220), a));
+    ui_rect(u, x, y, w, h, ui_alpha(ui_rgba(22, 20, 20, 220), a));
     ui_frame(u, x, y, w, h, 1, ui_alpha(C_BORDER, a));
     if (!st->count) {
         ui_text(u, x + 6, y + 6, 1, ui_alpha(C_DIM, a), "Point at an item or a recipe.");
@@ -372,7 +372,7 @@ invui_result invui_screen(ui *u, invui *s, inventory *inv, const invui_input *in
         int hot = inside(in, x, y, SLOT, SLOT);
         if (hot) hover = i;
         slot_cell(u, x, y, hot, st * fade);
-        if (i == inv->selected) ui_rect(u, x + 1, y + SLOT - 2, SLOT - 2, 1, ui_alpha(C_ECG, st));
+        if (i == inv->selected) ui_rect(u, x + 1, y + SLOT - 2, SLOT - 2, 1, ui_alpha(C_ACCENT, st));
         slot_item(u, &inv->slot[i], x, y - s->pop[i] * 2.0f, 1.0f + 0.15f * s->pop[i], st);
     }
 
@@ -396,7 +396,7 @@ invui_result invui_screen(ui *u, invui *s, inventory *inv, const invui_input *in
     const char *chip = s->only_craftable ? "[x] can make" : "[ ] can make";
     float chip_w = ui_text_width(chip, 1), chip_x = cx + cw - chip_w - 2;
     int chip_hot = inside(in, chip_x - 2, top - 2, chip_w + 4, 11);
-    ui_text(u, chip_x, top, 1, ui_alpha(chip_hot ? C_HEAD : (s->only_craftable ? C_ECG : C_DIM), fade), chip);
+    ui_text(u, chip_x, top, 1, ui_alpha(chip_hot ? C_HEAD : (s->only_craftable ? C_ACCENT : C_DIM), fade), chip);
     if (chip_hot && in->click) {
         s->only_craftable = !s->only_craftable;
         s->recipe_top = 0;
@@ -429,21 +429,20 @@ invui_result invui_screen(ui *u, invui *s, inventory *inv, const invui_input *in
             /* A category header: its name, how many can be made, a toggle. */
             int open = (s->cat_open & (1u << cr->cat)) != 0, can = 0;
             int total = cat_counts(inv, cr->cat, in->stations, &can);
-            ui_rect(u, cx, ry, cw, row_h, ui_alpha(hot ? ui_rgba(36, 42, 52, 240) : ui_rgba(28, 32, 40, 230), st));
+            ui_rect(u, cx, ry, cw, row_h, ui_alpha(hot ? C_FILL_HOT : ui_rgba(30, 28, 28, 230), st));
             ui_rect(u, cx, ry + row_h - 1, cw, 1, ui_alpha(C_BORDER, st));
             ui_textf(u, cx + 4, ry + 5, 1, ui_alpha(C_HEAD, st), "%s %s", open ? "-" : "+", CAT_NAME[cr->cat]);
             char cnt[16] = {0};
             snprintf(cnt, sizeof cnt, "%d/%d", can, total);
-            ui_text(u, cx + cw - 4 - ui_text_width(cnt, 1), ry + 5, 1, ui_alpha(can ? C_ECG : C_DIM, st), cnt);
+            ui_text(u, cx + cw - 4 - ui_text_width(cnt, 1), ry + 5, 1, ui_alpha(can ? C_HEAD : C_DIM, st), cnt);
             if (hot && in->click) s->cat_open ^= 1u << cr->cat;
             continue;
         }
         const recipe *rc = &g_recipes[cr->recipe];
         int ok = inv_can_craft(inv, cr->recipe, in->stations);
         if (hot) hover_recipe = cr->recipe;
-        ui_rect(u, cx + 6, ry, cw - 6, row_h,
-                ui_alpha(hot && ok ? ui_rgba(40, 52, 50, 235) : ui_rgba(22, 26, 32, 220), st));
-        ui_frame(u, cx + 6, ry, cw - 6, row_h, 1, ui_alpha(hot && ok ? C_ECG : (hot ? C_DIM : C_BORDER), st));
+        ui_rect(u, cx + 6, ry, cw - 6, row_h, ui_alpha(hot && ok ? C_FILL_RED : C_FILL, st));
+        ui_frame(u, cx + 6, ry, cw - 6, row_h, 1, ui_alpha(hot && ok ? C_ACCENT : (hot ? C_DIM : C_BORDER), st));
         float a = st * (ok ? 1.0f : 0.45f);
         invui_icon(u, rc->out.id, cx + 9, ry + 1, 16, a);
         const char *name = item_get(rc->out.id)->name;
@@ -496,7 +495,7 @@ invui_result invui_screen(ui *u, invui *s, inventory *inv, const invui_input *in
             if (ok) why = "Click to craft, Shift-click for all";
             else if (rc->station & ~in->stations & STATION_FURNACE) why = "Needs a furnace nearby";
             else if (rc->station & ~in->stations & STATION_FIRE) why = "Needs a burning campfire nearby";
-            tooltip(u, in->mx, in->my, item_get(rc->out.id)->name, why, ok ? C_ECG : C_ART);
+            tooltip(u, in->mx, in->my, item_get(rc->out.id)->name, why, ok ? C_HEAD : C_ART);
         }
     }
     if (inv->cursor.count) {

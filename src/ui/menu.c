@@ -79,9 +79,9 @@ static float hover_of(const ctx *c, int i) { return i >= 0 && i < MENU_MAX_ITEMS
  * border warms to the monitor green, with an accent bar sliding in. */
 static void cell(ui *u, float x, float y, float w, float h, float hv, float a)
 {
-    ui_rect(u, x, y, w, h, ui_alpha(pal_mix(ui_rgba(14, 16, 20, 215), ui_rgba(28, 36, 40, 235), hv), a));
-    ui_frame(u, x, y, w, h, 1, ui_alpha(pal_mix(C_BORDER, C_ECG, hv * 0.85f), a));
-    if (hv > 0.02f) ui_rect(u, x + 1, y + 1, 2.0f * hv + 0.01f, h - 2, ui_alpha(C_ECG, a * hv));
+    ui_rect(u, x, y, w, h, ui_alpha(pal_mix(ui_rgba(18, 17, 17, 215), C_FILL_RED, hv), a));
+    ui_frame(u, x, y, w, h, 1, ui_alpha(pal_mix(C_BORDER, C_ACCENT, hv * 0.85f), a));
+    if (hv > 0.02f) ui_rect(u, x + 1, y + 1, 2.0f * hv + 0.01f, h - 2, ui_alpha(C_ACCENT, a * hv));
 }
 
 static int button(ctx *c, float x, float y, float w, const char *label)
@@ -127,10 +127,10 @@ static int slider(ctx *c, float x, float y, float w, const char *label, int *v, 
     ui_text(c->u, x + dx + 8 + 3.0f * hv, y + 4, 1, ui_alpha(pal_mix(C_TEXT, C_HEAD, hv), a), label);
     char b[32] = {0};
     snprintf(b, sizeof b, "%d%s", *v, unit);
-    ui_text(c->u, x + dx + w - 8 - ui_text_width(b, 1), y + 4, 1, ui_alpha(C_ECG, a), b);
+    ui_text(c->u, x + dx + w - 8 - ui_text_width(b, 1), y + 4, 1, ui_alpha(C_ACCENT, a), b);
     float t = (float)(*v - lo) / (float)(hi - lo);
     ui_rect(c->u, tx + dx, y + ROW_H - 5, tw, 2, ui_alpha(C_BACK, a));
-    ui_rect(c->u, tx + dx, y + ROW_H - 5, tw * t, 2, ui_alpha(pal_mix(C_DIM, C_ECG, 0.4f + 0.6f * hv), a));
+    ui_rect(c->u, tx + dx, y + ROW_H - 5, tw * t, 2, ui_alpha(pal_mix(C_DIM, C_ACCENT, 0.4f + 0.6f * hv), a));
     ui_rect(c->u, tx + dx + tw * t - 1, y + ROW_H - 7, 3, 6, ui_alpha(C_HEAD, a));
     return *v != old;
 }
@@ -152,7 +152,7 @@ static int cycle(ctx *c, float x, float y, float w, const char *label, int *v, c
     const char *name = names[*v < 0 || *v >= count ? 0 : *v];
     char b[48] = {0};
     snprintf(b, sizeof b, hv > 0.5f ? "< %s >" : "%s", name);
-    ui_text(c->u, x + dx + w - 8 - ui_text_width(b, 1), y + 6, 1, ui_alpha(C_ECG, a), b);
+    ui_text(c->u, x + dx + w - 8 - ui_text_width(b, 1), y + 6, 1, ui_alpha(C_ACCENT, a), b);
     return *v != old;
 }
 
@@ -186,7 +186,7 @@ static void ecg_sweep(ui *u, float x, float y, float w, float h, double time, fl
         prev = v;
         float fade = 1.0f - 0.75f * behind / w;
         float y0 = y + h * 0.7f - hi * h * 0.7f, y1 = y + h * 0.7f - lo * h * 0.7f;
-        ui_rect(u, x + (float)cx, y0, 1, y1 - y0 < 1.0f ? 1.0f : y1 - y0, ui_alpha(C_ECG, a * fade));
+        ui_rect(u, x + (float)cx, y0, 1, y1 - y0 < 1.0f ? 1.0f : y1 - y0, ui_alpha(C_ACCENT, a * fade));
     }
     /* The bright writing head. */
     float v = ecg_shape(fmodf(cursor, beat) / beat);
@@ -199,7 +199,7 @@ static void title_screen(ctx *c)
     menu *m = c->m;
     float fade = ease_out_cubic(m->age / 0.6f);
     /* Darken the left of the slowly turning world so the text reads. */
-    uint32_t dark = ui_rgba(6, 8, 12, (int)(225.0f * fade)), clear = ui_rgba(6, 8, 12, 0);
+    uint32_t dark = ui_rgba(8, 7, 7, (int)(225.0f * fade)), clear = ui_rgba(8, 7, 7, 0);
     ui_rect(u, 0, 0, u->w * 0.2f, u->h, dark);
     ui_rect4(u, u->w * 0.2f, 0, u->w * 0.5f, u->h, dark, clear, clear, dark);
     ui_rect(u, 0, 0, u->w, u->h, ui_rgba(0, 0, 0, (int)(50.0f * fade)));
@@ -212,7 +212,7 @@ static void title_screen(ctx *c)
         float t = ease_out_back((m->age - 0.05f * (float)i) / 0.45f);
         float bob = sinf((float)m->time * 1.6f + (float)i * 0.55f) * 1.2f;
         float ly = y0 + bob - (1.0f - t) * 10.0f;
-        uint32_t col = i < 4 ? C_HEAD : C_ECG; /* HEMA, blood; LITH, stone */
+        uint32_t col = i < 4 ? C_ACCENT : C_STONE; /* HEMA, blood; LITH, stone */
         ui_text_shadow(u, lx, ly, 5, ui_alpha(col, anim_clamp01(t)), ch);
         lx += (float)(UI_CELL_W * 5);
     }
@@ -289,7 +289,7 @@ static void backdrop(ctx *c)
 {
     /* Settings and controls sit over whatever opened them. */
     if (c->m->back_to == SCREEN_TITLE) {
-        ui_rect(c->u, 0, 0, c->u->w, c->u->h, ui_rgba(6, 8, 12, 190));
+        ui_rect(c->u, 0, 0, c->u->w, c->u->h, ui_rgba(8, 7, 7, 190));
     } else {
         ui_rect(c->u, 0, 0, c->u->w, c->u->h, ui_rgba(0, 0, 0, 150));
     }
@@ -303,8 +303,8 @@ static int tab_button(ctx *c, float x, float y, float w, const char *label, int 
     float dx = 0.0f, a = entry(c, i, &dx);
     float hv = hover_of(c, i);
     ui *u = c->u;
-    ui_rect(u, x, y, w, ROW_H, ui_alpha(active ? ui_rgba(30, 44, 40, 240) : ui_rgba(14, 16, 20, 200), a));
-    ui_frame(u, x, y, w, ROW_H, 1, ui_alpha(pal_mix(C_BORDER, C_ECG, active ? 1.0f : hv * 0.7f), a));
+    ui_rect(u, x, y, w, ROW_H, ui_alpha(active ? C_FILL_RED : ui_rgba(18, 17, 17, 200), a));
+    ui_frame(u, x, y, w, ROW_H, 1, ui_alpha(pal_mix(C_BORDER, C_ACCENT, active ? 1.0f : hv * 0.7f), a));
     ui_text(u, x + (w - ui_text_width(label, 1)) * 0.5f, y + 6, 1, ui_alpha(active ? C_HEAD : C_TEXT, a), label);
     if (c->m->focus == i && c->adjust) c->m->tab = (c->m->tab + c->adjust + SETTINGS_TABS) % SETTINGS_TABS;
     return (hot && c->in->click) || c->activate == i;
@@ -452,7 +452,7 @@ static void controls_screen(ctx *c)
         float kx = x + 8 + (float)col * 206, ky = y + 24 + (float)row * 24;
         float t = ease_out_cubic((m->age - 0.02f * (float)i) / 0.3f);
         ui_rect(u, kx, ky, 198, 20, ui_alpha(ui_rgba(255, 255, 255, 10), t));
-        ui_text(u, kx + 4, ky + 3, 1, ui_alpha(C_ECG, t), KEYS[i][0]);
+        ui_text(u, kx + 4, ky + 3, 1, ui_alpha(C_ACCENT, t), KEYS[i][0]);
         ui_text(u, kx + 4, ky + 11, 1, ui_alpha(C_TEXT, t), KEYS[i][1]);
     }
     if (button(c, x + w - 8 - 90, y + h - 8 - ROW_H, 90, "Back")) menu_open(m, m->back_to);
@@ -494,7 +494,7 @@ static void debug_target(ctx *c, float x, float y, float w, float h, int target,
          * stands out at a glance. */
         float lit = m->debug_sev[target] ? 0.85f : 0.35f;
         ui_rect(c->u, x + dx, y, w, h, ui_alpha(pal_mix(C_BACK, sev, lit + 0.15f * hv), a));
-        ui_frame(c->u, x + dx, y, w, h, 1, ui_alpha(sel ? C_HEAD : pal_mix(C_BORDER, C_ECG, hv), a));
+        ui_frame(c->u, x + dx, y, w, h, 1, ui_alpha(sel ? C_HEAD : pal_mix(C_BORDER, C_ACCENT, hv), a));
     }
     if (sel && label) ui_frame(c->u, x + dx, y, w, h, 1, ui_alpha(C_HEAD, a));
     if ((hot && c->in->click) || c->activate == i) {
@@ -592,7 +592,7 @@ static int text_field(ctx *c, float x, float y, float w, const char *label, char
     else if (!focused) ui_text(c->u, tx, y + 6, 1, ui_alpha(C_DIM, a * 0.6f), hint);
     if (focused && fmod(c->m->time, 1.0) < 0.6) {
         float cx = tx + ui_text_width(buf, 1) + 1;
-        ui_rect(c->u, cx, y + 4, 1, 10, ui_alpha(C_ECG, a));
+        ui_rect(c->u, cx, y + 4, 1, 10, ui_alpha(C_ACCENT, a));
     }
     return c->activate == i;
 }

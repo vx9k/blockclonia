@@ -111,14 +111,14 @@ static void effects(ui *u, const health *h, const hud_state *s)
         /* The post pass draws the dark and the glimpses through it; only a
          * faint word says how deep it is, never a number. */
         const char *t = health_depth_word(health_depth(h));
-        if (t) ui_text(u, (u->w - ui_text_width(t, 1)) * 0.5f, u->h * 0.8f, 1, ui_rgba(90, 90, 100, 120), t);
+        if (t) ui_text(u, (u->w - ui_text_width(t, 1)) * 0.5f, u->h * 0.8f, 1, ui_rgba(98, 94, 94, 120), t);
         if (s->dying) {
             char b[48] = {0};
             int left = (int)ceilf(HEALTH_GIVE_UP_S - s->give_up);
             if (s->give_up > 0.0f) snprintf(b, sizeof b, "Giving up... %d", left);
             else snprintf(b, sizeof b, "Hold Space to give up");
             ui_text(u, (u->w - ui_text_width(b, 1)) * 0.5f, u->h * 0.8f + 14, 1,
-                    s->give_up > 0.0f ? ui_rgba(200, 120, 120, 220) : ui_rgba(120, 120, 135, 150), b);
+                    s->give_up > 0.0f ? ui_rgba(200, 120, 120, 220) : ui_rgba(130, 124, 124, 150), b);
         }
         return;
     }
@@ -785,17 +785,17 @@ static const struct {
 
 /* ---------------------------------------------------------- the device */
 
-/* The vest's monitor-defibrillator, after the bench mockup: an olive
+/* The vest's monitor-defibrillator, after the bench mockup: a graphite
  * plate with riveted corners, a phosphor screen with scanlines, the
  * selector knob (OFF, MON, AED, 50-360 J) and the numbered buttons. */
-#define D_SUNK ui_rgba(25, 28, 19, 255)
-#define D_PLATE ui_rgba(53, 59, 42, 255)
-#define D_HI ui_rgba(77, 85, 59, 255)
-#define D_LO ui_rgba(33, 37, 26, 255)
-#define D_KEY ui_rgba(44, 49, 34, 255)
-#define D_BONE ui_rgba(236, 228, 200, 255)
-#define D_DIM ui_rgba(167, 163, 138, 255)
-#define D_OFF ui_rgba(108, 111, 92, 255)
+#define D_SUNK ui_rgba(24, 22, 22, 255)
+#define D_PLATE ui_rgba(56, 52, 51, 255)
+#define D_HI ui_rgba(82, 77, 75, 255)
+#define D_LO ui_rgba(34, 32, 31, 255)
+#define D_KEY ui_rgba(46, 43, 42, 255)
+#define D_BONE ui_rgba(236, 231, 227, 255)
+#define D_DIM ui_rgba(166, 160, 157, 255)
+#define D_OFF ui_rgba(110, 104, 102, 255)
 #define D_SCREEN ui_rgba(5, 13, 8, 255)
 #define D_PHOS ui_rgba(109, 255, 155, 255)
 #define D_AMBER ui_rgba(255, 191, 71, 255)
@@ -970,8 +970,8 @@ static void device_knob(ui *u, const health *h, hud_state *s, float cx, float cy
     disc(u, cx, cy, r + 2.0f, 0.0f, 2.0f * pi, 24, D_HI);
     for (int k = 0; k < 30; k++) /* the knurled grip */
         disc(u, cx, cy, r, (float)k * 2.0f * pi / 30.0f, (float)(k + 1) * 2.0f * pi / 30.0f, 1,
-             (k & 1) ? ui_rgba(38, 42, 29, 255) : ui_rgba(48, 54, 42, 255));
-    disc(u, cx, cy, 7.0f, 0.0f, 2.0f * pi, 12, ui_rgba(42, 47, 34, 255));
+             (k & 1) ? ui_rgba(38, 36, 35, 255) : ui_rgba(50, 47, 46, 255));
+    disc(u, cx, cy, 7.0f, 0.0f, 2.0f * pi, 12, ui_rgba(44, 41, 40, 255));
     const float a = (-135.0f + 30.0f * (float)at) * pi / 180.0f;
     ui_line(u, cx + 5.0f * sinf(a), cy - 5.0f * cosf(a), cx + (r - 2.0f) * sinf(a), cy - (r - 2.0f) * cosf(a), 3.0f,
             D_BONE);
@@ -1231,8 +1231,8 @@ static void panel(ui *u, const health *h, hud_state *s)
         float bx = c1 + (float)(i % per_row) * (bw + gap), by2 = foot + 4 + (i >= per_row ? 13.0f : 0.0f);
         int hot = in_rect(s, bx, by2, bw, 12);
         int risky = BUTTONS[i].treat == TREAT_ADRENALINE || BUTTONS[i].treat == TREAT_MORPHINE;
-        ui_rect(u, bx, by2, bw, 12, hot ? ui_rgba(60, 70, 84, 255) : ui_rgba(28, 32, 40, 255));
-        ui_frame(u, bx, by2, bw, 12, 1, risky ? ui_alpha(SEV[2], hot ? 1.0f : 0.6f) : (hot ? C_ECG : C_BORDER));
+        ui_rect(u, bx, by2, bw, 12, hot ? ui_rgba(66, 58, 58, 255) : ui_rgba(30, 28, 28, 255));
+        ui_frame(u, bx, by2, bw, 12, 1, risky ? ui_alpha(SEV[2], hot ? 1.0f : 0.6f) : (hot ? C_ACCENT : C_BORDER));
         char lab[24] = {0};
         snprintf(lab, sizeof lab, "%s %s", BUTTONS[i].key, BUTTONS[i].name);
         ui_text(u, bx + (bw - ui_text_width(lab, 1)) * 0.5f, by2 + 3, 1, hot ? C_HEAD : C_TEXT, lab);
@@ -1297,14 +1297,14 @@ static void arrest_view(ui *u, const health *h, const hud_state *s)
     else if (health_cpr_pumping(h))
         snprintf(b, sizeof b, "Compressions %.0f cm", (double)health_cpr_depth_cm(h->cpr.depth));
     else snprintf(b, sizeof b, "Compressor off");
-    ui_text(u, (u->w - ui_text_width(b, 1)) * 0.5f + dx, y + rh + 8 + dy, 1, ui_rgba(200, 200, 210, (int)(200.0f * a)),
+    ui_text(u, (u->w - ui_text_width(b, 1)) * 0.5f + dx, y + rh + 8 + dy, 1, ui_rgba(206, 202, 202, (int)(200.0f * a)),
             b);
     const char *vest = h->defib.knob == DEFIB_KNOB_MANUAL ? "[ ]  knob   K  charge   J  shock   Y  sync"
                                                           : "[ ]  knob   J  shock now";
     const char *cpr = h->cpr.running ? "Z  stop CPR   - =  depth" : "Z  start CPR   - =  depth";
     const char *k1 = h->vest.queued ? "..." : h->vest.worn ? vest : cpr;
     const char *k2 = h->vest.queued || !h->vest.worn || !h->cpr.worn ? "" : cpr;
-    const uint32_t kc = ui_rgba(150, 150, 165, (int)(170.0f * a));
+    const uint32_t kc = ui_rgba(160, 154, 154, (int)(170.0f * a));
     ui_text(u, (u->w - ui_text_width(k1, 1)) * 0.5f - dx, y + rh + 24 + dy, 1, kc, k1);
     ui_text(u, (u->w - ui_text_width(k2, 1)) * 0.5f - dx, y + rh + 36 + dy, 1, kc, k2);
 }
