@@ -110,6 +110,10 @@ void renderer_destroy(renderer *r);
 
 /* Installs the mesh upload/free hooks on the world. */
 void renderer_bind_world(renderer *r, world *w);
+/* Follows a world_set_radius between frames: fog, culling and, when its
+ * size steps, the light atlas (moved over with every section's light)
+ * and the pipelines built around it. */
+void renderer_set_radius(renderer *r, const world *w);
 
 /* Waits for the frame slot and acquires an image. Returns 0 when the frame
  * should be skipped (minimised window, swapchain rebuilt). Mesh uploads

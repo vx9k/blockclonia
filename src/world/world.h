@@ -259,6 +259,11 @@ void world_set_anchors(world *w, const int *xz, int n, int radius);
  * after jobs_poll() so finished work is refilled in the same frame. */
 void world_schedule(world *w);
 
+/* Changes the render radius in place (clamped to 2..32): columns past the
+ * new ring are saved and unloaded, and world_update streams in the ones
+ * it adds, nearest first. */
+void world_set_radius(world *w, int radius);
+
 /* Blocking load of every column within `radius` of (px, pz), used by tests
  * and at spawn so the player never falls through ungenerated terrain. Also
  * moves the streaming centre there, so it works for teleports too. */
