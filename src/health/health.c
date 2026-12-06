@@ -3218,6 +3218,15 @@ static void organ_stress(health *h, float dehyd, float fdt)
     for (int i = 0; i < ORG_COUNT; i++) h->organ[i] = fclamp(h->organ[i], 0.0f, 1.0f);
 }
 
+/* The sinus node's reserve for a surge past its top rate: ten seconds at
+ * the full tenth over spends it, two minutes at or under refill it. */
+static void spend_sa_reserve(health *h, float sa, float fdt)
+{
+    float over = (sa - h->base.hr_max) / (0.1f * h->base.hr_max);
+    if (over > 0.0f) h->sa_reserve = maxf(0.0f, h->sa_reserve - over * fdt / 10.0f);
+    else h->sa_reserve = minf(1.0f, h->sa_reserve + fdt / 120.0f);
+}
+
 /* Organs mending on the survival clock. */
 static void organ_recover(health *h, float dehyd, float gh)
 {
@@ -3429,9 +3438,7 @@ void health_step(health *h, const health_env *e, double dt)
     if (cushing) sa = minf(sa, 50.0f);
     if (h->sao2 < 0.5f) sa *= 0.35f + 0.65f * h->sao2 / 0.5f;
     sa = minf(sa, top);
-    if (sa > h->base.hr_max)
-        h->sa_reserve = maxf(0.0f, h->sa_reserve - (sa - h->base.hr_max) / (0.1f * h->base.hr_max) * fdt / 10.0f);
-    else h->sa_reserve = minf(1.0f, h->sa_reserve + fdt / 120.0f);
+    spend_sa_reserve(h, sa, fdt);
 
     /* Ectopic beats a minute: a healthy heart throws a few an hour; an
      * ischaemic, hyperkalaemic, adrenaline-soaked, acidotic, cold or
