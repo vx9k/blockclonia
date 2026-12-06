@@ -121,7 +121,7 @@ void muscle_init(muscles *m);
 
 /* One physics step of dt before ragdoll_step: shares the aim among the
  * muscles, advances activation, fatigue and energy, and sets r's drive. */
-void muscle_step(muscles *m, ragdoll *r, const muscle_cmd *c, double dt);
+void muscle_step(muscles *ms, ragdoll *r, const muscle_cmd *c, double dt);
 
 /* N m of the strongest moment the muscles could hold about link j in
  * each direction at the pose r is in, fresh and fully driven. */

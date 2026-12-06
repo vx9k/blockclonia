@@ -303,9 +303,9 @@ void muscle_paths(const ragdoll *r, double len[MU_COUNT], double arm[MU_COUNT][M
             double dl = 0.0;
             for (int i = 0; i < n; i++) {
                 if (!g_moves[j][pb[i]]) continue;
-                double rr[3] = {p[i][0] - o[0], p[i][1] - o[1], p[i][2] - o[2]};
-                double v[3] = {ax[1] * rr[2] - ax[2] * rr[1], ax[2] * rr[0] - ax[0] * rr[2],
-                               ax[0] * rr[1] - ax[1] * rr[0]};
+                const double rr[3] = {p[i][0] - o[0], p[i][1] - o[1], p[i][2] - o[2]};
+                const double v[3] = {ax[1] * rr[2] - ax[2] * rr[1], ax[2] * rr[0] - ax[0] * rr[2],
+                                     ax[0] * rr[1] - ax[1] * rr[0]};
                 for (int c = 0; c < 3; c++) dl += ((i > 0 ? u[i - 1][c] : 0.0) - (i + 1 < n ? u[i][c] : 0.0)) * v[c];
             }
             arm[m][k] = -dl;
@@ -340,7 +340,7 @@ double muscle_fpe(double l)
 {
     /* Capped at Fmax, at 1.6 optimal lengths: tissue torn past that pulls no harder. */
     const double k = 4.0, e0 = 0.6;
-    return fmax(0.0, (exp(k * (fmin(l, 1.6) - 1.0) / e0) - 1.0) / (exp(k) - 1.0));
+    return fmax(0.0, expm1(k * (fmin(l, 1.6) - 1.0) / e0) / expm1(k));
 }
 
 /* ---- the step */

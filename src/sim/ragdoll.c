@@ -565,10 +565,10 @@ static double substep(ragdoll *r, const world *w, double h)
          * the pelvis's frame, against the pelvis's spin; damped as a body
          * of the whole mass 0.3 m round. */
         const double *a = r->rot, *b = r->pin_rot;
-        double e[4] = {a[3] * b[0] - a[0] * b[3] - a[1] * b[2] + a[2] * b[1],
-                       a[3] * b[1] + a[0] * b[2] - a[1] * b[3] - a[2] * b[0],
-                       a[3] * b[2] - a[0] * b[1] + a[1] * b[0] - a[2] * b[3],
-                       a[3] * b[3] + a[0] * b[0] + a[1] * b[1] + a[2] * b[2]};
+        const double e[4] = {a[3] * b[0] - a[0] * b[3] - a[1] * b[2] + a[2] * b[1],
+                             a[3] * b[1] + a[0] * b[2] - a[1] * b[3] - a[2] * b[0],
+                             a[3] * b[2] - a[0] * b[1] + a[1] * b[0] - a[2] * b[3],
+                             a[3] * b[3] + a[0] * b[0] + a[1] * b[1] + a[2] * b[2]};
         double sg = e[3] < 0.0 ? -2.0 : 2.0, cr = 2.0 * sqrt(r->pin_kr * (double)r->kg * 0.09);
         for (int j = 0; j < 3; j++) pa[0][j] -= r->pin_kr * sg * e[j] - cr * v[0][j];
     }

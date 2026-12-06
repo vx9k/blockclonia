@@ -461,7 +461,7 @@ static void test_limp_blow_not(void)
     h->conscious = CONS_ALERT;
     p.posture = (posture){0};
     player_spawn(&p, &t.w, 0.5, 0.5);
-    in.limp = limp_step(&l, &p, h, &t.w);
+    CHECK(limp_step(&l, &p, h, &t.w) == 0);
     limp_push(&l, BP_HEAD, j);
     in.limp = limp_step(&l, &p, h, &t.w);
     CHECK(l.on && l.react > 0.0f && in.limp == 0 && l.rd->pin_k > 0.0);
