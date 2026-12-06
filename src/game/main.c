@@ -1,4 +1,4 @@
-/* blockclonia: entry point, input, and the fixed-timestep game loop. */
+/* hemalith: entry point, input, and the fixed-timestep game loop. */
 #include "anim.h"
 #include "atmos.h"
 #include "audio_device.h"
@@ -1045,9 +1045,9 @@ static void use_xdg_paths(const options *o)
     char dir[PATHS_MAX] = {0};
     if (o->config == g_paths.config && g_paths.xdg_config && paths_parent(o->config, dir, sizeof dir) == 0) {
         if (paths_make_dirs(dir) != 0) log_warn("cannot create %s", dir);
-        int r = save_copy_file("blockclonia.cfg", o->config, SETTINGS_MAX_FILE);
-        if (r > 0) log_info("copied ./blockclonia.cfg to %s; settings are kept there now", o->config);
-        if (r < 0) log_warn("could not copy ./blockclonia.cfg to %s", o->config);
+        int r = save_copy_file("hemalith.cfg", o->config, SETTINGS_MAX_FILE);
+        if (r > 0) log_info("copied ./hemalith.cfg to %s; settings are kept there now", o->config);
+        if (r < 0) log_warn("could not copy ./hemalith.cfg to %s", o->config);
     }
     if (o->world_dir == g_paths.world && g_paths.xdg_world && !o->bench) {
         if (paths_make_dirs(o->world_dir) != 0) log_warn("cannot create %s", o->world_dir);
@@ -1160,11 +1160,11 @@ static void pump_events(game *g)
 
 static SDL_Window *open_window(const options *o)
 {
-    SDL_SetAppMetadata("blockclonia", NULL, "io.github.vx9k.blockclonia");
+    SDL_SetAppMetadata("hemalith", NULL, "io.github.vx9k.hemalith");
     if (!SDL_Init(SDL_INIT_VIDEO)) log_fatal("SDL_Init failed: %s", SDL_GetError());
     /* High pixel density: the swapchain gets the display's real pixels on
      * HiDPI screens (macOS, Wayland), sized by SDL_GetWindowSizeInPixels. */
-    SDL_Window *win = SDL_CreateWindow("blockclonia", o->width, o->height,
+    SDL_Window *win = SDL_CreateWindow("hemalith", o->width, o->height,
                                        SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     /* SDL loads the Vulkan loader here: no window also means no loader or driver. */
     if (!win) log_fatal("could not create a Vulkan window: %s", SDL_GetError());
@@ -1707,7 +1707,7 @@ static void npc_command(game *g, const char *args)
     for (const char *t = strtok_r(buf, ",", &save); t; t = strtok_r(NULL, ",", &save))
         if (strcmp(t, "well") != 0 && strcmp(t, "vest") != 0 && strcmp(t, "cpr") != 0 && health_debug_find(t) < 0) {
             char line[96] = {0};
-            snprintf(line, sizeof line, "No injury called '%.40s' (see blockclonia --list)", t);
+            snprintf(line, sizeof line, "No injury called '%.40s' (see hemalith --list)", t);
             notice(g, line);
             return;
         }
@@ -3332,8 +3332,8 @@ static void frame_bookkeeping(game *g, double now)
         const item_stack *held = &g->inv.slot[g->inv.selected];
         char title[256] = {0};
         snprintf(title, sizeof title,
-                 "blockclonia | %.0f fps | %.1f %.1f %.1f | %s%s | draws %d | bodies %d | mesh %u/%u MB", fps,
-                 g->pl.pos.x, g->pl.pos.y, g->pl.pos.z, held->count ? item_get(held->id)->name : "empty hand",
+                 "hemalith | %.0f fps | %.1f %.1f %.1f | %s%s | draws %d | bodies %d | mesh %u/%u MB", fps, g->pl.pos.x,
+                 g->pl.pos.y, g->pl.pos.z, held->count ? item_get(held->id)->name : "empty hand",
                  g->pl.flying ? " | fly" : "", rs.draw_calls, g->ph.body_count, rs.pool_used_kb / 1024,
                  rs.pool_total_kb / 1024);
         SDL_SetWindowTitle(g->win, title);
@@ -3379,7 +3379,7 @@ int main(int argc, char **argv)
      * first AVX2 or FMA instruction with an illegal-instruction signal. */
     __builtin_cpu_init();
     if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma") || !__builtin_cpu_supports("bmi2")) {
-        fprintf(stderr, "blockclonia needs an x86-64-v3 CPU (AVX2, FMA, BMI2: Intel Haswell or AMD Excavator, "
+        fprintf(stderr, "hemalith needs an x86-64-v3 CPU (AVX2, FMA, BMI2: Intel Haswell or AMD Excavator, "
                         "2013, or newer)\n");
         return 1;
     }

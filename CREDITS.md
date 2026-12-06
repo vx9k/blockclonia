@@ -1,6 +1,6 @@
 # Credits
 
-The people whose work blockclonia builds on. The libraries it uses are
+The people whose work hemalith builds on. The libraries it uses are
 listed under [Dependencies](BUILDING.md#dependencies) in BUILDING.md, with
 their pinned versions in `cmake/Dependencies.cmake`.
 

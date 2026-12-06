@@ -1,4 +1,4 @@
-# Builds, tests and packages blockclonia for every supported Linux. ci.yml
+# Builds, tests and packages hemalith for every supported Linux. ci.yml
 # calls it twice: for every run, from the commit under test (versioned
 # "+git.<date>.<sha>", feeding the nightly), and for a release, from its tag
 # (the plain version).
@@ -23,7 +23,7 @@ on:
       artifact-prefix:
         description: Prefix of the uploaded artifacts' names.
         type: string
-        default: blockclonia
+        default: hemalith
 
 permissions:
   contents: read

@@ -1,4 +1,4 @@
-# clang-format 18 style for blockclonia, tuned to the existing code:
+# clang-format 18 style for hemalith, tuned to the existing code:
 # 4-space indent, 120 columns, function braces on their own line, K&R braces
 # elsewhere, and the one-line `if (x) y;` / short-function forms the code uses.
 # Measured on commit 69726bc it touches about 6% of lines (see audits/lint.md);

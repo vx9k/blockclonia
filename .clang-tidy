@@ -1,4 +1,4 @@
-# clang-tidy 18 configuration for blockclonia (C11).
+# clang-tidy 18 configuration for hemalith (C11).
 # Goal: flag real defects, stay green. Style checks that fight the house style
 # (short identifiers, brace-less one-line ifs, magic numbers in physics
 # constants) are off on purpose; see audits/lint.md for the measured counts.

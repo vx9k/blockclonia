@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide when blockclonia releases and prepare the release commit: the
+"""Decide when hemalith releases and prepare the release commit: the
 calendar version (YY.M.PATCH) in CMakeLists.txt and the CHANGELOG.md entry.
 Tagging and publishing live in release.sh."""
 import argparse
@@ -13,8 +13,8 @@ import subprocess
 SECTIONS = {'feat': 'Added', 'fix': 'Fixed', 'perf': 'Performance'}
 BOOKKEEPING = {('chore', 'release')}
 HEADER = re.compile(r'(?P<type>\w+)(?:\((?P<scope>[^)]*)\))?(?P<breaking>!)?: (?P<summary>.+)')
-# The version in `project(blockclonia VERSION x.y.z ...)`.
-PROJECT_VERSION = re.compile(r'(project\(blockclonia\s+VERSION\s+)(\d+\.\d+\.\d+)')
+# The version in `project(hemalith VERSION x.y.z ...)`.
+PROJECT_VERSION = re.compile(r'(project\(hemalith\s+VERSION\s+)(\d+\.\d+\.\d+)')
 # Releases are weekly. A push releases at once only for a security fix, or
 # when the weekly run was missed (lost a race to a merge, or CI was red).
 SCHEDULED = {'schedule', 'workflow_dispatch'}
@@ -119,7 +119,7 @@ def commits_since_last_release(root):
 def current_version(root):
     match = PROJECT_VERSION.search((root / 'CMakeLists.txt').read_text())
     if not match:
-        raise ValueError('project(blockclonia VERSION ...) was not found in CMakeLists.txt')
+        raise ValueError('project(hemalith VERSION ...) was not found in CMakeLists.txt')
     return match[2]
 
 

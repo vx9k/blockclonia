@@ -16,7 +16,7 @@
 int bench_run(uint32_t seed)
 {
     const int side = 16; /* 16 x 16 columns */
-    printf("blockclonia benchmark (seed %u, single thread)\n", seed);
+    printf("hemalith benchmark (seed %u, single thread)\n", seed);
 
     /* Terrain generation: sixteen patches of 4 x 4 columns spread over
      * 60 km, so the time is the land's mix, not whatever one patch grows

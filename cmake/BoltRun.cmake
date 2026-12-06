@@ -3,9 +3,9 @@
 # binary with that profile. Inputs: BOLT (llvm-bolt), EXE (the linked game),
 # WORK (a scratch directory in the build tree).
 
-set(_inst "${WORK}/blockclonia.inst")
+set(_inst "${WORK}/hemalith.inst")
 set(_fdata "${WORK}/bench.fdata")
-set(_out "${WORK}/blockclonia.bolt")
+set(_out "${WORK}/hemalith.bolt")
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/home")
 

@@ -8,9 +8,9 @@
 # physics), the same training run BOLT uses.
 #
 # It takes two compiles of the same sources. An instrumented copy of the
-# core library and the game (pgo/blockclonia_pgogen, built with
+# core library and the game (pgo/hemalith_pgogen, built with
 # -fprofile-generate) runs `--bench`, llvm-profdata merges what it wrote,
-# and the real mccore and blockclonia compile with -fprofile-use from that
+# and the real mccore and hemalith compile with -fprofile-use from that
 # profile. The profile is built before them, so an edited file is always
 # compiled against a fresh one; unedited files keep their objects, which
 # were made with an older profile of the same code and stay correct.
@@ -59,10 +59,10 @@ function(mc_pgo core game)
     if(MC_PGO STREQUAL "ON")
       message(FATAL_ERROR "MC_PGO=ON, but ${_why}")
     endif()
-    message(STATUS "blockclonia: PGO off: ${_why}")
+    message(STATUS "hemalith: PGO off: ${_why}")
     return()
   endif()
-  message(STATUS "blockclonia: PGO on (${MC_LLVM_PROFDATA}), trained on --bench")
+  message(STATUS "hemalith: PGO on (${MC_LLVM_PROFDATA}), trained on --bench")
 
   # The instrumented copies: the same sources, definitions and libraries,
   # with the core swapped for its instrumented twin.

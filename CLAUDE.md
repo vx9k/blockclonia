@@ -10,7 +10,7 @@
   (edit scripts, screenshots, benchmarks) under `build/`, which git
   ignores. Never leave them in the source tree.
 - To see what a change looks like, render a frame instead of guessing:
-  `./build/dev/blockclonia --no-save --seed 1337 --play --frames 150 --screenshot build/shot.png`
+  `./build/dev/hemalith --no-save --seed 1337 --play --frames 150 --screenshot build/shot.png`
   and read the PNG. Add `--screen settings`, `--debug`, `--give ...` or `--hurt ...`
   to reach the screen you changed.
 - The game opens a window and an audio device. In a sandbox without a

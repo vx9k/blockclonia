@@ -205,14 +205,14 @@ static void title_screen(ctx *c)
     ui_rect(u, 0, 0, u->w, u->h, ui_rgba(0, 0, 0, (int)(50.0f * fade)));
 
     const float x0 = 32.0f, y0 = floorf(u->h * 0.17f);
-    const char *logo = "BLOCKCLONIA";
+    const char *logo = "HEMALITH";
     float lx = x0;
     for (int i = 0; logo[i]; i++) {
         const char ch[2] = {logo[i], 0};
         float t = ease_out_back((m->age - 0.05f * (float)i) / 0.45f);
         float bob = sinf((float)m->time * 1.6f + (float)i * 0.55f) * 1.2f;
         float ly = y0 + bob - (1.0f - t) * 10.0f;
-        uint32_t col = i < 5 ? C_HEAD : C_ECG;
+        uint32_t col = i < 4 ? C_HEAD : C_ECG; /* HEMA, blood; LITH, stone */
         ui_text_shadow(u, lx, ly, 5, ui_alpha(col, anim_clamp01(t)), ch);
         lx += (float)(UI_CELL_W * 5);
     }

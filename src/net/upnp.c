@@ -34,11 +34,11 @@ static int add_mapping(const upnp *u, const char *port, const char *lan)
 {
     /* Some routers take only permanent forwards (lease 0), others only
      * timed ones: a day outlasts any session. */
-    int r = UPNP_AddPortMapping(u->urls.controlURL, u->data.first.servicetype, port, port, lan, "blockclonia", "UDP",
-                                NULL, "0");
+    int r = UPNP_AddPortMapping(u->urls.controlURL, u->data.first.servicetype, port, port, lan, "hemalith", "UDP", NULL,
+                                "0");
     if (r != UPNPCOMMAND_SUCCESS)
-        r = UPNP_AddPortMapping(u->urls.controlURL, u->data.first.servicetype, port, port, lan, "blockclonia", "UDP",
-                                NULL, "86400");
+        r = UPNP_AddPortMapping(u->urls.controlURL, u->data.first.servicetype, port, port, lan, "hemalith", "UDP", NULL,
+                                "86400");
     return r;
 }
 

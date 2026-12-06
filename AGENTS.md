@@ -4,7 +4,7 @@ Working notes for anyone changing this code, human or AI coding agent
 (Claude Code, Codex, Copilot, Cursor, ...). `CLAUDE.md` imports this file;
 keep the rules here and tool-specific notes there.
 
-blockclonia is a voxel sandbox in C11 and Vulkan: streamed terrain, SI-unit
+hemalith is a voxel sandbox in C11 and Vulkan: streamed terrain, SI-unit
 physics with structural collapse and thermodynamics, a simulated human
 body, procedural textures and sound. It sizes itself to the machine
 (`sysinfo.c`: cores, RAM, CPU caches), from a small laptop up to a
@@ -29,7 +29,7 @@ tools/lint.sh                                      # the CI lint gate; run it be
   debugger.
 - `cmake --preset core` builds everything except the game (no Vulkan, SDL3
   or audio needed); the unit tests only link against the core library.
-- Run the game with `./build/dev/blockclonia --play`. Useful flags for
+- Run the game with `./build/dev/hemalith --play`. Useful flags for
   checking changes: `--validate` (Vulkan validation layers), `--no-save`,
   `--seed 1337`, `--frames N --screenshot out.png`, `--debug` (F3 on),
   `--screen settings|pause|inventory|...`, `--give log:8`, `--hurt fracture`,
@@ -239,8 +239,8 @@ from a job.
 - Commit messages follow
   [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)
   (details below).
-- Don't commit build output, `world/`, `blockclonia.cfg`,
-  `blockclonia.pipelines` or screenshots (`.gitignore` covers them).
+- Don't commit build output, `world/`, `hemalith.cfg`,
+  `hemalith.pipelines` or screenshots (`.gitignore` covers them).
 - Security issues go through [`SECURITY.md`](SECURITY.md), not public issues.
 
 ### Branches and pull requests
@@ -375,7 +375,7 @@ run checks `main`'s head, and once `CI passed` is green the `release` job
 `chore(release): <version> after green CI` onto `main` and tags it
 `v<version>`. The packages (Ubuntu `.deb`s and Alpine tarballs, each
 for x86_64 and arm64) are then built from that tag, attested
-(`gh attestation verify <file> --repo vx9k/blockclonia`) and published
+(`gh attestation verify <file> --repo vx9k/hemalith`) and published
 as the GitHub release. A push to `main` releases at once only for
 a `fix(security):` commit, or when the weekly release was missed. "Run
 workflow" on the CI workflow releases by hand. Every green push to `main`

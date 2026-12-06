@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# blockclonia lint gate: a warnings-as-errors build (clang, lld), unit tests,
+# hemalith lint gate: a warnings-as-errors build (clang, lld), unit tests,
 # clang-tidy, cppcheck, shader checks, the CI and release tools' tests,
 # clang-format on the working-tree diff.
 # Usage: [MC_FORMAT_BASE=<commit>] tools/lint.sh [build-root]   (default: ./build-lint)

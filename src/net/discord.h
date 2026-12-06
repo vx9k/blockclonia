@@ -1,4 +1,4 @@
-/* Discord Rich Presence ("Playing blockclonia: In the menus") over the
+/* Discord Rich Presence ("Playing hemalith: In the menus") over the
  * Discord client's local IPC socket, without Discord's SDK: frames of a
  * little-endian opcode and length, then JSON. Nothing blocks and nothing
  * here can stop the game: the socket is non-blocking, a closed peer never

@@ -36,7 +36,7 @@ typedef struct {
     int bloom;           /* BLOOM_OFF, BLOOM_ON or BLOOM_AUTO (bloom.h) */
     int shadows;         /* SHADOW_OFF, SHADOW_ON or SHADOW_AUTO (shadow.h) */
     /* Pipeline cache file, kept between runs so pipelines build faster.
-     * NULL: "blockclonia.pipelines" in the working directory; "": none. */
+     * NULL: "hemalith.pipelines" in the working directory; "": none. */
     const char *pipeline_cache;
 } render_opts;
 

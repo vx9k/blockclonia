@@ -353,7 +353,7 @@ static int check_or_create(sqlite3 *h, const char *path)
         exec(h, "ROLLBACK");
         return -1;
     }
-    if (app != APP_ID) log_error("%s is not a blockclonia world", path);
+    if (app != APP_ID) log_error("%s is not a hemalith world", path);
     else if (version < 1 || version > FORMAT)
         log_error("%s has world format %lld; this build reads up to %d", path, version, FORMAT);
     else if (!ours) log_error("%s has tables this build did not write; refusing it", path);

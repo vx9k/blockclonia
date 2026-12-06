@@ -1,4 +1,4 @@
-# cppcheck 2.13 suppressions for blockclonia.
+# cppcheck 2.13 suppressions for hemalith.
 # Paths start with `*src/`, not `*/src/`: some cppcheck releases report
 # absolute paths, others paths relative to the working directory.
 # Right shift of a negative int is implementation-defined (not undefined);

@@ -32,7 +32,7 @@ prepare() {
     git add CMakeLists.txt CHANGELOG.md
     # Pushed with the deploy key, which triggers workflows: [skip ci] stops
     # this commit from releasing again.
-    git commit -m "chore(release): ${version} after green CI" -m "[skip ci]" -m "Blockclonia-Release-For: ${GITHUB_SHA}"
+    git commit -m "chore(release): ${version} after green CI" -m "[skip ci]" -m "Hemalith-Release-For: ${GITHUB_SHA}"
     git tag "v${version}"
     # Atomic publication plus a lease closes the race between the fetch and
     # the push: this is a fast-forward, and the lease rejects a newer main.
@@ -46,7 +46,7 @@ prepare() {
       fi
       return 1
     fi
-  elif [[ "$(git log -1 --format=%B origin/main)" == *"Blockclonia-Release-For: ${GITHUB_SHA}"* ]]; then
+  elif [[ "$(git log -1 --format=%B origin/main)" == *"Hemalith-Release-For: ${GITHUB_SHA}"* ]]; then
     # A rerun after a packaging or publishing failure resumes this release,
     # without another bump.
     git checkout --detach origin/main
@@ -64,7 +64,7 @@ prepare() {
 publish() {
   : "${VERSION:?}" "${GH_REPO:?}" "${GH_TOKEN:?}"
   shopt -s nullglob
-  local debs=(dist/blockclonia_"${VERSION}"_*.deb) tarballs=(dist/blockclonia-"${VERSION}"-alpine-*.tar.gz)
+  local debs=(dist/hemalith_"${VERSION}"_*.deb) tarballs=(dist/hemalith-"${VERSION}"-alpine-*.tar.gz)
   # A .deb for each Ubuntu architecture and a tarball for each Alpine one,
   # all from the tag.
   if ((${#debs[@]} != 2 || ${#tarballs[@]} != 2)); then
@@ -92,7 +92,7 @@ PY
   # attached, since immutable releases refuse new assets after publication.
   if [[ $state == none ]]; then
     python3 tools/release.py --notes "$VERSION" > "$work/notes.md"
-    gh release create "v${VERSION}" --draft --verify-tag --title "blockclonia ${VERSION}" --notes-file "$work/notes.md"
+    gh release create "v${VERSION}" --draft --verify-tag --title "hemalith ${VERSION}" --notes-file "$work/notes.md"
   fi
   gh release upload "v${VERSION}" "${debs[@]}" "${tarballs[@]}" --clobber
   gh release edit "v${VERSION}" --draft=false --latest
