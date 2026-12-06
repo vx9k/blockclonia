@@ -308,6 +308,9 @@ static void start_circulation(health *h)
 {
     circ_init(&h->cv, h->base.blood_per_kg * 75.0f, h->base.heart_size, h->base.art_stiff);
     cond_init(&h->cond);
+    /* A neutral body's heart keeps the same time whatever its seed, as
+     * the rest of it does; a varied one's has a stream of its own. */
+    h->cond.rng = h->base.vary ? hash32(h->rng ^ 0xC0DE5EEDu) | 1u : 0xC0DE5EEDu;
     auto_init(&h->ans, h->base.hr_rest);
     h->blood = circ_volume(&h->cv) / 1000.0f;
     h->rbc = h->blood * 0.45f;
@@ -426,6 +429,7 @@ void health_settle(health *h)
     memcpy(h->pleth, t->pleth, sizeof h->pleth);
     memcpy(h->capno, t->capno, sizeof h->capno);
     h->wave_pos = t->wave_pos;
+    h->wave_n = t->wave_n;
     mem_free(t);
 }
 
@@ -1382,6 +1386,9 @@ static float ecg_qrst(float t, float rr, int wide, float st_shift)
  * finger's pulse are the circulation's own (art_s, pleth_s: ns samples,
  * taken at the sample times as the circuit reached them); the ECG draws a
  * complex for each activation the conduction system fired. */
+/* mV the ST segment sits off the baseline: an ischaemic heart's falls. */
+static float ecg_st(const health *h) { return h->ischemia > 1.0f ? -0.08f * minf(h->ischemia, 3.0f) : 0.0f; }
+
 static void write_samples(health *h, const health_env *e, double dt, const float *art_s, const float *pleth_s, int ns)
 {
     h->wave_acc += (float)(dt * HEALTH_WAVE_HZ);
@@ -1390,7 +1397,7 @@ static void write_samples(health *h, const health_env *e, double dt, const float
     const conduction *c = &h->cond;
     const int r = h->rhythm;
     const float rr = 60.0f / maxf(h->hr, 30.0f);
-    const float st = h->ischemia > 1.0f ? -0.08f * minf(h->ischemia, 3.0f) : 0.0f;
+    const float st = ecg_st(h);
     /* Mobitz II is disease of the bundle branches, so its beats are wide too. */
     const int wide = r == RHYTHM_VT || r == RHYTHM_PVT || r == RHYTHM_AVB3 || r == RHYTHM_MOBITZ2;
     int k = 0;
@@ -1451,11 +1458,29 @@ static void write_samples(health *h, const health_env *e, double dt, const float
         h->pleth[i] = pleth;
         h->capno[i] = capno;
         h->wave_pos = (i + 1) % HEALTH_WAVE_LEN;
+        h->wave_n++;
         if (h->breathing) {
             h->breath_phase += (float)(ds * (double)h->rr / 60.0);
             if (h->breath_phase >= 1.0f) h->breath_phase -= 1.0f;
         }
     }
+}
+
+health_readout health_read(const health *h)
+{
+    health_readout o = {0};
+    o.t = h->t;
+    o.last_r = h->last_r;
+    o.prev_r = h->prev_r;
+    o.next_r = h->next_r;
+    o.samples = h->wave_n;
+    o.wave_pos = h->wave_pos;
+    o.rhythm = h->rhythm;
+    o.last_beat_pvc = h->last_beat_pvc;
+    o.preexcited = h->cond.preexcited;
+    o.hr = h->hr;
+    o.st_mv = ecg_st(h);
+    return o;
 }
 
 /* ---------------------------------------------------------------- step */
@@ -3218,6 +3243,9 @@ static void organ_recover(health *h, float dehyd, float gh)
 
 void health_step(health *h, const health_env *e, double dt)
 {
+    /* No time, or none that is a number, moves nothing: a step backwards
+     * would rewind clocks the rest of the model only counts forward. */
+    if (!(dt > 0.0) || !isfinite(dt)) return;
     h->t += dt;
     for (int i = 0; i < HEALTH_LOG; i++) h->log_age[i] += (float)dt;
     h->hurt_flash = maxf(0.0f, h->hurt_flash - (float)dt * 0.8f);
@@ -3414,9 +3442,10 @@ void health_step(health *h, const health_env *e, double dt)
                 minf(1.4f * h->strain, 14.0f) + 2.0f * h->stun + 6.0f * h->scar;
     conduction_input ki = {sa, ao.av_delay, irr, h->rhythm, h->base.accessory};
     double ta_old = h->cond.t_atria;
-    /* Ectopic timing is beat-to-beat variability: on its own stream, so a
-     * change in heart rate never reshuffles the rolls for injuries. */
-    cond_step(&h->cond, &ki, h->t - dt, dt, &h->vrng);
+    /* The heart's timing draws on a stream of its own: nothing else that
+     * draws (breathing's jitter, the nerves' noise) moves an ectopic beat,
+     * and no beat moves the rolls for injuries. */
+    cond_step(&h->cond, &ki, h->t - dt, dt);
     if (h->cond.t_atria != ta_old) h->atria_prev = ta_old;
 
     circ_input ci = {0};
@@ -3583,10 +3612,10 @@ void health_step(health *h, const health_env *e, double dt)
         double rr_now = h->prev_r >= 0.0 ? h->last_r - h->prev_r : 60.0 / (double)sa;
         rr_now = fmax(rr_now, h->t - h->last_r); /* a long pause shows as it happens */
         h->hr = lag(h->hr, (float)(60.0 / fmax(rr_now, 0.2)), dt, 1.0); /* a monitor averages a few beats */
-        h->next_r = h->last_r + rr_now;
     } else {
         h->hr = 0.0f;
     }
+    h->next_r = cond_next_vent(&h->cond);
     /* Readings are against the air outside: an emptied, collapsed aorta
      * sits a few mmHg under it, which a monitor shows as zero. */
     if (fresh) {

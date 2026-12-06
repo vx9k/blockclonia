@@ -27,6 +27,7 @@ void cond_init(conduction *k)
     k->ap_free = -1.0;
     k->rhythm = -1;
     k->sa_phase = 0.98f;
+    k->rng = 1u; /* xorshift never leaves zero */
 }
 
 float cond_atria_on(int rhythm)
@@ -67,9 +68,15 @@ static double vent_refractory(const conduction *k)
     return fmin(fmax(0.33 * sqrt(k->t_vent - k->prev_vent), 0.19), 0.3);
 }
 
+/* Whether the ventricles would take an activation at t. */
+static int takes(const conduction *k, double t, int force)
+{
+    return force || k->t_vent < 0.0 || t >= k->t_vent + vent_refractory(k);
+}
+
 static int fire_vent(conduction *k, double t, int ectopic, int force)
 {
-    if (!force && k->t_vent >= 0.0 && t < k->t_vent + vent_refractory(k)) return 0;
+    if (!takes(k, t, force)) return 0;
     k->prev_vent = k->t_vent;
     k->t_vent = t;
     k->esc_ref = t;
@@ -109,15 +116,14 @@ static double av_delay(conduction *k, const conduction_input *in, uint32_t *rng)
  * pathway does not hold an impulse back as the node does, so it gets there
  * first (the short PR and the delta wave of pre-excitation), and it passes
  * whatever finds it recovered, however fast the atria go. */
-static void atrial_impulse(conduction *k, const conduction_input *in, double t, double recovery, int node,
-                           uint32_t *rng)
+static void atrial_impulse(conduction *k, const conduction_input *in, double t, double recovery, int node)
 {
     k->t_atria = t;
     if (in->rhythm == RHYTHM_AVB3 || own_focus(in->rhythm)) return;
     if (k->pending_av >= 0.0) return;
     double d = -1.0;
     if (node && t >= k->av_free) {
-        d = av_delay(k, in, rng);
+        d = av_delay(k, in, &k->rng);
         if (d >= 0.0) k->av_free = t + recovery;
     }
     int pre = 0;
@@ -133,8 +139,9 @@ static void atrial_impulse(conduction *k, const conduction_input *in, double t, 
     k->pending_pre = pre;
 }
 
-int cond_step(conduction *k, const conduction_input *in, double t, double dt, uint32_t *rng)
+int cond_step(conduction *k, const conduction_input *in, double t, double dt)
 {
+    uint32_t *rng = &k->rng;
     int r = in->rhythm, fired = 0;
     double rate = fmax(1.0, (double)in->sa_rate), sa_rr = 60.0 / rate;
     double end = t + dt;
@@ -184,7 +191,7 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
 
         if (te == t_sa) {
             k->sa_phase = 0.0f;
-            atrial_impulse(k, in, te, AV_REFRACTORY, 1, rng);
+            atrial_impulse(k, in, te, AV_REFRACTORY, 1);
         } else if (te == t_af && r == RHYTHM_FLUTTER) {
             /* The node passes every second flutter wave, every fourth once
              * vagal tone slows its recovery past two cycles. A wave it blocks
@@ -192,14 +199,14 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
              * conduction), so the odd ratios are rare. */
             int ratio = COND_FLUTTER_AV * 70.0 / rate <= 2.0 * COND_FLUTTER_CYCLE ? 2 : 4;
             if (++k->fl_n >= ratio) k->fl_n = 0;
-            atrial_impulse(k, in, te, 0.0, k->fl_n == 0, rng);
+            atrial_impulse(k, in, te, 0.0, k->fl_n == 0);
             k->next_af = te + COND_FLUTTER_CYCLE;
         } else if (te == t_af) {
             /* Fibrillating atria hit the AV node 350-600 times a minute; it
              * passes whichever finds it recovered, and sympathetic tone
              * shortens its recovery. */
             double recovery = (0.30 + 0.15 * urand(rng)) * sqrt(70.0 / rate);
-            atrial_impulse(k, in, te, recovery, 1, rng);
+            atrial_impulse(k, in, te, recovery, 1);
             k->next_af = te + 60.0 / (350.0 + 250.0 * urand(rng));
         } else if (te == t_av) {
             k->pending_av = -1.0;
@@ -242,4 +249,18 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
     }
     if (sinus_node_runs(r)) k->sa_phase = (float)fmin(1.0, (double)k->sa_phase + (end - now) / sa_rr);
     return fired;
+}
+
+double cond_next_vent(const conduction *k)
+{
+    const int r = k->rhythm;
+    double next = 1e300;
+    if (k->pending_av >= 0.0 && takes(k, k->pending_av, 0)) next = k->pending_av;
+    if (own_focus(r) && k->next_own >= 0.0 && takes(k, k->next_own, r != RHYTHM_SVT)) next = fmin(next, k->next_own);
+    if (k->pending_ect >= 0.0) {
+        double at = k->t_vent >= 0.0 ? k->t_vent + k->ect_coupling : k->pending_ect;
+        if (at >= k->pending_ect && takes(k, at, 0)) next = fmin(next, at);
+    }
+    if (r == RHYTHM_AVB3) next = fmin(next, k->esc_ref + 60.0 / COND_ESCAPE_RATE);
+    return next < 1e300 ? next : -1.0;
 }
