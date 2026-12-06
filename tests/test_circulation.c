@@ -89,7 +89,10 @@ static void test_circ_overlap(void)
     in.t_atria_prev = in.t_atria;
     in.apd = in.apd_prev = 0.30f;
     const double h = 1.0 / 960.0;
-    for (; t < in.t_vent + 0.2 - 1e-9; t += h) circ_step(c, &in, t, h);
+    for (int i = 0; i < 240; i++) { /* to 0.2 s into the beat */
+        circ_step(c, &in, t, h);
+        t += h;
+    }
     float before = c->p[CC_LV];
     in.t_vent_prev = in.t_vent;
     in.t_vent = t;
