@@ -109,38 +109,61 @@ uint32_t gpucaps_parse_disable(const char *s, char *unknown, size_t unknown_len)
     return mask;
 }
 
-/* What the device offers at the negotiated version, before overrides. */
-static uint32_t offered(const gpu_offer *o, uint32_t api, int *dynrend_khr, int *sync2_khr)
+void gpucaps_query_plan(const gpu_offer *o, gpu_query *q)
 {
+    memset(q, 0, sizeof *q);
+    uint32_t api = gpucaps_device_api(o->device_api, o->instance_api);
+    if (api >= GPU_API(1, 1)) q->features2 = GPU_QUERY_CORE;
+    else if (o->khr_props2) q->features2 = GPU_QUERY_KHR;
+    else return; /* a bare 1.0 instance: only vkGetPhysicalDeviceFeatures */
+    q->v12 = api >= GPU_API(1, 2);
+    q->v13 = api >= GPU_API(1, 3);
+    q->v14 = api >= GPU_API(1, 4);
+    q->timeline = !q->v12 && o->khr_timeline_semaphore;
+    q->hostreset = !q->v12 && o->ext_host_query_reset;
+    q->sync2 = !q->v13 && o->khr_synchronization2;
+    /* Dynamic rendering builds on create_renderpass2 and
+     * depth_stencil_resolve, core in 1.2 and extensions on 1.1. On 1.0 it
+     * would take five more extensions, and drivers stuck at 1.0 predate it. */
+    q->dynrend = !q->v13 && o->khr_dynamic_rendering &&
+                 (q->v12 || (api >= GPU_API(1, 1) && o->khr_create_renderpass2 && o->khr_depth_stencil_resolve));
+    q->portability = o->portability_subset;
+}
+
+/* What the device offers at the negotiated version, before overrides. The
+ * feature flags are only set where gpucaps_query_plan let them be asked. */
+static uint32_t offered(const gpu_offer *o, uint32_t api, gpu_choice *c)
+{
+    gpu_query q = {0};
+    gpucaps_query_plan(o, &q);
     uint32_t m = 0;
-    *dynrend_khr = *sync2_khr = 0;
     if (o->multi_draw_indirect && o->draw_indirect_first_instance && o->max_draw_indirect_count > 1) m |= GPUCAP_MDI;
-    /* synchronization2 and dynamic rendering: core in 1.3; on 1.2 the KHR
-     * extensions (their dependencies, create_renderpass2 and
-     * depth_stencil_resolve, are core there). The feature flags come from
-     * the same structures either way. */
-    if (o->synchronization2 && api >= GPU_API(1, 3)) m |= GPUCAP_SYNC2;
-    else if (o->synchronization2 && o->khr_synchronization2) {
+    /* synchronization2 and dynamic rendering: core in 1.3, below it the KHR
+     * extensions. The feature flags come from either structure. */
+    if (o->synchronization2 && (q.v13 || q.sync2)) {
         m |= GPUCAP_SYNC2;
-        *sync2_khr = 1;
+        c->sync2_khr = !q.v13;
     }
-    if (o->dynamic_rendering && api >= GPU_API(1, 3)) m |= GPUCAP_DYNREND;
-    else if (o->dynamic_rendering && o->khr_dynamic_rendering) {
+    if (o->dynamic_rendering && (q.v13 || q.dynrend)) {
         m |= GPUCAP_DYNREND;
-        *dynrend_khr = 1;
+        c->dynrend_khr = !q.v13;
+        c->dynrend_deps = !q.v12;
     }
     if (o->sampler_anisotropy && o->max_sampler_anisotropy >= 2.0f) m |= GPUCAP_ANISO;
     /* MoltenVK emulates host image copy over Metal, and binding memory to
      * such an image crashed in vkBindImageMemory on Apple's paravirtual
      * GPU (CI's macOS runners). Staging costs a few ms once at start-up. */
     if (o->host_image_copy && api >= GPU_API(1, 4) && !o->portability_subset) m |= GPUCAP_HOSTCOPY;
-    if (o->ext_memory_budget) m |= GPUCAP_BUDGET;
+    /* The budget is read through vkGetPhysicalDeviceMemoryProperties2. */
+    if (o->ext_memory_budget && q.features2 != GPU_QUERY_NONE) m |= GPUCAP_BUDGET;
     if (o->timestamp_compute_and_graphics && o->timestamp_valid_bits && o->timestamp_period > 0.0f)
         m |= GPUCAP_TIMESTAMPS;
     if (o->pipeline_cache) m |= GPUCAP_PCACHE;
     if (o->present_relaxed) m |= GPUCAP_RELAXED;
     if (o->light_4bit) m |= GPUCAP_LIGHT4;
-    if (o->shadow_depth) m |= GPUCAP_SHADOW;
+    /* The shadow sampler is written into its descriptor set, which a
+     * portability driver may only allow for immutable samplers. */
+    if (o->shadow_depth && (!q.portability || o->mutable_comparison_samplers)) m |= GPUCAP_SHADOW;
     return m;
 }
 
@@ -149,17 +172,19 @@ void gpucaps_choose(const gpu_offer *o, uint32_t disable, gpu_choice *c)
     memset(c, 0, sizeof *c);
     c->instance_api = strip_patch(o->instance_api);
     c->device_api = gpucaps_device_api(o->device_api, o->instance_api);
-    int dynrend_khr = 0, sync2_khr = 0;
+    c->props2_khr = c->device_api < GPU_API(1, 1);
+    gpu_choice found = {0};
     /* Below the floor the renderer refuses the device; offer nothing. */
-    uint32_t avail = c->device_api >= GPU_API_MIN ? offered(o, c->device_api, &dynrend_khr, &sync2_khr) : 0;
+    uint32_t avail = c->device_api >= GPU_API_MIN ? offered(o, c->device_api, &found) : 0;
     uint32_t m = avail & ~disable;
     /* Dependencies, in an order where each rule sees the result of the ones
      * it depends on. */
     if (!(m & GPUCAP_SYNC2)) m &= ~GPUCAP_DYNREND;
     c->enabled = m;
     c->disabled = avail & disable;
-    c->dynrend_khr = (m & GPUCAP_DYNREND) ? dynrend_khr : 0;
-    c->sync2_khr = (m & GPUCAP_SYNC2) ? sync2_khr : 0;
+    c->dynrend_khr = (m & GPUCAP_DYNREND) ? found.dynrend_khr : 0;
+    c->dynrend_deps = (m & GPUCAP_DYNREND) ? found.dynrend_deps : 0;
+    c->sync2_khr = (m & GPUCAP_SYNC2) ? found.sync2_khr : 0;
     c->anisotropy = 1.0f;
     if (m & GPUCAP_ANISO) c->anisotropy = o->max_sampler_anisotropy < ANISO_MAX ? o->max_sampler_anisotropy : ANISO_MAX;
     c->max_draw_indirect_count = (m & GPUCAP_MDI) ? o->max_draw_indirect_count : 1;
