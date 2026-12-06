@@ -586,7 +586,7 @@ like the real thing. The plan is in
 |---|---|
 | 4-byte vertices (position, face, AO, texture layer packed in one `uint32`) | 4–8× less vertex bandwidth than a naive float layout |
 | Greedy meshing with baked ambient occlusion | Far fewer triangles; AO costs nothing at runtime |
-| A few large vertex pool buffers for every chunk mesh, one shared index buffer | Few binds per frame; never hits `maxMemoryAllocationCount` |
+| A few large vertex pool buffers for every chunk mesh, one shared index buffer; the pool grows when it fills and, once more than half lies idle, moves meshes out of a block a few MB a frame and gives it back | Few binds per frame; never hits `maxMemoryAllocationCount`; memory follows the render distance |
 | Integrated GPUs write meshes straight into shared memory | No staging copy on UMA devices |
 | Face groups facing away from the camera skipped per section | About half the terrain triangles never reach the GPU |
 | Every entity is one instanced cube draw | Items, particles and falling blocks cost one draw per pass |

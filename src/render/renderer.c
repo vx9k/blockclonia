@@ -47,6 +47,8 @@
 #define POOL_GRANULE 64u      /* vertices */
 #define MAX_POOL_BLOCKS 8
 #define POOL_GROW_MB 16u
+#define POOL_MOVE_BYTES (4u << 20) /* mesh bytes moved between pool blocks per frame while shrinking */
+#define POOL_CHECK_FRAMES 120u     /* frames between checks for an oversized pool */
 #define QUADS_PER_DRAW 16384u /* 16-bit indices address 65536 vertices */
 #define UI_MAX_QUADS QUADS_PER_DRAW /* the overlay is always a single draw */
 #define MAX_VIS (65 * 65 * SECTIONS) /* every section at the largest radius (32) */
@@ -137,6 +139,12 @@ typedef struct {
     int count, cap;
 } copy_list;
 
+/* A mesh moving from one pool block to another while the pool shrinks. */
+typedef struct {
+    uint8_t src, dst;
+    VkBufferCopy region;
+} pool_move;
+
 typedef struct {
     VkCommandBuffer cmd;
     VkSemaphore image_ready;
@@ -145,6 +153,8 @@ typedef struct {
     gbuf staging;
     VkDeviceSize staging_used;
     copy_list copies[MAX_POOL_BLOCKS]; /* staging -> pool copies, per pool block */
+    pool_move *moves; /* pool -> pool copies, recorded before them */
+    int move_count, move_cap;
     gbuf dyn;                     /* per-frame section origins, body instances, lines */
     gbuf ui;                      /* overlay quads, written in place by the game */
     /* Its own timestamp pool (QUERIES), NULL without GPUCAP_TIMESTAMPS:
@@ -163,7 +173,10 @@ typedef struct {
 } frame;
 
 /* Chunk meshes live in a few big vertex buffers ("pool blocks"). The first
- * is sized for the render radius; more are added only when it fills. */
+ * is sized for the render radius; more are added only when it fills, and
+ * once most of the pool lies idle one block is emptied into the others and
+ * given back. A given-back block leaves a gap (total 0, no buffer) that the
+ * next growth fills, so meshes keep their block numbers. */
 typedef struct {
     gbuf buf;
     gpupool alloc;
@@ -359,7 +372,10 @@ struct renderer {
 
     gbuf index, cube;
     pool_block pool[MAX_POOL_BLOCKS];
-    int pool_blocks, pool_host_visible;
+    int pool_blocks, pool_host_visible; /* pool_blocks: the slots in use, gaps included */
+    int pool_drain; /* the block being emptied; -1: none */
+    uint32_t pool_floor_mb; /* --pool-mb: the pool shrinks no smaller */
+    world *world; /* the bound world, whose meshes a shrink moves */
     pool_free *frees;             /* oldest first */
     int free_count, free_cap;
     uint64_t submitted, completed;
@@ -2728,57 +2744,106 @@ static void query_budget(const renderer *r, VkDeviceSize *used, VkDeviceSize *bu
         }
 }
 
+static int pool_live_blocks(const renderer *r)
+{
+    int n = 0;
+    for (int i = 0; i < r->pool_blocks; i++) n += r->pool[i].alloc.total != 0;
+    return n;
+}
+
+/* Adds a block of `bytes` and returns its index, or -1. */
 static int pool_add_block(renderer *r, VkDeviceSize bytes)
 {
-    if (r->pool_blocks == MAX_POOL_BLOCKS) return 0;
-    if (r->pool_blocks) {
+    int slot = r->pool_blocks;
+    for (int i = 0; i < r->pool_blocks; i++)
+        if (!r->pool[i].alloc.total) {
+            slot = i;
+            break;
+        }
+    if (slot >= MAX_POOL_BLOCKS) return -1;
+    if (pool_live_blocks(r)) {
         /* Growing past the budget would evict other memory, or on a
          * shared-memory device (the Pi) squeeze the rest of the system:
          * keep the old meshes instead. Without the budget the driver's
          * refusal is the only limit. */
         VkDeviceSize used = 0, budget = 0;
         query_budget(r, &used, &budget);
-        if (budget && used + bytes > budget) return 0;
+        if (budget && used + bytes > budget) return -1;
     }
-    pool_block *b = &r->pool[r->pool_blocks];
+    pool_block *b = &r->pool[slot];
     /* Integrated GPUs share RAM with the CPU: meshes are written straight
-     * into the pool and the staging copy is skipped. */
+     * into the pool and the staging copy is skipped. Either way a shrink
+     * copies meshes from block to block on the GPU. */
+    VkBufferUsageFlags move = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     int ok = r->pool_host_visible
-                 ? buffer_try_create(r, &b->buf, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                 ? buffer_try_create(r, &b->buf, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | move,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
-                 : buffer_try_create(r, &b->buf, bytes,
-                                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                 : buffer_try_create(r, &b->buf, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | move,
                                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
-    if (!ok) return 0;
+    if (!ok) return -1;
     gpupool_init(&b->alloc, (uint32_t)(bytes / sizeof(uint32_t)), POOL_GRANULE);
-    r->pool_blocks++;
-    if (r->pool_blocks > 1) log_info("vertex pool grew to %d blocks", r->pool_blocks);
-    return 1;
+    if (slot == r->pool_blocks) r->pool_blocks++;
+    return slot;
+}
+
+/* The pool's size, or with `held` what it holds, in units (vertices). */
+static uint32_t pool_sum(const renderer *r, int held)
+{
+    uint32_t t = 0;
+    for (int i = 0; i < r->pool_blocks; i++) t += held ? r->pool[i].alloc.used : r->pool[i].alloc.total;
+    return t;
+}
+
+static unsigned pool_sum_mb(const renderer *r, int held)
+{
+    return (unsigned)((uint64_t)pool_sum(r, held) * sizeof(uint32_t) >> 20);
+}
+
+/* The size the pool keeps at least for the render radius: with trees and
+ * plants, terrain measures 25-33 KB of vertices per column (radius 12 to
+ * 32, two seeds, on ADL-N); 40 KB leaves some room, and the pool grows if
+ * that is not enough. */
+static uint32_t pool_want_mb(const renderer *r)
+{
+    uint32_t cols = (uint32_t)(3.2 * (r->radius + 1) * (r->radius + 1));
+    uint32_t mb = (cols * 40u + 1023u) / 1024u;
+    if (mb < 8) mb = 8;
+    if (mb < r->pool_floor_mb) mb = r->pool_floor_mb;
+    return mb > 512 ? 512 : mb;
 }
 
 /* Returns the pool block that took the allocation, or -1. */
 static int pool_alloc(renderer *r, uint32_t nverts, uint32_t *start, uint32_t *got)
 {
     for (int i = 0; i < r->pool_blocks; i++) {
+        if (i == r->pool_drain) continue;
         *start = gpupool_alloc(&r->pool[i].alloc, nverts, got);
         if (*start != GPUPOOL_FAIL) return i;
     }
-    if (!pool_add_block(r, (VkDeviceSize)POOL_GROW_MB << 20)) return -1;
-    int i = r->pool_blocks - 1;
+    /* Grow by half the pool, or to the radius's size after the render
+     * distance went up, so a few steps reach any size. */
+    uint64_t total_mb = pool_sum_mb(r, 0), mb = total_mb / 2;
+    if (mb < POOL_GROW_MB) mb = POOL_GROW_MB;
+    if (mb + total_mb < pool_want_mb(r)) mb = pool_want_mb(r) - total_mb;
+    int i = pool_add_block(r, (VkDeviceSize)mb << 20);
+    if (i < 0) return -1;
+    log_info("vertex pool grew by %u MB to %u MB (%u MB held)", (unsigned)mb, (unsigned)(total_mb + mb),
+             pool_sum_mb(r, 1));
     *start = gpupool_alloc(&r->pool[i].alloc, nverts, got);
     return *start == GPUPOOL_FAIL ? -1 : i;
 }
 
-/* A freed range may still be read by every frame submitted so far; it
- * returns to the pool once the newest of those has finished. */
+/* A freed range may still be read by every frame submitted so far, and
+ * written by the one being built if a shrink moved a mesh into it; it
+ * returns to the pool once that frame has finished. */
 static void defer_free(renderer *r, int block, uint32_t start, uint32_t len)
 {
     if (r->free_count == r->free_cap) {
         r->free_cap = r->free_cap ? r->free_cap * 2 : 64;
         r->frees = mem_realloc(r->frees, mem_array_size((size_t)r->free_cap, sizeof *r->frees));
     }
-    r->frees[r->free_count++] = (pool_free){start, len, (uint8_t)block, r->submitted};
+    r->frees[r->free_count++] = (pool_free){start, len, (uint8_t)block, r->submitted + 1};
 }
 
 /* Blocks until the frame last submitted from slot f has finished. */
@@ -2829,6 +2894,74 @@ static void release_frees(renderer *r)
     if (!n) return;
     r->free_count -= n;
     memmove(r->frees, r->frees + n, sizeof *r->frees * (size_t)r->free_count);
+}
+
+/* Gives back pool memory the world no longer needs, a little per frame:
+ * every POOL_CHECK_FRAMES the pool plans a shrink (gpupool_plan_shrink),
+ * then moves the meshes out of the block it picked, POOL_MOVE_BYTES a
+ * frame, and frees the block once nothing reads it. Runs at the start of
+ * a frame, whose command buffer records the moves before any draw. */
+static void pool_shrink(renderer *r, frame *f)
+{
+    world *w = r->world;
+    if (!w || !w->grid || w->render_user != r) return;
+    if (r->pool_drain < 0) {
+        if (r->submitted % POOL_CHECK_FRAMES) return;
+        uint32_t total[MAX_POOL_BLOCKS] = {0}, used[MAX_POOL_BLOCKS] = {0};
+        for (int i = 0; i < r->pool_blocks; i++) {
+            total[i] = r->pool[i].alloc.total;
+            used[i] = r->pool[i].alloc.used;
+        }
+        uint32_t keep = (uint32_t)(((uint64_t)pool_want_mb(r) << 20) / sizeof(uint32_t));
+        gpupool_plan plan = gpupool_plan_shrink(total, used, r->pool_blocks, keep);
+        if (plan.evacuate < 0) return;
+        if (plan.add && pool_add_block(r, (VkDeviceSize)plan.add * sizeof(uint32_t)) < 0) return;
+        r->pool_drain = plan.evacuate;
+    }
+    int k = r->pool_drain;
+    VkDeviceSize moved = 0;
+    for (int ci = 0; ci < w->grid_w * w->grid_w && moved < POOL_MOVE_BYTES; ci++) {
+        column *c = w->grid[ci];
+        if (!c) continue;
+        for (int sy = 0; sy < SECTIONS; sy++) {
+            section_mesh *m = &c->mesh[sy];
+            if (!m->vtx_capacity || m->block != k) continue;
+            uint32_t start = 0, got = 0;
+            int dst = -1;
+            for (int i = 0; i < r->pool_blocks && dst < 0; i++) {
+                if (i == k) continue;
+                start = gpupool_alloc(&r->pool[i].alloc, m->vtx_capacity, &got);
+                if (start != GPUPOOL_FAIL) dst = i;
+            }
+            if (dst < 0) { /* the rest is too fragmented after all: keep the block */
+                r->pool_drain = -1;
+                return;
+            }
+            if (f->move_count == f->move_cap) {
+                f->move_cap = f->move_cap ? f->move_cap * 2 : 64;
+                f->moves = mem_realloc(f->moves, mem_array_size((size_t)f->move_cap, sizeof *f->moves));
+            }
+            VkDeviceSize bytes = (VkDeviceSize)m->vtx_capacity * sizeof(uint32_t);
+            f->moves[f->move_count++] = (pool_move){(uint8_t)k,
+                                                    (uint8_t)dst,
+                                                    {(VkDeviceSize)m->vtx_offset * sizeof(uint32_t),
+                                                     (VkDeviceSize)start * sizeof(uint32_t), bytes}};
+            defer_free(r, k, m->vtx_offset, m->vtx_capacity);
+            m->block = (uint8_t)dst;
+            m->vtx_offset = start;
+            moved += bytes;
+        }
+    }
+    /* Frees count as used until every frame that read the range is done,
+     * and no later frame binds a block nothing is in. */
+    if (moved || r->pool[k].alloc.used) return;
+    VkDeviceSize bytes = (VkDeviceSize)r->pool[k].alloc.total * sizeof(uint32_t);
+    buffer_destroy(r, &r->pool[k].buf);
+    gpupool_destroy(&r->pool[k].alloc);
+    while (r->pool_blocks && !r->pool[r->pool_blocks - 1].alloc.total) r->pool_blocks--;
+    r->pool_drain = -1;
+    log_info("vertex pool gave back %u MB, now %u MB (%u MB held)", (unsigned)(bytes >> 20), pool_sum_mb(r, 0),
+             pool_sum_mb(r, 1));
 }
 
 /* Timestamps per frame slot: the frame's start and end, around bloom, and
@@ -2915,7 +3048,7 @@ static void create_frames(renderer *r, uint32_t pool_mb)
     /* Developer switch: exercise the discrete-GPU staging path anywhere. */
     const char *staging = getenv("HM_POOL_STAGING");
     if (staging && staging[0] == '1') r->pool_host_visible = 0;
-    if (!pool_add_block(r, (VkDeviceSize)pool_mb << 20)) log_fatal("cannot allocate a %u MB vertex pool", pool_mb);
+    if (pool_add_block(r, (VkDeviceSize)pool_mb << 20) < 0) log_fatal("cannot allocate a %u MB vertex pool", pool_mb);
 
     for (int i = 0; i < FRAMES; i++) {
         frame *f = &r->frames[i];
@@ -3041,6 +3174,7 @@ static int on_mesh_ready(void *user, column *c, int sy, const uint32_t *verts, c
 void renderer_bind_world(renderer *r, world *w)
 {
     w->render_user = r;
+    r->world = w;
     w->on_mesh_ready = on_mesh_ready;
     w->on_mesh_free = on_mesh_free;
     /* A new world, maybe in mid-frame: light queued for the old one's
@@ -3182,16 +3316,9 @@ renderer *renderer_create(SDL_Window *win, const render_opts *o)
     save_pipeline_cache(r, cache, cache_size);
     mem_free(cache);
 
-    uint32_t pool_mb = o->pool_mb;
-    if (!pool_mb) {
-        /* Terrain measures 2.3-4.1 KB of vertices per column; 12 KB is 3x
-         * the worst case, and the pool grows in blocks if that is not
-         * enough. */
-        uint32_t cols = (uint32_t)(3.2 * (r->radius + 1) * (r->radius + 1));
-        pool_mb = (cols * 12u + 1023u) / 1024u;
-        if (pool_mb < 8) pool_mb = 8;
-    }
-    if (pool_mb > 512) pool_mb = 512;
+    r->pool_floor_mb = o->pool_mb;
+    r->pool_drain = -1;
+    uint32_t pool_mb = pool_want_mb(r);
     create_frames(r, pool_mb);
     create_queries(r);
     create_light(r);
@@ -3215,10 +3342,12 @@ void renderer_destroy(renderer *r)
         buffer_destroy(r, &f->ind);
         vkDestroySemaphore(r->dev, f->image_ready, r->ac);
         for (int b = 0; b < MAX_POOL_BLOCKS; b++) mem_free(f->copies[b].v);
+        mem_free(f->moves);
         buffer_destroy(r, &f->lstage);
         mem_free(f->lcopies);
     }
     log_info("light atlas: %u of %u slots used at most", r->light_peak, r->light_slots);
+    log_info("vertex pool: %u of %u MB held at exit", pool_sum_mb(r, 1), pool_sum_mb(r, 0));
     vkDestroySampler(r->dev, r->light_sampler, r->ac);
     vkDestroySampler(r->dev, r->light_sampler_flat, r->ac);
     destroy_light_image(r);
@@ -3342,6 +3471,7 @@ int renderer_begin_frame(renderer *r)
     release_frees(r);
     f->staging_used = 0;
     for (int b = 0; b < MAX_POOL_BLOCKS; b++) f->copies[b].count = 0;
+    f->move_count = 0;
     f->lstage_used = 0;
     f->lcopy_count = 0;
 
@@ -3353,6 +3483,7 @@ int renderer_begin_frame(renderer *r)
     }
     if (res != VK_SUCCESS && res != VK_SUBOPTIMAL_KHR) log_fatal("vkAcquireNextImageKHR failed (%d)", (int)res);
     r->frame_active = 1;
+    pool_shrink(r, f);
     return 1;
 }
 
@@ -4002,7 +4133,11 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
     VK_CHECK(vkBeginCommandBuffer(cmd, &bi));
     start_gpu_time(r, f);
 
-    int copied = 0;
+    int copied = f->move_count > 0;
+    for (int i = 0; i < f->move_count; i++) {
+        const pool_move *mv = &f->moves[i];
+        vkCmdCopyBuffer(cmd, r->pool[mv->src].buf.buf, r->pool[mv->dst].buf.buf, 1, &mv->region);
+    }
     for (int b = 0; b < r->pool_blocks; b++) {
         const copy_list *cl = &f->copies[b];
         if (!cl->count) continue;

@@ -75,3 +75,32 @@ void gpupool_free(gpupool *p, uint32_t start, uint32_t len)
     }
     p->used -= len;
 }
+
+gpupool_plan gpupool_plan_shrink(const uint32_t *total, const uint32_t *used, int n, uint32_t keep)
+{
+    gpupool_plan plan = {-1, 0};
+    uint64_t cap = 0, held = 0;
+    for (int i = 0; i < n; i++) {
+        cap += total[i];
+        held += used[i];
+    }
+    uint64_t need = held + held / 4;
+    if (need < keep) need = keep;
+    if (cap <= 2 * need) return plan;
+    /* The block that is cheapest to empty among those the rest can do
+     * without; the larger one on a tie, since it gives back more. */
+    for (int i = 0; i < n; i++) {
+        if (!total[i] || cap - total[i] < need) continue;
+        if (plan.evacuate < 0 || used[i] < used[plan.evacuate] ||
+            (used[i] == used[plan.evacuate] && total[i] > total[plan.evacuate]))
+            plan.evacuate = i;
+    }
+    if (plan.evacuate >= 0) return plan;
+    /* Every block is needed, but the biggest is more than twice what the
+     * pool should be (a render distance cut from far to near): move into a
+     * new block of the right size and give the big one back. */
+    for (int i = 0; i < n; i++)
+        if (total[i] > 2 * need && (plan.evacuate < 0 || total[i] > total[plan.evacuate])) plan.evacuate = i;
+    if (plan.evacuate >= 0) plan.add = (uint32_t)need;
+    return plan;
+}

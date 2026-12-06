@@ -56,6 +56,75 @@ static void test_gpupool(void)
     gpupool_destroy(&p);
 }
 
+/* The vertex pool gives memory back only once more than half of it idles,
+ * and never below what the render radius keeps. */
+static void test_gpupool_shrink(void)
+{
+    /* Busy enough, or at the radius's size: keep every block. */
+    const uint32_t t1[2] = {1000, 1000}, u1[2] = {600, 300};
+    gpupool_plan p = gpupool_plan_shrink(t1, u1, 2, 500);
+    CHECK(p.evacuate == -1 && p.add == 0);
+    const uint32_t u0[2] = {0, 0};
+    p = gpupool_plan_shrink(t1, u0, 2, 1000);
+    CHECK(p.evacuate == -1);
+    /* Mostly idle: empty the block cheapest to move, if the rest holds
+     * what is left with a quarter of headroom. */
+    const uint32_t t2[3] = {1000, 1000, 1000}, u2[3] = {200, 50, 100};
+    p = gpupool_plan_shrink(t2, u2, 3, 100);
+    CHECK(p.evacuate == 1 && p.add == 0);
+    /* A tie goes to the bigger block, and gaps are skipped. */
+    const uint32_t t3[4] = {500, 0, 2000, 500}, u3[4] = {10, 0, 10, 10};
+    p = gpupool_plan_shrink(t3, u3, 4, 100);
+    CHECK(p.evacuate == 2 && p.add == 0);
+    /* The others cannot take the cheapest block's meshes: pick one they can. */
+    const uint32_t t4[3] = {3000, 600, 600}, u4[3] = {0, 500, 500};
+    p = gpupool_plan_shrink(t4, u4, 3, 100);
+    CHECK(p.evacuate == 1 && p.add == 0);
+    /* One big block after the render distance fell: move into a new block
+     * sized for what is held, plus headroom, and give the big one back. */
+    const uint32_t t5[1] = {40000}, u5[1] = {4000};
+    p = gpupool_plan_shrink(t5, u5, 1, 2000);
+    CHECK(p.evacuate == 0 && p.add == 5000);
+    /* ... or for the radius, when that is more. */
+    p = gpupool_plan_shrink(t5, u5, 1, 8000);
+    CHECK(p.evacuate == 0 && p.add == 8000);
+    /* Not twice the size it should be: no point copying everything. */
+    const uint32_t t6[1] = {9000};
+    p = gpupool_plan_shrink(t6, u5, 1, 2000);
+    CHECK(p.evacuate == -1 && p.add == 0);
+    /* An empty pool. */
+    p = gpupool_plan_shrink(t6, u5, 0, 0);
+    CHECK(p.evacuate == -1 && p.add == 0);
+
+    /* Run to a fixed point the way the renderer does: each step empties one
+     * block into the others, until the pool is at most twice its need. */
+    uint32_t t7[8] = {4096, 4096, 4096, 4096, 4096, 4096, 0, 0}, u7[8] = {300, 0, 200, 0, 100, 0, 0, 0};
+    int n = 6, steps = 0;
+    for (;;) {
+        p = gpupool_plan_shrink(t7, u7, n, 1024);
+        if (p.evacuate < 0) break;
+        CHECK(++steps < 8);
+        if (p.add) {
+            CHECK(n < 8);
+            if (n == 8) break;
+            t7[n] = p.add;
+            u7[n++] = 0;
+        }
+        int dst = 0;
+        while (dst < n && (dst == p.evacuate || !t7[dst])) dst++;
+        CHECK(dst < n);
+        if (dst == n) break;
+        u7[dst] += u7[p.evacuate];
+        t7[p.evacuate] = u7[p.evacuate] = 0;
+    }
+    uint32_t cap = 0, held = 0;
+    for (int i = 0; i < n; i++) {
+        cap += t7[i];
+        held += u7[i];
+    }
+    CHECK(held == 600 && cap >= 1024 && cap <= 2 * 1024);
+}
+
 static void test_save_roundtrip(void)
 {
     column *c = column_alloc(-3, 7);
@@ -2716,6 +2785,7 @@ static const test_suite SUITES[] = {
     SUITE(test_thermo_all),
     SUITE(test_thread_stack),
     SUITE(test_gpupool),
+    SUITE(test_gpupool_shrink),
     SUITE(test_save_roundtrip),
     SUITE(test_save_heights),
     SUITE(test_stack_scratch),
