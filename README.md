@@ -604,11 +604,11 @@ like the real thing. The plan is in
 | Multi-draw indirect (`mdi`): the terrain is one `vkCmdDrawIndexedIndirect` per pool block and pass, one draw per section otherwise | Recording 1400 sections takes 0.22 ms of CPU instead of 0.37 ms on Intel UHD (ADL-N); fewer draws for drivers with a cost per draw |
 | Memory budget (`budget`, `VK_EXT_memory_budget` on 1.1+) | The vertex pool stops growing at the driver's budget instead of evicting other memory (or, with shared memory, squeezing the system); F3 shows use against the budget |
 | Relaxed FIFO with vsync on (`relaxed`, where the surface offers it) | A frame that misses a vblank tears briefly instead of waiting a whole refresh |
-| One timeline semaphore paces the frames (1.2, always) | One counter tells which frames have finished, instead of a fence per frame to wait on and reset |
+| One timeline semaphore paces the frames (`timeline`; 1.2, or `VK_KHR_timeline_semaphore`) | One counter tells which frames have finished, instead of a fence per frame to wait on and reset |
 | Synchronization2 barriers and submits (`sync2`; 1.3, or the KHR extension on 1.2) | The same synchronization through the newer API; dynamic rendering needs it |
 | Dynamic rendering (`dynrend`; 1.3, or the KHR extension on 1.2; needs `sync2`) | No render pass or per-image framebuffers to create and rebuild on a resize |
 | Host image copy for the block textures and the font (`hostcopy`, 1.4; only where the driver says device access stays optimal) | Textures go straight from the CPU into the image, with no staging buffer or upload command buffer |
-| GPU timestamps around each frame (`timestamps`; reset from the CPU) | F3 shows the GPU time of a frame next to the CPU time spent recording it |
+| GPU timestamps around each frame (`timestamps`; reset from the CPU with `hostreset`, else in the command buffer) | F3 shows the GPU time of a frame next to the CPU time spent recording it |
 | Light in a 3D texture of 18³ boxes, one per section, sampled once per pixel; B4G4R4A4 where the GPU filters it (`light4`), RGBA8 otherwise | Smooth coloured light for one texture fetch, with no per-vertex light in the 4-byte vertex; half the memory with `light4` |
 | Bloom from the scene image's alpha, which marks glowing texels, blurred at a quarter of the resolution (9 bilinear fetches a pass) and added in the post pass; Auto keeps it where GPU timestamps measure it under 0.3 ms | Light sources glow without HDR targets or a second colour attachment, and weak GPUs don't pay for it |
 | Sun shadows (`shadow`, where a 16- or 32-bit depth format filters linearly): one 2048² depth map 64 m around the eye, drawn from the sun with only the faces turned from it, its texels fixed in the world; 4 hardware-PCF taps in the shadowed terrain shader; Auto keeps it where GPU timestamps measure the map under 0.5 ms and leaves it off on integrated GPUs | Crisp shadows a sixteenth of a block across without acne on sunlit floors, shade at 30% of sunlight, and light shafts from 8 more taps per pixel; the unshadowed shaders are untouched, so weak GPUs pay nothing |
@@ -624,9 +624,10 @@ the startup GPU log line and in the F3 overlay.
 Optional features the device offers at that version are enabled when the
 device is created, and listed next to the version. `HM_VK_DISABLE` turns
 them off for testing, as a comma list of `mdi`, `dynrend`, `sync2`,
-`aniso`, `hostcopy`, `budget`, `timestamps`, `pcache`, `relaxed`, `light4` and `shadow`, or
-`all`; unknown names are logged and ignored. `HM_VK_API=1.2
-HM_VK_DISABLE=all` is the plainest path, the one a bare 1.2 driver takes.
+`aniso`, `hostcopy`, `budget`, `timestamps`, `pcache`, `relaxed`, `light4`, `shadow`,
+`timeline` and `hostreset`, or `all`; unknown names are logged and ignored.
+`HM_VK_API=1.2 HM_VK_DISABLE=all` is the plainest path: a fence per frame
+and timestamps reset in the command buffer, as on Vulkan 1.0.
 
 <p align="center"><img src="docs/debug.jpg" alt="the F3 debug overlay" width="80%"></p>
 

@@ -140,6 +140,7 @@ typedef struct {
 typedef struct {
     VkCommandBuffer cmd;
     VkSemaphore image_ready;
+    VkFence done;                 /* signalled when its frame finishes; only without GPUCAP_TIMELINE */
     uint64_t serial;              /* number of the frame last submitted from this slot */
     gbuf staging;
     VkDeviceSize staging_used;
@@ -361,8 +362,9 @@ struct renderer {
     pool_free *frees;             /* oldest first */
     int free_count, free_cap;
     uint64_t submitted, completed;
-    /* One timeline semaphore counts finished frames: each submit signals its
-     * serial. The 1.2 entry points are loaded. */
+    /* GPUCAP_TIMELINE: one timeline semaphore counts finished frames, each
+     * submit signalling its serial; the 1.2 (or KHR) entry points are
+     * loaded. Without it each frame slot has a fence. */
     VkSemaphore timeline;
     PFN_vkWaitSemaphores wait_semaphores;
     PFN_vkGetSemaphoreCounterValue semaphore_value;
@@ -971,24 +973,38 @@ static void create_device(renderer *r)
                                   .queueFamilyIndex = r->qfam,
                                   .queueCount = 1,
                                   .pQueuePriorities = &prio};
-    const char *exts[8] = {0};
+    const char *exts[10] = {0};
     uint32_t n = 0;
     exts[n++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     /* MoltenVK: the spec requires it enabled wherever it is offered. */
     if (has_device_ext(r->pd, "VK_KHR_portability_subset")) exts[n++] = "VK_KHR_portability_subset";
     /* Exactly what gpucaps chose: the 1.0 features through pEnabledFeatures,
-     * newer ones through one structure per version (per KHR extension on
-     * 1.2), each chained only when something in it is enabled. 1.2's
-     * timeline semaphores and host query reset are always on: every 1.2
-     * device has them. */
+     * newer ones through one structure per version (below that version,
+     * per extension), each chained only when something in it is enabled. */
     uint32_t m = r->caps.enabled;
     VkPhysicalDeviceFeatures feats = {0};
     feats.multiDrawIndirect = feats.drawIndirectFirstInstance = (m & GPUCAP_MDI) ? VK_TRUE : VK_FALSE;
     feats.samplerAnisotropy = (m & GPUCAP_ANISO) ? VK_TRUE : VK_FALSE;
-    VkPhysicalDeviceVulkan12Features v12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
-                                            .timelineSemaphore = VK_TRUE,
-                                            .hostQueryReset = VK_TRUE};
-    void *chain = &v12;
+    VkPhysicalDeviceVulkan12Features v12 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+        .timelineSemaphore = (m & GPUCAP_TIMELINE) && !r->caps.timeline_khr ? VK_TRUE : VK_FALSE,
+        .hostQueryReset = (m & GPUCAP_HOSTRESET) && !r->caps.hostreset_ext ? VK_TRUE : VK_FALSE};
+    void *chain = NULL;
+    if (v12.timelineSemaphore || v12.hostQueryReset) chain = &v12;
+    VkPhysicalDeviceTimelineSemaphoreFeaturesKHR ts = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES_KHR, .timelineSemaphore = VK_TRUE};
+    if (r->caps.timeline_khr) {
+        ts.pNext = chain;
+        chain = &ts;
+        exts[n++] = "VK_KHR_timeline_semaphore";
+    }
+    VkPhysicalDeviceHostQueryResetFeaturesEXT hr = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES_EXT, .hostQueryReset = VK_TRUE};
+    if (r->caps.hostreset_ext) {
+        hr.pNext = chain;
+        chain = &hr;
+        exts[n++] = "VK_EXT_host_query_reset";
+    }
     VkPhysicalDeviceVulkan13Features v13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                             .dynamicRendering = (m & GPUCAP_DYNREND) && !r->caps.dynrend_khr ? VK_TRUE
                                                                                                              : VK_FALSE,
@@ -2713,6 +2729,10 @@ static void defer_free(renderer *r, int block, uint32_t start, uint32_t len)
 /* Blocks until the frame last submitted from slot f has finished. */
 static void wait_frame(renderer *r, const frame *f)
 {
+    if (!r->timeline) {
+        VK_CHECK(vkWaitForFences(r->dev, 1, &f->done, VK_TRUE, UINT64_MAX));
+        return;
+    }
     VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
                               .semaphoreCount = 1,
                               .pSemaphores = &r->timeline,
@@ -2720,10 +2740,25 @@ static void wait_frame(renderer *r, const frame *f)
     VK_CHECK(r->wait_semaphores(r->dev, &wi, UINT64_MAX));
 }
 
-static void release_frees(renderer *r)
+/* The serial of the newest frame known to have finished. With fences,
+ * frames finish in submission order on the one queue, so every signalled
+ * slot's serial counts. */
+static void update_completed(renderer *r)
 {
     uint64_t done = 0;
-    if (r->semaphore_value(r->dev, r->timeline, &done) == VK_SUCCESS && done > r->completed) r->completed = done;
+    if (r->timeline) {
+        if (r->semaphore_value(r->dev, r->timeline, &done) != VK_SUCCESS) return;
+    } else {
+        for (int i = 0; i < FRAMES; i++)
+            if (vkGetFenceStatus(r->dev, r->frames[i].done) == VK_SUCCESS && r->frames[i].serial > done)
+                done = r->frames[i].serial;
+    }
+    if (done > r->completed) r->completed = done;
+}
+
+static void release_frees(renderer *r)
+{
+    update_completed(r);
     int k = 0;
     while (k < r->light_free_count && r->light_frees[k].serial <= r->completed)
         r->light_stack[r->light_stack_count++] = r->light_frees[k++].slot;
@@ -2751,12 +2786,16 @@ static void create_queries(renderer *r)
     VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
                                 .queryType = VK_QUERY_TYPE_TIMESTAMP,
                                 .queryCount = QUERIES};
-    /* 1.2 core, so loaded rather than linked. */
-    r->reset_queries = (PFN_vkResetQueryPool)vkGetDeviceProcAddr(r->dev, "vkResetQueryPool");
-    if (!r->reset_queries) log_fatal("the Vulkan driver has no vkResetQueryPool");
+    /* GPUCAP_HOSTRESET: 1.2 core (EXT below), so loaded rather than linked.
+     * Without it, renderer_end_frame resets the pool in the command buffer
+     * before the first timestamp. */
+    if (r->caps.enabled & GPUCAP_HOSTRESET)
+        r->reset_queries = (PFN_vkResetQueryPool)vkGetDeviceProcAddr(r->dev, r->caps.hostreset_ext
+                                                                                 ? "vkResetQueryPoolEXT"
+                                                                                 : "vkResetQueryPool");
     for (int i = 0; i < FRAMES; i++) {
         VK_CHECK(vkCreateQueryPool(r->dev, &qi, r->ac, &r->frames[i].queries));
-        r->reset_queries(r->dev, r->frames[i].queries, 0, QUERIES);
+        if (r->reset_queries) r->reset_queries(r->dev, r->frames[i].queries, 0, QUERIES);
     }
 }
 
@@ -2781,7 +2820,7 @@ static void read_gpu_time(renderer *r, frame *f)
             bloom_auto_add_within(&r->shadow_auto, ms[2], SHADOW_BUDGET_MS))
             log_info("sun shadows (auto): %.3f ms a frame, %s", (double)r->shadow_auto.median,
                      r->shadow_auto.on ? "kept on" : "turned off (over 0.5 ms)");
-        r->reset_queries(r->dev, f->queries, 0, QUERIES);
+        if (r->reset_queries) r->reset_queries(r->dev, f->queries, 0, QUERIES);
     }
     f->timed = 0;
     f->bloom_timed = 0;
@@ -2794,13 +2833,24 @@ static void create_frames(renderer *r, uint32_t pool_mb)
                                   .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
                                   .queueFamilyIndex = r->qfam};
     VK_CHECK(vkCreateCommandPool(r->dev, &ci, r->ac, &r->cmdpool));
-    r->wait_semaphores = (PFN_vkWaitSemaphores)vkGetDeviceProcAddr(r->dev, "vkWaitSemaphores");
-    r->semaphore_value = (PFN_vkGetSemaphoreCounterValue)vkGetDeviceProcAddr(r->dev, "vkGetSemaphoreCounterValue");
-    if (!r->wait_semaphores || !r->semaphore_value) log_fatal("the Vulkan driver has no timeline semaphore calls");
-    VkSemaphoreTypeCreateInfo ti = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
-                                    .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE};
-    VkSemaphoreCreateInfo tsi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &ti};
-    VK_CHECK(vkCreateSemaphore(r->dev, &tsi, r->ac, &r->timeline));
+    if (r->caps.enabled & GPUCAP_TIMELINE) {
+        int khr = r->caps.timeline_khr;
+        r->wait_semaphores = (PFN_vkWaitSemaphores)vkGetDeviceProcAddr(r->dev, khr ? "vkWaitSemaphoresKHR"
+                                                                                   : "vkWaitSemaphores");
+        r->semaphore_value = (PFN_vkGetSemaphoreCounterValue)vkGetDeviceProcAddr(r->dev,
+                                                                                 khr ? "vkGetSemaphoreCounterValueKHR"
+                                                                                     : "vkGetSemaphoreCounterValue");
+    }
+    if (r->wait_semaphores && r->semaphore_value) {
+        VkSemaphoreTypeCreateInfo ti = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
+                                        .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE};
+        VkSemaphoreCreateInfo tsi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &ti};
+        VK_CHECK(vkCreateSemaphore(r->dev, &tsi, r->ac, &r->timeline));
+    } else {
+        /* Created signalled: the first wait on each slot returns at once. */
+        VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+        for (int i = 0; i < FRAMES; i++) VK_CHECK(vkCreateFence(r->dev, &fi, r->ac, &r->frames[i].done));
+    }
 
     shadow_auto_reset(&r->shadow_auto, r->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU);
     if (r->shadow_mode == SHADOW_AUTO && r->shadow_auto.decided)
@@ -3079,6 +3129,7 @@ void renderer_destroy(renderer *r)
     vkDestroyCommandPool(r->dev, r->cmdpool, r->ac);
     for (int i = 0; i < FRAMES; i++) vkDestroyQueryPool(r->dev, r->frames[i].queries, r->ac);
     vkDestroySemaphore(r->dev, r->timeline, r->ac);
+    for (int i = 0; i < FRAMES; i++) vkDestroyFence(r->dev, r->frames[i].done, r->ac);
     destroy_swap_resources(r);
     vkDestroySwapchainKHR(r->dev, r->swap, r->ac);
     vkDestroyRenderPass(r->dev, r->pass, r->ac);
@@ -3636,11 +3687,18 @@ static void draw_bloom(const renderer *r, VkCommandBuffer cmd)
 }
 
 /* Submits the frame's command buffer: it waits for the acquired image and
- * signals render_done for the present and the frame's serial on the
- * timeline. */
+ * signals render_done for the present, and the frame's serial on the
+ * timeline or else the slot's fence. */
 static void submit_frame(renderer *r, frame *f)
 {
     VkSemaphore done = r->render_done[r->image_index];
+    uint32_t nsig = r->timeline ? 2u : 1u;
+    VkFence fence = VK_NULL_HANDLE;
+    if (!r->timeline) {
+        /* wait_frame saw it signalled before this frame was recorded. */
+        VK_CHECK(vkResetFences(r->dev, 1, &f->done));
+        fence = f->done;
+    }
     if (r->queue_submit2) {
         VkSemaphoreSubmitInfo wait = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
                                       .semaphore = f->image_ready,
@@ -3658,9 +3716,9 @@ static void submit_frame(renderer *r, frame *f)
                             .pWaitSemaphoreInfos = &wait,
                             .commandBufferInfoCount = 1,
                             .pCommandBufferInfos = &cb,
-                            .signalSemaphoreInfoCount = 2,
+                            .signalSemaphoreInfoCount = nsig,
                             .pSignalSemaphoreInfos = sig};
-        VK_CHECK(r->queue_submit2(r->queue, 1, &si, VK_NULL_HANDLE));
+        VK_CHECK(r->queue_submit2(r->queue, 1, &si, fence));
         return;
     }
     VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -3672,15 +3730,25 @@ static void submit_frame(renderer *r, frame *f)
                                         .signalSemaphoreValueCount = 2,
                                         .pSignalSemaphoreValues = values};
     VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-                       .pNext = &ti,
+                       .pNext = r->timeline ? &ti : NULL,
                        .waitSemaphoreCount = 1,
                        .pWaitSemaphores = &f->image_ready,
                        .pWaitDstStageMask = &wait_stage,
                        .commandBufferCount = 1,
                        .pCommandBuffers = &f->cmd,
-                       .signalSemaphoreCount = 2,
+                       .signalSemaphoreCount = nsig,
                        .pSignalSemaphores = signals};
-    VK_CHECK(vkQueueSubmit(r->queue, 1, &si, VK_NULL_HANDLE));
+    VK_CHECK(vkQueueSubmit(r->queue, 1, &si, fence));
+}
+
+/* The frame's first timestamp. Without host query reset the pool is reset
+ * here, outside any render pass and before its first write; read_gpu_time
+ * has already read it. */
+static void start_gpu_time(const renderer *r, const frame *f)
+{
+    if (!f->queries) return;
+    if (!r->reset_queries) vkCmdResetQueryPool(f->cmd, f->queries, 0, QUERIES);
+    vkCmdWriteTimestamp(f->cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, f->queries, 0);
 }
 
 /* The frame-independent part of the stats, then publishes them. */
@@ -3801,7 +3869,7 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                    .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VK_CHECK(vkBeginCommandBuffer(cmd, &bi));
-    if (f->queries) vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, f->queries, 0);
+    start_gpu_time(r, f);
 
     int copied = 0;
     for (int b = 0; b < r->pool_blocks; b++) {
