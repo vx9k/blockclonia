@@ -89,6 +89,35 @@ static void test_skeleton_rest(void)
     CHECK(at[0] == 0.0f && at[1] == 0.0f && at[2] == 0.0f);
 }
 
+/* The abdomen and chest turn at the spine, behind the trunk's middle,
+ * while their flesh, the neck and the shoulders stay where the figure
+ * had them, on the middle. */
+static void test_skeleton_spine(void)
+{
+    float at[3] = {0};
+    for (int b = SK_ABDOMEN; b <= SK_CHEST; b++) {
+        skel_rest(b, at);
+        CHECK(fabsf(at[0]) < 1e-6f && fabsf(at[2] - SK_SPINE_Z) < 1e-6f);
+    }
+    skel_rest(SK_NECK, at);
+    CHECK(fabsf(at[2]) < 1e-6f);
+    skel_rest(SK_SCAPULA_L, at);
+    float r[3] = {0};
+    skel_rest(SK_SCAPULA_R, r);
+    CHECK(fabsf(at[2] - r[2]) < 1e-6f && r[2] < 0.0f);
+    int trunk = 0;
+    for (int i = 0; skel_flesh(i); i++) {
+        const sk_box *k = skel_flesh(i);
+        if (k->bone != SK_ABDOMEN && k->bone != SK_CHEST) continue;
+        skel_rest(k->bone, at);
+        CHECK(fabsf(at[2] + k->z) < 1e-6f && fabsf(k->x) < 1e-6f);
+        trunk++;
+    }
+    CHECK(trunk == 2);
+    /* Behind the middle, but inside the back's box. */
+    CHECK(SK_SPINE_Z > 0.03f && SK_SPINE_Z < 0.5f * skel_flesh(1)->d);
+}
+
 static float body_com(const sk_mass *m, int axis)
 {
     float sum = 0.0f, total = 0.0f;
@@ -257,6 +286,7 @@ void test_skeleton_all(void)
     test_skeleton_table();
     test_skeleton_mirror();
     test_skeleton_rest();
+    test_skeleton_spine();
     test_skeleton_masses();
     test_skeleton_segments();
     test_skeleton_body_mass();

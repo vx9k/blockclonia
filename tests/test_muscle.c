@@ -196,6 +196,97 @@ static void test_muscle_actions(void)
     mem_free(r);
 }
 
+/* The back's muscles from MyoTorso (tools/muscle_trunk.py), each side's
+ * mirrored: every erector and multifidus lump extends the spine where it
+ * crosses it, and the quadratus bends it toward its own side. */
+static void test_muscle_back(void)
+{
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 75.0f);
+    const int lumbar = link_of(r, SK_ABDOMEN, 0), chest = link_of(r, SK_CHEST, 0);
+    const int bend = link_of(r, SK_ABDOMEN, 2), chest_bend = link_of(r, SK_CHEST, 2);
+    int erectors = 0, quadratus = 0;
+    for (int m = 0; m < MU_SIDE; m++) {
+        const char *n = MUSCLE_DEFS[m].name;
+        int ql = !strncmp(n, "QL_", 3);
+        if (!ql && strncmp(n, "IL_", 3) && strncmp(n, "LTp", 3) && strncmp(n, "MF_", 3)) continue;
+        CHECK(MUSCLE_DEFS[m].cls == MU_TRUNK && MUSCLE_DEFS[m].fmax > 10.0f);
+        double lo = arm_about(r, m, lumbar), up = arm_about(r, m, chest);
+        if (ql) {
+            /* The right one: to the right, the chest's top toward -x,
+             * at the lumbar spine or, from the abdomen up, at the chest. */
+            int j = lo != 0.0 ? bend : chest_bend;
+            double side = arm_about(r, m, j);
+            CHECK(side < -0.02 && fabs(arm_about(r, m + MU_SIDE, j) + side) < 1e-6);
+            quadratus++;
+        } else {
+            CHECK(lo > 0.01 || (lo == 0.0 && up > 0.01));
+            CHECK(fabs(arm_about(r, m + MU_SIDE, lumbar) - lo) < 1e-6);
+            erectors++;
+        }
+    }
+    CHECK(erectors >= 10 && quadratus == 3);
+    mem_free(r);
+}
+
+/* The drive holds each joint's weight outright: what it adds to the
+ * torque is the moment of every bone the joint carries, at its centre of
+ * mass, as summed here by hand, scaled by what the muscles deliver. */
+static void test_muscle_weight(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 75.0f);
+    for (int k = 0; k < 3; k++) r->root[k] = k == 1 ? GROUND + 1.0 : 0.5;
+    r->q[link_of(r, SK_SHOULDER_R, 2)] = 80.0 * DEG; /* an arm out, the far side leaned */
+    r->q[link_of(r, SK_ABDOMEN, 0)] = -20.0 * DEG;
+    muscles *ms = mem_alloc(sizeof *ms);
+    muscle_init(ms);
+    muscle_cmd *c = mem_alloc(sizeof *c);
+    muscle_cmd_init(c);
+    double aim[RAG_LINKS] = {0}, passive[RAG_LINKS] = {0};
+    memcpy(aim, r->q, sizeof aim);
+    c->aim = aim;
+    c->drive = 0.0f;
+    muscle_step(ms, r, c, PHYS_DT);
+    memcpy(passive, r->tau, sizeof passive);
+    c->drive = 1.0f;
+    muscle_step(ms, r, c, PHYS_DT);
+    double (*pivot)[3] = mem_alloc(sizeof(double[RAG_LINKS][3])), (*axis)[3] = mem_alloc(sizeof(double[RAG_LINKS][3]));
+    double (*rot)[3][3] = mem_alloc(sizeof(double[SK_BONES][3][3])), (*at)[3] = mem_alloc(sizeof(double[SK_BONES][3]));
+    ragdoll_frames(r, pivot, axis, rot, at);
+    int heavy = 0;
+    for (int j = 0; j < r->links; j++) {
+        double t3[3] = {0};
+        for (int b = 0; b < SK_BONES; b++) {
+            int under = 0;
+            for (int p = b; p >= 0 && !under; p = skel_bone(p)->parent) under = p == r->bone[j];
+            if (!under) continue;
+            double cm[3] = {0}, w = (double)r->mass[b].mass * r->g;
+            for (int k = 0; k < 3; k++)
+                cm[k] = at[b][k] + rot[b][k][0] * (double)r->mass[b].com[0] + rot[b][k][1] * (double)r->mass[b].com[1] +
+                        rot[b][k][2] * (double)r->mass[b].com[2] - pivot[j][k];
+            t3[0] += cm[2] * w; /* cm x (0, -w, 0) */
+            t3[2] -= cm[0] * w;
+        }
+        double weigh = t3[0] * axis[j][0] + t3[1] * axis[j][1] + t3[2] * axis[j][2];
+        CHECK(fabs(r->tau[j] - passive[j] + ms->gain[j] * weigh) < 1e-6 * fmax(1.0, fabs(weigh)));
+        if (fabs(weigh) > 5.0 && ms->gain[j] > 0.9) heavy++;
+    }
+    /* The arm held out, the trunk leaned and what they rest on all bear
+     * real weight, and the muscles take it. */
+    CHECK(heavy >= 3);
+    mem_free(pivot);
+    mem_free(axis);
+    mem_free(rot);
+    mem_free(at);
+    mem_free(c);
+    mem_free(ms);
+    mem_free(r);
+    tw_free(&t);
+}
+
 /* A muscle's moment arm is minus the slope of its length with the joint,
  * wrapping surfaces and all, in poses across the joints' ranges. */
 static void test_muscle_arms(void)
@@ -707,6 +798,8 @@ void test_muscle_all(void)
     TEST_PART(test_muscle_fit);
     TEST_PART(test_muscle_actions);
     TEST_PART(test_muscle_arms);
+    TEST_PART(test_muscle_back);
+    TEST_PART(test_muscle_weight);
     TEST_PART(test_muscle_strength);
     TEST_PART(test_muscle_curves);
     TEST_PART(test_muscle_activation);
