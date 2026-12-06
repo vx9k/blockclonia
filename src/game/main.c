@@ -932,7 +932,8 @@ static void sound_body(game *g, double dt)
     const health *h = &g->hl;
     dvec3 feet = pl->pos;
     int step = (int)floorf(g->cam.stride / (float)MC_PI);
-    if (step != g->last_step && pl->on_ground && !pl->flying && g->cam.bob > 0.2f) {
+    /* A limp body tumbling along the ground takes no steps. */
+    if (step != g->last_step && pl->on_ground && !pl->flying && !g->lp.on && g->cam.bob > 0.2f) {
         float pace = (float)hypot(pl->vel.x, pl->vel.z) / (float)SPRINT_SPEED;
         sound_play(g->snd, SND_STEP, &feet, block_under(&g->w, pl), pl->sneaking ? 0.25f : 0.35f + 0.65f * pace);
     }

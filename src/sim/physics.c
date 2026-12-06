@@ -478,7 +478,10 @@ static void player_step(const physics *ph, player *p, const player_input *in)
 {
     const double dt = PHYS_DT;
     if (in->limp) {
+        /* The ragdoll's strikes are its own landings: a stale one here would
+         * be heard and felt every step until it lets go. */
         p->sprinting = p->sneaking = p->hit_wall = 0;
+        p->fall_speed = 0.0;
         return;
     }
     p->prev_pos = p->pos;
