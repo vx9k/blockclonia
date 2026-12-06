@@ -189,7 +189,9 @@ void auto_step(autonomic *a, const autonomic_input *in, double dt, uint32_t *vrn
     a->autoreg *= (float)exp(((double)(flow - 1.0f) - 0.2 * log((double)a->autoreg)) * dt / 5.0);
     a->autoreg = fminf(fmaxf(a->autoreg, 0.4f), 2.5f);
 
-    float period = fmaxf(a->t0 + a->eff_ts + a->eff_tv, 60.0f / 220.0f);
+    /* The body's own top rate is health.c's to apply; this only keeps the
+     * period a period. */
+    float period = fmaxf(a->t0 + a->eff_ts + a->eff_tv, 60.0f / 300.0f);
     float rate = 60.0f / period;
     /* A failing brainstem leaves a hypoxic sinus node slowing toward 40. */
     out->sa_rate = rate + (fminf(rate, 40.0f) - rate) * a->fail;

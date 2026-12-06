@@ -333,6 +333,8 @@ typedef struct health {
     float catechol;                   /* ng/mL of circulating adrenaline above the resting level */
     float surge;                      /* s left of an endogenous catecholamine surge */
     float surge_ng; /* ng/mL/s it releases */
+    float
+        sa_reserve; /* 0..1 the sinus node's reserve for a surge past base.hr_max: spent in seconds, back in minutes */
     int rhythm;
     float arrest_time;                /* s without circulation */
     float vf_coarse; /* 0..1: VF's amplitude, 1 when it starts, fading as the myocardium tires */

@@ -625,6 +625,66 @@ static void test_ecg_qt(void)
     mem_free(h);
 }
 
+/* The median of the last five per-second rates: what the sinus node
+ * keeps up, not one early beat's spike. */
+static float held_rate(const float *last)
+{
+    float v[5] = {0};
+    memcpy(v, last, sizeof v);
+    for (int i = 1; i < 5; i++)
+        for (int j = i; j > 0 && v[j] < v[j - 1]; j--) {
+            float x = v[j];
+            v[j] = v[j - 1];
+            v[j - 1] = x;
+        }
+    return v[2];
+}
+
+/* The sinus node's top rate is the body's own, damaged heart or not (it
+ * was cut to three quarters by a heart at 45%): the damaged heart pays
+ * in pressure instead. Adrenaline pushes it past only for seconds, at the
+ * cost of strain, and the reserve it spends comes back in minutes. */
+static void test_hr_ceiling(void)
+{
+    health_env e = calm_env();
+    e.speed = 7.0;
+    float held[2] = {0}, sbp[2] = {0};
+    for (int sick = 0; sick < 2; sick++) {
+        health *h = new_body(41);
+        if (sick) {
+            h->organ[ORG_HEART] = 0.45f;
+            h->stun = 0.5f;
+            h->scar = 0.5f;
+        }
+        float last[5] = {0};
+        for (int i = 0; i < 90; i++) {
+            live(h, &e, 1.0);
+            last[i % 5] = h->hr;
+            if (i >= 4) held[sick] = fmaxf(held[sick], held_rate(last));
+        }
+        sbp[sick] = h->sbp;
+        CHECK(held[sick] > 0.95f * h->base.hr_max && held[sick] < h->base.hr_max + 6.0f);
+        if (!sick) {
+            float strain0 = h->strain, peak = 0.0f;
+            h->surge = 30.0f;
+            h->surge_ng = 0.1f;
+            for (int i = 0; i < 60; i++) {
+                live(h, &e, 1.0);
+                last[i % 5] = h->hr;
+                if (i >= 4) peak = fmaxf(peak, held_rate(last));
+            }
+            CHECK(peak > h->base.hr_max + 5.0f && peak < 1.1f * h->base.hr_max);
+            CHECK(held_rate(last) < h->base.hr_max + 3.0f && h->sa_reserve < 0.2f && h->strain > strain0 + 0.1f);
+            e.speed = 0.0;
+            live(h, &e, 300.0);
+            CHECK(h->sa_reserve > 0.95f);
+            e.speed = 7.0;
+        }
+        mem_free(h);
+    }
+    CHECK(sbp[1] < sbp[0] - 30.0f);
+}
+
 void test_cardio_all(void)
 {
     TEST_PART(test_svt);
@@ -644,4 +704,5 @@ void test_cardio_all(void)
     TEST_PART(test_step_needs_time);
     TEST_PART(test_readout);
     TEST_PART(test_ecg_qt);
+    TEST_PART(test_hr_ceiling);
 }
