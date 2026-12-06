@@ -73,7 +73,7 @@ static void test_each_kind_persists(void)
          * turns pulseless or back to sinus): check them sooner. */
         int pulsed_rhythm = !strcmp(k->name, "afib") || !strcmp(k->name, "vtach") || !strcmp(k->name, "heart-block") ||
                             !strcmp(k->name, "av-block-1") || !strcmp(k->name, "wenckebach") ||
-                            !strcmp(k->name, "mobitz-2");
+                            !strcmp(k->name, "mobitz-2") || !strcmp(k->name, "flutter");
         double seconds = frost_kind || pulsed_rhythm ? 2.0 : 10.0;
         int part = k->part_kind == HDBG_ANY ? BP_CHEST : k->default_part;
         health_injure(h, i, part);
@@ -115,6 +115,7 @@ static void test_each_kind_persists(void)
         else if (!strcmp(k->name, "liver-failure")) ok = h->organ[ORG_LIVER] < 0.4f;
         else if (!strcmp(k->name, "kidney-failure")) ok = h->organ[ORG_KIDNEYS] < 0.3f;
         else if (!strcmp(k->name, "gut-damage")) ok = h->organ[ORG_GUT] < 0.5f;
+        else if (!strcmp(k->name, "wpw")) ok = h->base.accessory == 1;
         else ok = 0; /* an entry was added without teaching this test about it */
         CHECK(ok);
         mem_free(h);

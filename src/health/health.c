@@ -253,11 +253,12 @@ static const char *const RHYTHM_NAMES[RHYTHM_COUNT] = {"Sinus rhythm",
                                                        "Complete heart block",
                                                        "First-degree AV block",
                                                        "Second-degree AV block (Wenckebach)",
-                                                       "Second-degree AV block (Mobitz II)"};
+                                                       "Second-degree AV block (Mobitz II)",
+                                                       "Atrial flutter"};
 /* What a monitor prints under the heart rate: 12 characters at most. */
-static const char *const RHYTHM_SHORT[RHYTHM_COUNT] = {"SINUS",      "VF",           "ASYSTOLE", "AF",
-                                                       "VT",         "PULSELESS VT", "PEA",      "AV BLOCK III",
-                                                       "AV BLOCK I", "WENCKEBACH",   "MOBITZ II"};
+static const char *const RHYTHM_SHORT[RHYTHM_COUNT] = {"SINUS",      "VF",           "ASYSTOLE",  "AF",
+                                                       "VT",         "PULSELESS VT", "PEA",       "AV BLOCK III",
+                                                       "AV BLOCK I", "WENCKEBACH",   "MOBITZ II", "FLUTTER"};
 
 const char *health_rhythm_name(int rhythm) { return rhythm >= 0 && rhythm < RHYTHM_COUNT ? RHYTHM_NAMES[rhythm] : "?"; }
 const char *health_rhythm_short(int rhythm)
@@ -268,7 +269,7 @@ const char *health_rhythm_short(int rhythm)
 int health_rhythm_perfusing(int rhythm)
 {
     return rhythm == RHYTHM_SINUS || rhythm == RHYTHM_AF || rhythm == RHYTHM_VT || rhythm == RHYTHM_AVB3 ||
-           rhythm == RHYTHM_AVB1 || rhythm == RHYTHM_WENCK || rhythm == RHYTHM_MOBITZ2;
+           rhythm == RHYTHM_AVB1 || rhythm == RHYTHM_WENCK || rhythm == RHYTHM_MOBITZ2 || rhythm == RHYTHM_FLUTTER;
 }
 
 int health_rhythm_shockable(int rhythm) { return rhythm == RHYTHM_VF || rhythm == RHYTHM_PVT; }
@@ -448,6 +449,7 @@ void health_init_varied(health *h, uint32_t seed)
     h->vrng = hash32(s) | 1u; /* a stream of its own for the short-term wander */
     h->base.hr_max = 185.0f + 30.0f * frand_s(&s); /* drawn last: the earlier draws stay as they were */
     h->base.mass = 60.0f + 30.0f * frand_s(&s);
+    h->base.accessory = frand_s(&s) < 0.002f;
 
     h->hr = h->base.hr_rest;
     h->co = h->base.hr_rest * 75.0f / 1000.0f;
@@ -1353,6 +1355,14 @@ static float ecg_p(float t) { return t < -0.1f || t > 0.3f ? 0.0f : 0.15f * gaus
  * A beat that starts in the ventricle itself (ectopic, VT, an escape
  * below a block) spreads cell to cell: wide and bizarre, its T wave
  * turned against it. */
+/* The delta wave: the slurred start of a beat the accessory pathway began,
+ * before the node's impulse arrives and finishes it sharply. */
+static float ecg_delta(float t)
+{
+    if (t < 0.0f || t > 0.15f) return 0.0f;
+    return 0.35f * minf(t / 0.05f, 1.0f) * expf(-maxf(t - 0.05f, 0.0f) / 0.02f);
+}
+
 static float ecg_qrst(float t, float rr, int wide, float st_shift)
 {
     if (t < -0.1f || t > 1.2f) return 0.0f;
@@ -1389,9 +1399,21 @@ static void write_samples(health *h, const health_env *e, double dt, const float
         if (!h->dead && r != RHYTHM_VF && r != RHYTHM_ASYSTOLE) {
             double tv = ts >= c->t_vent ? c->t_vent : c->prev_vent;
             int ectopic = tv == c->t_vent && c->last_ectopic;
-            if (tv >= 0.0) ecg += ecg_qrst((float)(ts - tv), rr, wide || ectopic, st);
+            /* A beat the pathway began: in sinus the node's impulse joins it
+             * 0.05 s later (a delta wave, then a normal QRS); from flutter or
+             * AF the pathway carries all of it, wide. */
+            int pre = tv == c->t_vent && c->preexcited;
+            const int fast_atria = r == RHYTHM_AF || r == RHYTHM_FLUTTER;
+            if (tv >= 0.0 && pre && !fast_atria)
+                ecg += ecg_delta((float)(ts - tv)) + ecg_qrst((float)(ts - tv) - 0.05f, rr, 0, st);
+            else if (tv >= 0.0) ecg += ecg_qrst((float)(ts - tv), rr, wide || ectopic || pre, st);
             double ta = ts >= c->t_atria ? c->t_atria : h->atria_prev;
             if (ta >= 0.0 && cond_atria_on(r) > 0.0f) ecg += ecg_p((float)(ts - ta));
+            /* Flutter's sawtooth: each wave a slow fall and a sharp return. */
+            if (r == RHYTHM_FLUTTER && c->t_atria >= 0.0) {
+                double ph = fmod(ts - c->t_atria, COND_FLUTTER_CYCLE) / COND_FLUTTER_CYCLE;
+                ecg += 0.12f - 0.24f * (float)(ph < 0.0 ? ph + 1.0 : ph);
+            }
             /* AF's fibrillatory baseline. */
             if (r == RHYTHM_AF) ecg += 0.05f * sinf(37.7f * s + 0.8f * sinf(2.3f * s)) + 0.03f * sinf(51.0f * s);
         } else if (r == RHYTHM_VF && !h->dead) {
@@ -2440,12 +2462,13 @@ static float shock_success(const health *h, float joules)
     return fclamp(odds / (1.0f + odds), 0.01f, 0.97f);
 }
 
-/* Chance that a shock converts AF or VT to sinus: half of AF at 150 J,
- * more above (guidelines now start AF at 200 J or more), 70% of VT at
- * 150 J. */
+/* Chance that a shock converts AF, flutter or VT to sinus: half of AF at
+ * 150 J, more above (guidelines now start AF at 200 J or more), 70% of VT
+ * at 150 J; flutter, one organised circuit, 85% at 50 J. */
 static float cardiovert_success(int rhythm, float joules)
 {
     const float j = maxf(joules, 1.0f);
+    if (rhythm == RHYTHM_FLUTTER) return 0.95f / (1.0f + (17.0f / j) * (17.0f / j));
     if (rhythm == RHYTHM_AF) return 0.9f / (1.0f + (134.0f / j) * (134.0f / j));
     return 0.95f / (1.0f + (89.6f / j) * (89.6f / j));
 }
@@ -2503,7 +2526,8 @@ void health_shock(health *h, float joules)
                 stop_heart(h, RHYTHM_VF, AIRWAY_AIR);
                 h->cause = DEATH_CARDIAC;
             }
-        } else if (h->rhythm == RHYTHM_AF && frand(h) < cardiovert_success(RHYTHM_AF, joules)) {
+        } else if ((h->rhythm == RHYTHM_AF || h->rhythm == RHYTHM_FLUTTER) &&
+                   frand(h) < cardiovert_success(h->rhythm, joules)) {
             set_rhythm(h, RHYTHM_SINUS);
         }
     }
@@ -2757,14 +2781,20 @@ static void step_arrhythmia(health *h, int airway, float fdt, float beta)
     float block = 2e-4f * maxf(0.0f, h->ischemia - 1.0f) + 1e-3f * maxf(0.0f, h->potassium - 7.0f) +
                   (h->temp < 30.0f ? 3e-4f : 0.0f);
     float to_af = 0.0f, to_vt = 0.0f, to_vf = 0.0f, to_block = 0.0f, to_sinus = 0.0f, to_stop = 0.0f;
-    float to_avb1 = 0.0f, to_wenck = 0.0f, to_mobitz = 0.0f;
+    float to_avb1 = 0.0f, to_wenck = 0.0f, to_mobitz = 0.0f, to_flutter = 0.0f;
+    /* An accessory pathway passes fast atrial rhythms nearly unfiltered:
+     * past ~180 a minute the ventricles may fibrillate (the reason WPW can
+     * kill), and its own re-entry makes AF likelier to start. */
+    const int pathway = h->base.accessory;
+    const float through_pathway = pathway ? 1e-2f * ramp(h->hr, 180.0f, 240.0f) : 0.0f;
     int relax = RHYTHM_SINUS; /* where a block eases to once its cause has gone */
     switch (h->rhythm) {
     case RHYTHM_SINUS:
     case RHYTHM_AVB1:
         /* Stretched, irritable atria fibrillate first; cold below ~32 C
          * brings AF on by itself. */
-        to_af = 2e-4f * irr + (h->temp < 32.0f ? 3e-4f : 0.0f);
+        to_af = (pathway ? 4e-4f : 2e-4f) * irr + (h->temp < 32.0f ? 3e-4f : 0.0f);
+        to_flutter = 5e-5f * irr;
         to_vt = 5e-5f * irr;
         to_vf = 1e-5f * irr;
         /* A block mostly deepens a grade at a time, but hyperkalaemia or a
@@ -2778,6 +2808,13 @@ static void step_arrhythmia(health *h, int airway, float fdt, float beta)
             to_block = 0.5f * block;
             to_sinus = block <= 0.0f ? 1.0f / 900.0f : 0.0f;
         }
+        break;
+    case RHYTHM_FLUTTER:
+        /* Flutter outlasts a paroxysm of AF, and often breaks down into it. */
+        to_af = 1.0f / 900.0f;
+        to_vt = 5e-5f * irr;
+        to_vf = 1e-5f * irr + through_pathway;
+        to_sinus = irr < 0.3f && h->temp > 34.0f ? 1.0f / 600.0f : 0.0f;
         break;
     case RHYTHM_WENCK:
         /* A nodal block: it goes on to complete block only while the cause
@@ -2795,7 +2832,7 @@ static void step_arrhythmia(health *h, int airway, float fdt, float beta)
         break;
     case RHYTHM_AF:
         to_vt = 5e-5f * irr;
-        to_vf = 1e-5f * irr;
+        to_vf = 1e-5f * irr + through_pathway;
         /* Paroxysmal AF mostly converts by itself once the trigger is gone. */
         to_sinus = irr < 0.3f && h->temp > 34.0f ? 1.0f / 240.0f : 0.0f;
         break;
@@ -2818,14 +2855,15 @@ static void step_arrhythmia(health *h, int airway, float fdt, float beta)
         break;
     default: return;
     }
-    const float hazard[9] = {to_af, to_vt, to_vf, to_block, to_stop, to_sinus, to_avb1, to_wenck, to_mobitz};
-    const int next[9] = {RHYTHM_AF, RHYTHM_VT,   RHYTHM_VF,    RHYTHM_AVB3,   RHYTHM_ASYSTOLE,
-                         relax,     RHYTHM_AVB1, RHYTHM_WENCK, RHYTHM_MOBITZ2};
+    const float hazard[10] = {to_af,    to_vt,   to_vf,    to_block,  to_stop,
+                              to_sinus, to_avb1, to_wenck, to_mobitz, to_flutter};
+    const int next[10] = {RHYTHM_AF, RHYTHM_VT,   RHYTHM_VF,    RHYTHM_AVB3,    RHYTHM_ASYSTOLE,
+                          relax,     RHYTHM_AVB1, RHYTHM_WENCK, RHYTHM_MOBITZ2, RHYTHM_FLUTTER};
     float sum = 0.0f;
-    for (int i = 0; i < 9; i++) sum += hazard[i];
+    for (int i = 0; i < 10; i++) sum += hazard[i];
     if (sum <= 0.0f) return;
     float u = frand(h), acc = 0.0f;
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 10; i++) {
         acc += hazard[i] * fdt;
         if (u >= acc) continue;
         if (health_rhythm_perfusing(next[i])) set_rhythm(h, next[i]);
@@ -3349,7 +3387,7 @@ void health_step(health *h, const health_env *e, double dt)
                 1.5f * beta * beta + (h->lactate > 10.0f ? 3.5f : 0.0f) +
                 (h->organ[ORG_KIDNEYS] < 0.15f ? 4.0f : 0.0f) + (h->temp < 32.0f ? 3.5f : 0.0f) +
                 minf(1.4f * h->strain, 14.0f) + 2.0f * h->stun + 6.0f * h->scar;
-    conduction_input ki = {sa, ao.av_delay, irr, h->rhythm};
+    conduction_input ki = {sa, ao.av_delay, irr, h->rhythm, h->base.accessory};
     double ta_old = h->cond.t_atria;
     /* Ectopic timing is beat-to-beat variability: on its own stream, so a
      * change in heart rate never reshuffles the rolls for injuries. */
@@ -3798,6 +3836,8 @@ const health_debug_kind HEALTH_DEBUG_KINDS[HEALTH_DEBUG_COUNT] = {
     {"av-block-1", "AV block (first degree)", HDBG_SYSTEMIC, BP_HEAD, ORG_HEART},
     {"wenckebach", "AV block (Wenckebach)", HDBG_SYSTEMIC, BP_HEAD, ORG_HEART},
     {"mobitz-2", "AV block (Mobitz II)", HDBG_SYSTEMIC, BP_HEAD, ORG_HEART},
+    {"flutter", "Atrial flutter", HDBG_SYSTEMIC, BP_HEAD, ORG_HEART},
+    {"wpw", "Accessory pathway (WPW)", HDBG_SYSTEMIC, BP_HEAD, ORG_HEART},
 };
 
 int health_debug_find(const char *name)
@@ -3912,6 +3952,11 @@ void health_injure(health *h, int kind, int part)
     case 38: set_rhythm(h, RHYTHM_AVB1); break;
     case 39: set_rhythm(h, RHYTHM_WENCK); break;
     case 40: set_rhythm(h, RHYTHM_MOBITZ2); break;
+    case 41: set_rhythm(h, RHYTHM_FLUTTER); break;
+    case 42:
+        h->base.accessory = 1;
+        health_log(h, "Debug: accessory pathway (WPW)");
+        break;
     default: break;
     }
 }
@@ -4177,6 +4222,9 @@ int health_organ_status(const health *h, int organ, char *buf, size_t n)
             sev = sev > 1 ? sev : 1;
         } else if (h->rhythm == RHYTHM_AF) {
             s = "irregular (AF)";
+            sev = sev > 2 ? sev : 2;
+        } else if (h->rhythm == RHYTHM_FLUTTER) {
+            s = "flutter";
             sev = sev > 2 ? sev : 2;
         } else if (h->ischemia > 1.0f) {
             s = "ischaemic";

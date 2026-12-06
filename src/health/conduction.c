@@ -24,13 +24,16 @@ void cond_init(conduction *k)
     k->t_atria = k->t_vent = k->prev_vent = -1.0;
     k->pending_av = k->pending_ect = k->esc_ref = -1.0;
     k->next_af = k->next_own = -1.0;
+    k->ap_free = -1.0;
     k->rhythm = -1;
     k->sa_phase = 0.98f;
 }
 
 float cond_atria_on(int rhythm)
 {
-    return (rhythm == RHYTHM_AF || rhythm == RHYTHM_VF || rhythm == RHYTHM_ASYSTOLE) ? 0.0f : 1.0f;
+    /* Flutter's atria beat 300 times a minute, too fast to fill and push. */
+    return (rhythm == RHYTHM_AF || rhythm == RHYTHM_FLUTTER || rhythm == RHYTHM_VF || rhythm == RHYTHM_ASYSTOLE) ? 0.0f
+                                                                                                                 : 1.0f;
 }
 
 float cond_vent_on(int rhythm)
@@ -41,7 +44,10 @@ float cond_vent_on(int rhythm)
     return (rhythm == RHYTHM_VF || rhythm == RHYTHM_ASYSTOLE) ? 0.0f : 1.0f;
 }
 
-static int sinus_node_runs(int r) { return r != RHYTHM_AF && r != RHYTHM_ASYSTOLE && r != RHYTHM_VF; }
+static int sinus_node_runs(int r)
+{
+    return r != RHYTHM_AF && r != RHYTHM_FLUTTER && r != RHYTHM_ASYSTOLE && r != RHYTHM_VF;
+}
 static int own_focus(int r) { return r == RHYTHM_VT || r == RHYTHM_PVT || r == RHYTHM_VF; }
 
 /* s a ventricle can't fire again after a beat. Its action potential
@@ -61,6 +67,7 @@ static int fire_vent(conduction *k, double t, int ectopic, int force)
     k->t_vent = t;
     k->esc_ref = t;
     k->last_ectopic = ectopic;
+    k->preexcited = 0;
     k->beats++;
     return 1;
 }
@@ -89,16 +96,34 @@ static double av_delay(conduction *k, const conduction_input *in, uint32_t *rng)
     }
 }
 
-/* An atrial impulse at t reaches the AV node. */
-static void atrial_impulse(conduction *k, const conduction_input *in, double t, double recovery, uint32_t *rng)
+/* An atrial impulse at t reaches the AV node, and the accessory pathway
+ * if there is one; node 0 where the node takes it no further (flutter's
+ * blocked waves). The ventricles take whichever path is quicker: the
+ * pathway does not hold an impulse back as the node does, so it gets there
+ * first (the short PR and the delta wave of pre-excitation), and it passes
+ * whatever finds it recovered, however fast the atria go. */
+static void atrial_impulse(conduction *k, const conduction_input *in, double t, double recovery, int node,
+                           uint32_t *rng)
 {
     k->t_atria = t;
     if (in->rhythm == RHYTHM_AVB3 || own_focus(in->rhythm)) return;
-    if (t < k->av_free || k->pending_av >= 0.0) return;
-    double d = av_delay(k, in, rng);
+    if (k->pending_av >= 0.0) return;
+    double d = -1.0;
+    if (node && t >= k->av_free) {
+        d = av_delay(k, in, rng);
+        if (d >= 0.0) k->av_free = t + recovery;
+    }
+    int pre = 0;
+    if (in->accessory && t >= k->ap_free) {
+        k->ap_free = t + COND_AP_REFRACTORY;
+        if (d < 0.0 || COND_AP_DELAY < d) {
+            d = COND_AP_DELAY;
+            pre = 1;
+        }
+    }
     if (d < 0.0) return;
     k->pending_av = t + d;
-    k->av_free = t + recovery;
+    k->pending_pre = pre;
 }
 
 int cond_step(conduction *k, const conduction_input *in, double t, double dt, uint32_t *rng)
@@ -111,7 +136,8 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
         k->rhythm = r;
         k->pending_av = -1.0;
         k->next_own = own_focus(r) ? t : -1.0;
-        k->next_af = r == RHYTHM_AF ? t : -1.0;
+        k->next_af = r == RHYTHM_AF || r == RHYTHM_FLUTTER ? t : -1.0;
+        k->fl_n = 0;
         k->wb_n = 0;
         k->wb_len = 3;
     }
@@ -140,7 +166,7 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
             if (at >= k->pending_ect) t_ect = at;
         }
         int escapes = r == RHYTHM_SINUS || r == RHYTHM_AF || r == RHYTHM_AVB3 || r == RHYTHM_PEA || r == RHYTHM_AVB1 ||
-                      r == RHYTHM_WENCK || r == RHYTHM_MOBITZ2;
+                      r == RHYTHM_WENCK || r == RHYTHM_MOBITZ2 || r == RHYTHM_FLUTTER;
         double t_esc = escapes ? k->esc_ref + 60.0 / COND_ESCAPE_RATE : 1e300;
 
         double te = fmin(fmin(fmin(t_sa, t_af), fmin(t_av, t_own)), fmin(t_ect, t_esc));
@@ -151,17 +177,33 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
 
         if (te == t_sa) {
             k->sa_phase = 0.0f;
-            atrial_impulse(k, in, te, AV_REFRACTORY, rng);
+            atrial_impulse(k, in, te, AV_REFRACTORY, 1, rng);
+        } else if (te == t_af && r == RHYTHM_FLUTTER) {
+            /* The node passes every second flutter wave, every fourth once
+             * vagal tone slows its recovery past two cycles. A wave it blocks
+             * still runs partway in and leaves it refractory (concealed
+             * conduction), so the odd ratios are rare. */
+            int ratio = COND_FLUTTER_AV * 70.0 / rate <= 2.0 * COND_FLUTTER_CYCLE ? 2 : 4;
+            if (++k->fl_n >= ratio) k->fl_n = 0;
+            atrial_impulse(k, in, te, 0.0, k->fl_n == 0, rng);
+            k->next_af = te + COND_FLUTTER_CYCLE;
         } else if (te == t_af) {
             /* Fibrillating atria hit the AV node 350-600 times a minute; it
              * passes whichever finds it recovered, and sympathetic tone
              * shortens its recovery. */
             double recovery = (0.30 + 0.15 * urand(rng)) * sqrt(70.0 / rate);
-            atrial_impulse(k, in, te, recovery, rng);
+            atrial_impulse(k, in, te, recovery, 1, rng);
             k->next_af = te + 60.0 / (350.0 + 250.0 * urand(rng));
         } else if (te == t_av) {
             k->pending_av = -1.0;
-            fired += fire_vent(k, te, 0, 0);
+            if (fire_vent(k, te, 0, 0)) {
+                fired++;
+                k->preexcited = k->pending_pre;
+                /* The beat runs back up whichever path did not carry it and
+                 * leaves it refractory, so the two don't take turns. */
+                if (k->preexcited) k->av_free = fmax(k->av_free, te + AV_REFRACTORY);
+                else if (in->accessory) k->ap_free = fmax(k->ap_free, te + COND_AP_REFRACTORY);
+            }
         } else if (te == t_own) {
             if (r == RHYTHM_VF) {
                 fired += fire_vent(k, te, 0, 1);

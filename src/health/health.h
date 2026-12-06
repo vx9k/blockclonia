@@ -74,7 +74,8 @@ typedef enum { FX_NONE, FX_CLOSED, FX_OPEN } fracture_kind;
  * block with a slow ventricular escape rhythm; the three before it are
  * its milder grades: every impulse through but slowly (first degree),
  * slower each beat until one is dropped (Wenckebach), or dropped without
- * warning (Mobitz II). */
+ * warning (Mobitz II). RHYTHM_FLUTTER is atrial flutter: the atria
+ * circling at 300 a minute, the AV node passing every second or fourth. */
 typedef enum {
     RHYTHM_SINUS,
     RHYTHM_VF,
@@ -87,6 +88,7 @@ typedef enum {
     RHYTHM_AVB1,
     RHYTHM_WENCK,
     RHYTHM_MOBITZ2,
+    RHYTHM_FLUTTER,
     RHYTHM_COUNT
 } rhythm_kind;
 typedef enum { AIRWAY_AIR, AIRWAY_WATER, AIRWAY_BLOCKED } airway_state;
@@ -271,6 +273,7 @@ typedef struct {
     float hr_max;       /* bpm, the sinus node's fastest: 185..215, mean 200 (no aging) */
     float mass;         /* kg, the whole body: 60..90, mean 75, at a fixed 1.75 m (skel_masses) */
     int vary;
+    int accessory;      /* born with an accessory pathway beside the AV node (Wolff-Parkinson-White): 1 in 500 */
 } health_baseline;
 
 /* How the body is held, as the circulation feels it: m above the heart of
@@ -651,7 +654,7 @@ typedef struct {
 } health_debug_kind;
 
 extern const health_debug_kind HEALTH_DEBUG_KINDS[];
-#define HEALTH_DEBUG_COUNT 41
+#define HEALTH_DEBUG_COUNT 43
 
 /* The debug menu's targets: the seven body parts, then the six organs,
  * then the whole body. Each entry is listed under every target it fits:
