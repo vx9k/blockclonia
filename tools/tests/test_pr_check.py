@@ -168,7 +168,7 @@ class Renames(unittest.TestCase):
     one_file = staticmethod(Counting.one_file)
 
     def test_swaps_finds_only_names(self):
-        self.assertEqual(pr_check.swaps('MC_PI * r', 'HM_PI * r', True), {('MC_PI', 'HM_PI')})
+        self.assertEqual(pr_check.swaps('OLD_PI * r', 'NEW_PI * r', True), {('OLD_PI', 'NEW_PI')})
         self.assertEqual(pr_check.swaps('f(a, b);', 'g(a, b);', True), {('f', 'g')})
         self.assertEqual(pr_check.swaps('x = 1;', 'x  =  1;', True), set())
 
@@ -186,17 +186,17 @@ class Renames(unittest.TestCase):
         self.assertEqual(pr_check.swaps('x = old', 'x = new', False), {('old', 'new')})
 
     def test_name_swaps_pairs_lines_of_one_for_one_hunks(self):
-        diff = self.one_file('src/a.c', '@@ -1 +1 @@\n-MC_A(x);\n+HM_A(x);\n',
-                             '@@ -5,2 +5 @@\n-MC_B(x);\n-y;\n+HM_B(x);\n')
-        self.assertEqual(pr_check.name_swaps(diff), {('MC_A', 'HM_A')})
+        diff = self.one_file('src/a.c', '@@ -1 +1 @@\n-OLD_A(x);\n+NEW_A(x);\n',
+                             '@@ -5,2 +5 @@\n-OLD_B(x);\n-y;\n+NEW_B(x);\n')
+        self.assertEqual(pr_check.name_swaps(diff), {('OLD_A', 'NEW_A')})
 
     @staticmethod
     def trees(before, after):
         return (lambda names: names & before), (lambda names: names & after)
 
     def test_a_rename_throughout_is_kept(self):
-        before, after = self.trees({'MC_A', 'x'}, {'HM_A', 'x'})
-        self.assertEqual(pr_check.renames({('MC_A', 'HM_A')}, before, after), {('MC_A', 'HM_A')})
+        before, after = self.trees({'OLD_A', 'x'}, {'NEW_A', 'x'})
+        self.assertEqual(pr_check.renames({('OLD_A', 'NEW_A')}, before, after), {('OLD_A', 'NEW_A')})
 
     def test_an_old_name_still_used_is_not_a_rename(self):
         before, after = self.trees({'f', 'g'}, {'f', 'g'})
@@ -214,9 +214,9 @@ class Renames(unittest.TestCase):
         self.assertEqual(pr_check.renames({('a', 'c'), ('b', 'c')}, before, after), set())
 
     def test_renamed_lines_add_nothing_and_others_still_count(self):
-        diff = self.one_file('src/a.c', '@@ -1,3 +1,3 @@\n-MC_A(x);\n-MC_A(1);\n-f(x);\n'
-                             '+HM_A(x);\n+HM_A(2);\n+g(x);\n')
-        renamed = {('MC_A', 'HM_A')}
+        diff = self.one_file('src/a.c', '@@ -1,3 +1,3 @@\n-OLD_A(x);\n-OLD_A(1);\n-f(x);\n'
+                             '+NEW_A(x);\n+NEW_A(2);\n+g(x);\n')
+        renamed = {('OLD_A', 'NEW_A')}
         self.assertEqual(pr_check.new_lines(diff, renamed), {'src/a.c': [2, 3]})
         self.assertEqual(pr_check.new_lines(diff), {'src/a.c': [1, 2, 3]})
 
@@ -284,13 +284,13 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(self.run_check('style: format a'), (0, '0 test lines, 0 code lines\n', ''))
 
     def test_a_name_renamed_throughout_adds_no_code_lines(self):
-        self.write('src/a.c', '#define MC_PI 3.14\nfloat f(float r) { return MC_PI * r; }\n')
-        self.write('src/b.c', 'float g(float r) { return MC_PI * r * r; }\n')
+        self.write('src/a.c', '#define OLD_PI 3.14\nfloat f(float r) { return OLD_PI * r; }\n')
+        self.write('src/b.c', 'float g(float r) { return OLD_PI * r * r; }\n')
         self.base = self.commit()
-        self.write('src/a.c', '#define HM_PI 3.14\nfloat f(float r) { return HM_PI * r; }\n')
-        self.write('src/b.c', 'float g(float r) { return HM_PI * r * r; }\n')
+        self.write('src/a.c', '#define NEW_PI 3.14\nfloat f(float r) { return NEW_PI * r; }\n')
+        self.write('src/b.c', 'float g(float r) { return NEW_PI * r * r; }\n')
         self.commit()
-        self.assertEqual(self.run_check('refactor: rename MC_PI'), (0, '0 test lines, 0 code lines\n', ''))
+        self.assertEqual(self.run_check('refactor: rename OLD_PI'), (0, '0 test lines, 0 code lines\n', ''))
 
     def test_a_rename_that_leaves_the_old_name_counts(self):
         self.write('src/a.c', 'int f(void);\nint g(void);\nint h(void) { return f(); }\n')
