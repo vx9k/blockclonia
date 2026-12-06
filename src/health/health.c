@@ -532,13 +532,6 @@ static void chest_injury(health *h, float s)
         h->organ[ORG_HEART] = maxf(0.0f, h->organ[ORG_HEART] - heart);
         health_log(h, "Heart contusion");
     }
-    /* Commotio cordis: a blow over the heart at the wrong moment. */
-    if (s > 0.25f && s < 0.7f && frand(h) < 0.03f && h->rhythm == RHYTHM_SINUS) {
-        h->rhythm = RHYTHM_VF;
-        h->vf_coarse = 1.0f;
-        h->cause = DEATH_CARDIAC;
-        health_log(h, "Chest blow stopped the heart (commotio cordis)");
-    }
     if (s > 0.8f) p->internal += 30.0f * (s - 0.8f) / 0.2f * frand(h);
 }
 
@@ -632,6 +625,44 @@ void health_blunt(health *h, int part, double dv)
     }
 }
 
+/* Commotio cordis (Link et al. 1998 and 2003, CREDITS.md): in swine, a
+ * baseball-sized blow over the heart started VF in 68% of impacts at 40
+ * mph (17.9 m/s), 7% at 25, fewer again at 50 and none at 20; the pressure
+ * spike it raises in the ventricle has to fall in a band. Modelled as a
+ * bell over the log of the speed, scaled by how hard the object is (soft
+ * balls carried the least risk). */
+#define COMMOTIO_V 17.9
+#define COMMOTIO_P 0.68
+#define COMMOTIO_SPREAD 0.32   /* in ln(speed): 7% at 25 mph as measured, under 1% at 20 */
+#define COMMOTIO_OVER_HEART 0.5 /* share of chest blows that land over the heart's outline */
+
+static void stop_heart(health *h, int rhythm, int airway);
+
+double health_commotio_risk(double speed, double hardness)
+{
+    if (speed <= 0.0 || hardness <= 0.0) return 0.0;
+    double z = log(speed / COMMOTIO_V) / COMMOTIO_SPREAD;
+    return COMMOTIO_P * fmin(hardness, 1.0) * exp(-z * z);
+}
+
+/* s after the R wave of the T wave's peak, as the ECG draws it. */
+static float t_peak(const health *h) { return 0.04f + 0.25f * sqrtf(60.0f / maxf(h->hr, 1.0f)); }
+
+int health_chest_blow(health *h, double speed, double hardness)
+{
+    if (h->dead || !health_rhythm_perfusing(h->rhythm) || h->rhythm == RHYTHM_VT) return 0;
+    /* Only 10 to 30 ms before the T wave's peak, when part of the
+     * ventricle has recovered and part has not: no other moment of the
+     * cycle started VF. */
+    float since = (float)(h->t - h->last_r), peak = t_peak(h);
+    if (since < peak - 0.03f || since > peak - 0.01f) return 0;
+    if ((double)frand(h) >= COMMOTIO_OVER_HEART || (double)frand(h) >= health_commotio_risk(speed, hardness)) return 0;
+    stop_heart(h, RHYTHM_VF, AIRWAY_AIR);
+    h->cause = DEATH_CARDIAC;
+    health_log(h, "Chest blow stopped the heart (commotio cordis)");
+    return 1;
+}
+
 void health_struck(health *h, double mass, double speed, double height, double softness)
 {
     if (h->dead || mass <= 0.0 || speed <= 0.0) return;
@@ -660,7 +691,10 @@ void health_struck(health *h, double mass, double speed, double height, double s
         }
         break;
     }
-    case BP_CHEST: chest_injury(h, SEV(100.0, 10000.0)); break;
+    case BP_CHEST:
+        health_chest_blow(h, speed, 1.0 - softness);
+        chest_injury(h, SEV(100.0, 10000.0));
+        break;
     case BP_ABDOMEN: abdomen_injury(h, SEV(100.0, 8000.0)); break;
     default: limb_injury(h, part, SEV(50.0, 3000.0)); break;
     }

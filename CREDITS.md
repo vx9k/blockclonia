@@ -75,6 +75,27 @@ implements the method, not for work that was only read.
   *Archives of Internal Medicine* 146(6):1169–1171, 1986.
   <https://doi.org/10.1001/archinte.1986.00360180179026>. About 8.5 bpm
   of heart rate per degree of fever. `src/health/health.c`.
+- Mark S. Link, Paul J. Wang, Natesa G. Pandian, Saroja Bharati, James E.
+  Udelson, Man-Young Lee, Mark A. Vecchiotti, Brian A. VanderBrink,
+  Gianluca Mirra, Barry J. Maron and N. A. Mark Estes III, "An
+  experimental model of sudden death due to low-energy chest-wall impact
+  (commotio cordis)", *New England Journal of Medicine*
+  338(25):1805–1811, 1998. <https://doi.org/10.1056/NEJM199806183382504>.
+  VF only from blows 15–30 ms before the T wave's peak, and less from
+  softer balls: commotio cordis's window and hardness.
+  `src/health/health.c`, `tests/test_cardio.c`.
+- Mark S. Link, Barry J. Maron, Paul J. Wang, Brian A. VanderBrink, Wei
+  Zhu and N. A. Mark Estes III, "Upper and lower limits of vulnerability
+  to sudden arrhythmic death with chest-wall impact (commotio cordis)",
+  *Journal of the American College of Cardiology* 41(1):99–104, 2003.
+  <https://doi.org/10.1016/s0735-1097(02)02669-4>. VF in 68% of blows at
+  40 mph, 7% at 25, none at 20 and fewer at 50 and above: commotio
+  cordis's speed curve. `src/health/health.c`, `tests/test_cardio.c`.
+- Timothy J. Walilko, David C. Viano and Cynthia A. Bir, "Biomechanics of
+  the head for Olympic boxer punches to the face", *British Journal of
+  Sports Medicine* 39(10):710–719, 2005.
+  <https://doi.org/10.1136/bjsm.2004.014126>. Punches arriving at 9.14
+  (SD 2.06) m/s: the speed of a blow with the fist. `src/game/combat.c`.
 - Ian G. Stiell, Robert G. Walker, Lisa P. Nesbitt, Fred W. Chapman,
   Donna Cousineau, James Christenson, Paul Bradford, Sunil Sookram, Ross
   Berringer, Paula Lank and George A. Wells, "BIPHASIC Trial: a randomized

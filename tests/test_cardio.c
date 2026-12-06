@@ -241,6 +241,58 @@ static void test_stroke(void)
     CHECK(stroke);
 }
 
+/* Commotio cordis follows Link et al.'s swine: most likely at 40 mph,
+ * rare at 20, less again at 50, less from a softer object; a fist at a
+ * boxer's speed almost never does it. */
+static void test_commotio_risk(void)
+{
+    const double mph = 0.44704;
+    double peak = health_commotio_risk(40.0 * mph, 1.0);
+    CHECK(fabs(peak - 0.68) < 0.01);
+    CHECK(health_commotio_risk(20.0 * mph, 1.0) < 0.02);
+    CHECK(fabs(health_commotio_risk(25.0 * mph, 1.0) - 0.07) < 0.02);
+    double r30 = health_commotio_risk(30.0 * mph, 1.0), r50 = health_commotio_risk(50.0 * mph, 1.0);
+    CHECK(r30 > 0.2 && r30 < peak && r50 > 0.1 && r50 < peak);
+    CHECK(fabs(health_commotio_risk(40.0 * mph, 0.5) - 0.5 * peak) < 1e-9);
+    CHECK(health_commotio_risk(0.0, 1.0) == 0.0 && health_commotio_risk(17.9, 0.0) == 0.0);
+    CHECK(health_commotio_risk(9.14, 0.5) < 0.01);
+}
+
+/* A blow lands at `since` s after the last R wave; how many of n healthy
+ * bodies it stops. */
+static int commotio_stops(double since_from_peak, int n)
+{
+    health_env e = calm_env();
+    int stopped = 0;
+    for (int i = 0; i < n; i++) {
+        health *h = new_body((uint32_t)(500 + i));
+        live(h, &e, 1.0);
+        double peak = 0.04 + 0.25 * sqrt(60.0 / fmax((double)h->hr, 1.0));
+        h->last_r = h->t - (peak + since_from_peak);
+        int hit = health_chest_blow(h, 17.9, 1.0);
+        CHECK(hit == (h->rhythm == RHYTHM_VF));
+        if (hit) {
+            CHECK(!health_rhythm_perfusing(h->rhythm) && h->cause == DEATH_CARDIAC);
+            /* An arrested heart has no beat left to catch. */
+            CHECK(health_chest_blow(h, 17.9, 1.0) == 0);
+        }
+        stopped += hit;
+        mem_free(h);
+    }
+    return stopped;
+}
+
+/* Only the moment 10 to 30 ms before the T wave's peak is vulnerable:
+ * there half the blows land over the heart and 68% of those stop it. */
+static void test_commotio_window(void)
+{
+    int in = commotio_stops(-0.02, 200);
+    CHECK(in > 45 && in < 95);
+    CHECK(commotio_stops(-0.05, 60) == 0);
+    CHECK(commotio_stops(0.0, 60) == 0);
+    CHECK(commotio_stops(0.3, 60) == 0);
+}
+
 void test_cardio_all(void)
 {
     TEST_PART(test_calm_and_exercise);
@@ -249,4 +301,6 @@ void test_cardio_all(void)
     TEST_PART(test_hypotension_strain);
     TEST_PART(test_rhythm_mechanics);
     TEST_PART(test_stroke);
+    TEST_PART(test_commotio_risk);
+    TEST_PART(test_commotio_window);
 }
