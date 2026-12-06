@@ -347,6 +347,9 @@ static void test_list(void)
 static void test_help(void)
 {
     CHECK(RUN("--help") == OPTIONS_DONE);
+    /* The game's name heads the page and its last line. */
+    CHECK(strncmp(g_run.out, "hemalith ", 9) == 0 && HAS(g_run.out, ": a voxel sandbox with real physics"));
+    CHECK(HAS(g_run.out, "the rest: hemalith --list\n"));
     for (int i = 0; i < options_count(); i++) {
         char want[48] = {0};
         snprintf(want, sizeof want, "  %s", options_name(i));
