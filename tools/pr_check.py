@@ -3,6 +3,7 @@
 asks for (it becomes the merge's subject on main and the changelog line), and
 at least one added line of tests for every added line of code."""
 import argparse
+from collections import defaultdict
 from pathlib import PurePosixPath
 import re
 import subprocess
@@ -81,11 +82,23 @@ def squeeze(text):
     return LOOSE_SPACE.sub('', SPACE.sub(' ', text))
 
 
-def new_lines(diff):
-    """Like added_lines, without the lines of C files that only change layout:
-    a hunk that only reformats (reindents, joins or splits lines), and lines
-    that only move within their file (includes put in order). Python's
-    indentation is its syntax, so Python lines always count."""
+# A name: a word that starts with a letter or underscore and is not the tail
+# of a number (`0x9E37u`, `1.0f`).
+NAME = re.compile(r'(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*')
+
+
+def swaps(old, new, layout):
+    """The names that differ between two lines that are otherwise the same,
+    as (old, new) pairs, or None when anything else differs."""
+    if layout:
+        old, new = squeeze(old), squeeze(new)
+    if NAME.sub('\0', old) != NAME.sub('\0', new):
+        return None
+    return {(a, b) for a, b in zip(NAME.findall(old), NAME.findall(new)) if a != b}
+
+
+def hunks_of(diff):
+    """(path, first new line, removed lines, added lines) per hunk."""
     hunks, path, current = [], None, None
     for line in diff.splitlines():
         if line.startswith('+++ '):
@@ -98,6 +111,43 @@ def new_lines(diff):
             hunks.append(current)
         elif current and line[:1] in '+-':
             current[2 if line[0] == '-' else 3].append(line[1:])
+    return hunks
+
+
+def name_swaps(diff):
+    """Every (old, new) name pair in the lines a hunk changes one for one."""
+    pairs = set()
+    for path, _, old, new in hunks_of(diff):
+        if len(old) == len(new):
+            for a, b in zip(old, new):
+                pairs |= swaps(a, b, path.endswith(C_SUFFIXES)) or set()
+    return pairs
+
+
+def renames(pairs, found_before, found_after):
+    """The pairs that rename a name throughout: each old name has one new
+    name and each new name one old, the old name is gone afterwards and the
+    new one was not there before. Calling another function that already
+    exists, or keeping the old one beside the new, is a change of code.
+    `found_before(names)` and `found_after(names)` give the names a tree
+    holds."""
+    to, back = defaultdict(set), defaultdict(set)
+    for a, b in pairs:
+        to[a].add(b)
+        back[b].add(a)
+    pairs = {(a, b) for a, b in pairs if len(to[a]) == 1 and len(back[b]) == 1}
+    kept = found_after({a for a, _ in pairs})
+    taken = found_before({b for _, b in pairs})
+    return {(a, b) for a, b in pairs if a not in kept and b not in taken}
+
+
+def new_lines(diff, renamed=frozenset()):
+    """Like added_lines, without the lines that only rename names (pairs in
+    `renamed`) and the lines of C files that only change layout: a hunk that
+    only reformats (reindents, joins or splits lines), and lines that only
+    move within their file (includes put in order). Python's indentation is
+    its syntax, so Python layout always counts."""
+    hunks = hunks_of(diff)
 
     def reformatted(path, old, new):
         return path.endswith(C_SUFFIXES) and old and squeeze('\n'.join(old)) == squeeze('\n'.join(new))
@@ -107,9 +157,13 @@ def new_lines(diff):
     for path, _, old, _ in hunks:
         removed.setdefault(path, []).extend(squeeze(text) for text in old)
     added = {}
-    for path, start, _, new in hunks:
+    for path, start, old, new in hunks:
         layout = path.endswith(C_SUFFIXES)
         for number, text in enumerate(new, start):
+            if len(old) == len(new):
+                swapped = swaps(old[number - start], text, layout)
+                if swapped and swapped <= renamed:
+                    continue
             if layout and squeeze(text) in removed[path]:
                 removed[path].remove(squeeze(text))
                 continue
@@ -164,7 +218,19 @@ def main(argv, cwd=None):
         with open(root / path, encoding='utf-8', errors='replace') as file:
             return file.read()
 
-    tests, code, untestable = count(new_lines(diff), read)
+    def names_in(commit):
+        def found(names):
+            if not names:
+                return set()
+            patterns = [arg for name in sorted(names) for arg in ('-e', name)]
+            grep = subprocess.run(['git', 'grep', '-I', '-o', '-h', '-w', '-F', *patterns, commit], cwd=cwd,
+                                  capture_output=True, text=True)
+            return {line.rsplit(':', 1)[-1] for line in grep.stdout.splitlines()} & names
+        return found
+
+    before = git('merge-base', args.base, 'HEAD').strip()
+    renamed = renames(name_swaps(diff), names_in(before), names_in('HEAD'))
+    tests, code, untestable = count(new_lines(diff, renamed), read)
     exempt = f', {untestable} in modules only a window, GPU or audio device runs' if untestable else ''
     print(f'{tests} test lines, {code} code lines{exempt}')
     problems = [p for p in (title_problem(args.title), ratio_problem(tests, code)) if p]
