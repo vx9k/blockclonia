@@ -1,5 +1,6 @@
 #include "health.h"
 #include "block.h"
+#include "chance.h"
 #include "mem.h"
 #include "wire.h"
 
@@ -124,31 +125,11 @@ static const float BREAK_N[BP_COUNT] = {6000.0f, 3500.0f, 4000.0f, 2000.0f, 2000
 
 /* ------------------------------------------------------------ helpers */
 
-static float frand_s(uint32_t *state)
-{
-    uint32_t x = *state;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    *state = x;
-    return (float)(x >> 8) * (1.0f / 16777216.0f);
-}
+static float frand_s(uint32_t *state) { return chance_unit(state); }
 
 static float frand(health *h) { return frand_s(&h->rng); }
 
-/* murmur3's finaliser, used to spread a small or sequential seed (1, 2,
- * 3, ...) across the whole 32 bits before drawing a body's constitution
- * from it: the xorshift above needs a well-mixed seed or its first draws
- * cluster near 0. */
-static uint32_t hash32(uint32_t x)
-{
-    x ^= x >> 16;
-    x *= 0x7feb352du;
-    x ^= x >> 15;
-    x *= 0x846ca68bu;
-    x ^= x >> 16;
-    return x;
-}
+static uint32_t hash32(uint32_t x) { return chance_hash(x); }
 
 /* A bounded wander for short-term variability: each call redraws the
  * target within +-amp and eases `cur` toward it over `tau` seconds, so the
@@ -310,7 +291,7 @@ static void start_circulation(health *h)
     cond_init(&h->cond);
     /* A neutral body's heart keeps the same time whatever its seed, as
      * the rest of it does; a varied one's has a stream of its own. */
-    h->cond.rng = h->base.vary ? hash32(h->rng ^ 0xC0DE5EEDu) | 1u : 0xC0DE5EEDu;
+    h->cond.rng = h->base.vary ? hash32(h->rng ^ 0xC0DE5EEDu) : 0xC0DE5EEDu;
     auto_init(&h->ans, h->base.hr_rest);
     h->blood = circ_volume(&h->cv) / 1000.0f;
     h->rbc = h->blood * 0.45f;
@@ -319,9 +300,8 @@ static void start_circulation(health *h)
 void health_init(health *h, uint32_t seed)
 {
     memset(h, 0, sizeof *h);
-    h->rng = seed ? seed : 0x9E3779B9u;
-    /* The variability stream, never zero (xorshift would stay there). */
-    h->vrng = hash32(h->rng ^ 0xA5A5A5A5u) | 1u;
+    h->rng = seed;
+    h->vrng = hash32(h->rng ^ 0xA5A5A5A5u);
     h->base.hr_rest = HR_REST;
     h->base.map_set = MAP_SET;
     h->base.pain_gain = h->base.clot_gain = h->base.metab_gain = 1.0f;
@@ -453,7 +433,7 @@ void health_init_varied(health *h, uint32_t seed)
     h->base.venous_tone = 0.9f + 0.2f * frand_s(&s);
     h->base.symp_noise = 0.5f + 1.0f * frand_s(&s);
     h->base.vary = 1;
-    h->vrng = hash32(s) | 1u; /* a stream of its own for the short-term wander */
+    h->vrng = hash32(s); /* a stream of its own for the short-term wander */
     h->base.hr_max = 185.0f + 30.0f * frand_s(&s); /* drawn last: the earlier draws stay as they were */
     h->base.mass = 60.0f + 30.0f * frand_s(&s);
     h->base.accessory = frand_s(&s) < 0.002f;

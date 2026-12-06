@@ -324,6 +324,9 @@ static void test_shock_other_rhythms(void)
         live(h, &e, 2.0);
         enter_rhythm(h, RHYTHM_AVB3);
         live(h, &e, 0.5);
+        /* A block can ease on its own before the shock; that isn't the
+         * shock's doing. */
+        if (h->rhythm != RHYTHM_AVB3) enter_rhythm(h, RHYTHM_AVB3);
         health_shock(h, 150.0f);
         block_kept += h->rhythm == RHYTHM_AVB3 || h->rhythm == RHYTHM_VF;
         mem_free(h);

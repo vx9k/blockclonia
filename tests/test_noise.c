@@ -4,6 +4,7 @@
  * that generated columns don't depend on the order they are made in, since
  * the generator memoises batched fields between columns. */
 #include "block.h"
+#include "chance.h"
 #include "noise.h"
 #include "os.h"
 #include "test_util.h"
@@ -591,8 +592,56 @@ static void test_noise_slope(void)
     CHECK(fabs(sz / s2 - 1.0) < 0.05);
 }
 
+/* The body model's chance (chance.h): draws spread evenly over [0, 1),
+ * one says nothing of the next, and a small seed or a zero state is as
+ * good as any. Plain xorshift32 from a seed like 40 handed out runs of
+ * near-zero draws, and every roll against a small hazard came up in them. */
+static void test_chance(void)
+{
+    uint32_t s = 40u;
+    int bins[10] = {0}, small = 0, small_twice = 0, bad = 0;
+    float prev = 0.5f;
+    double sx = 0.0, sxx = 0.0, sxy = 0.0;
+    const int n = 1000000;
+    for (int i = 0; i < n; i++) {
+        float u = chance_unit(&s);
+        if (!(u >= 0.0f && u < 1.0f)) {
+            bad++;
+            continue;
+        }
+        bins[(int)(u * 10.0f)]++;
+        small += u < 1e-3f;
+        small_twice += u < 1e-3f && prev < 1e-3f;
+        sx += (double)u;
+        sxx += (double)u * (double)u;
+        sxy += (double)u * (double)prev;
+        prev = u;
+    }
+    CHECK(bad == 0);
+    for (int b = 0; b < 10; b++) CHECK(abs(bins[b] - n / 10) < n / 100);
+    double mean = sx / n, var = sxx / n - mean * mean;
+    CHECK(fabs((sxy / n - mean * mean) / var) < 0.005);
+    CHECK(small > 850 && small < 1150 && small_twice <= 6);
+    /* The first draws from seeds 1..1000, and from state zero. */
+    double first = 0.0;
+    int tiny = 0;
+    for (uint32_t seed = 1; seed <= 1000; seed++) {
+        uint32_t t = seed;
+        for (int i = 0; i < 4; i++) {
+            float u = chance_unit(&t);
+            if (i == 0) first += (double)u / 1000.0;
+            tiny += u < 1e-3f;
+        }
+    }
+    CHECK(fabs(first - 0.5) < 0.03 && tiny <= 12);
+    uint32_t z = 0u;
+    float a = chance_unit(&z), b = chance_unit(&z);
+    CHECK(z != 0u && a != b);
+}
+
 void test_noise_all(void)
 {
+    test_chance();
     test_noise_gradient();
     test_noise3d_smooth();
     test_noise_distribution();

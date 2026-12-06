@@ -199,8 +199,46 @@ static void test_auto_replay(void)
     CHECK(fabsf(oq.sa_rate - oa.sa_rate) > 0.01f);
 }
 
+/* All the vagal tone a resting heart holds is the gap between its resting
+ * and intrinsic periods (104 bpm): taking the vagus away, the node gets
+ * to its intrinsic rate and no further, whatever the resting rate or the
+ * reflex's gain (the jog that pinned a fast resting heart at its maximum).
+ * A slow heart holds more, so a fall in pressure moves it more. */
+static void test_auto_intrinsic(void)
+{
+    static const float REST[3] = {55.0f, 64.0f, 85.0f};
+    float moved[3] = {0};
+    for (int k = 0; k < 3; k++) {
+        for (int strong = 0; strong < 2; strong++) {
+            autonomic a;
+            auto_init(&a, REST[k]);
+            autonomic_input in = calm_input();
+            in.gain = strong ? 1.3f : 1.0f;
+            autonomic_out o = {0};
+            uint32_t rng = 1u;
+            settle(&a, &in, 30.0, &rng, &o);
+            in.effort = 1.0f;
+            settle(&a, &in, 10.0, &rng, &o);
+            const float tone = 60.0f / 104.0f - a.t0;
+            CHECK(a.eff_tv >= tone - 1e-6f && a.eff_tv < 0.9f * tone);
+        }
+        autonomic a;
+        auto_init(&a, REST[k]);
+        autonomic_input in = calm_input();
+        autonomic_out o = {0};
+        uint32_t rng = 1u;
+        settle(&a, &in, 30.0, &rng, &o);
+        float p0 = 60.0f / o.sa_rate;
+        in.p_ao_mean = 80.0f;
+        settle(&a, &in, 1.0, &rng, &o);
+        moved[k] = p0 - 60.0f / o.sa_rate;
+    }
+    CHECK(moved[0] > moved[1] && moved[1] > moved[2] && moved[2] > 0.0f);
+}
+
 void test_autonomic_all(void)
 {
+    test_auto_intrinsic();
     test_auto_rest();
     test_auto_delays();
     test_auto_exercise_kinetics();
