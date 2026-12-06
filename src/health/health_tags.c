@@ -187,7 +187,7 @@ static const tag_field COND_F[] = {
     TAG_I32R(conduction, fl_n, 0, 4),
     TAG_I32R(conduction, pending_pre, 0, 1),
     TAG_I32R(conduction, preexcited, 0, 1),
-    TAG_AS("rng", conduction, rng, TAG_U32, 4u, 1, 4294967295.0),
+    TAG_U32(conduction, rng),
 };
 static const tag_table COND = TAG_TABLE(COND_F);
 
@@ -339,9 +339,9 @@ static const tag_field HEALTH_F[] = {
     TAG_F32(health, wake_flash),
     TAG_F64(health, t),
     /* xorshift streams stay at zero forever, so zero is never valid. */
-    TAG_AS("rng", health, rng, TAG_U32, 4u, 1, 4294967295.0),
+    TAG_U32(health, rng),
     TAG_SUB(health, base, health_baseline, BASE),
-    TAG_AS("vrng", health, vrng, TAG_U32, 4u, 1, 4294967295.0),
+    TAG_U32(health, vrng),
     TAG_F32(health, rr_noise),
     TAG_F32(health, spo2_noise),
     TAG_F32(health, ecg),

@@ -4,6 +4,8 @@
  * autoregulation Aaslid et al. (1989). See CREDITS.md. */
 #include "autonomic.h"
 
+#include "chance.h"
+
 #include <math.h>
 #include <string.h>
 
@@ -45,6 +47,9 @@
 #define G_TV 0.09f
 #define D_TV 0.2f
 #define T_TV 1.5f
+/* bpm the sinus node beats at with both nerves cut: 118.1 - 0.57 x age,
+ * at 25 (Jose and Collison 1970, CREDITS.md). */
+#define INTRINSIC_HR 104.0f
 
 static float afferent(float p) { return (F_MIN + F_MAX * expf((p - P_N) / K_A)) / (1.0f + expf((p - P_N) / K_A)); }
 static float symp_curve(float fcs) { return FES_INF + (FES_0 - FES_INF) * expf(-K_ES * fcs); }
@@ -63,14 +68,7 @@ static float lagf(float cur, float target, double dt, float tau)
 static float gauss(uint32_t *s)
 {
     float sum = 0.0f;
-    for (int i = 0; i < 4; i++) {
-        uint32_t x = *s;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        *s = x;
-        sum += (float)(x >> 8) * (1.0f / 16777216.0f);
-    }
+    for (int i = 0; i < 4; i++) { sum += chance_unit(s); }
     return (sum - 2.0f) * 1.7320508f;
 }
 
@@ -175,7 +173,13 @@ void auto_step(autonomic *a, const autonomic_input *in, double dt, uint32_t *vrn
     a->eff_r = lagf(a->eff_r, g * G_R * ls_r, dt, T_R);
     a->eff_v0 = lagf(a->eff_v0, g * G_V0 * ls_v0, dt, T_V0);
     a->eff_ts = lagf(a->eff_ts, g * G_TS * ls_ts, dt, T_TS);
-    a->eff_tv = lagf(a->eff_tv, g * G_TV * fv_d, dt, T_TV);
+    /* The resting period is the intrinsic one plus the vagal tone it holds,
+     * so all of that tone is worth the difference: with the vagus gone the
+     * node falls back to its intrinsic rate, and faster than that takes the
+     * sympathetic nerves and adrenaline. A slow resting heart holds more,
+     * and so answers the reflex more per spike, as a fit heart does. */
+    const float tone = fmaxf(a->t0 - 60.0f / INTRINSIC_HR, 0.0f);
+    a->eff_tv = fmaxf(lagf(a->eff_tv, g * tone / a->fv0 * fv_d, dt, T_TV), -tone);
 
     /* The brain's arterioles widen or narrow to hold its flow (tau ~5 s),
      * within the limits of how far they can go. The hold is not perfect:

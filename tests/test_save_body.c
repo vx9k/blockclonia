@@ -183,7 +183,7 @@ static void test_body_refuses_damage(void)
         case 0: bad->wound_count = HEALTH_MAX_WOUNDS + 1; break;
         case 1: bad->rhythm = RHYTHM_COUNT; break;
         case 2: bad->wave_acc = 1e9f; break;
-        case 3: bad->rng = 0; break;
+        case 3: bad->cond.rhythm = RHYTHM_COUNT; break;
         case 4: bad->ans.hist_pos = AUTO_HIST; break;
         default: bad->wounds[0].part = BP_COUNT; break;
         }

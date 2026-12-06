@@ -100,6 +100,13 @@ implements the method, not for work that was only read.
   manoeuvre (a 40 mmHg strain for 15 s) restored sinus rhythm in 17%:
   what bearing down is tuned to break SVT. `src/health/health.c`,
   `tests/test_cardio.c`.
+- A. D. Jose and D. Collison, "The normal range and determinants
+  of the intrinsic heart rate in man", *Cardiovascular Research*
+  4(2):160–167, 1970. <https://doi.org/10.1093/cvr/4.2.160>. The rate the
+  sinus node keeps with both nerves blocked, 118.1 − 0.57 × age: 104 bpm
+  at 25, where taking the vagus away leaves a heart before the
+  sympathetic nerves take it higher. `src/health/autonomic.c`,
+  `tests/test_autonomic.c`.
 - Timothy J. Walilko, David C. Viano and Cynthia A. Bir, "Biomechanics of
   the head for Olympic boxer punches to the face", *British Journal of
   Sports Medicine* 39(10):710–719, 2005.

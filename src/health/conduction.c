@@ -1,6 +1,7 @@
 /* The heart's timing (conduction.h). */
 #include "conduction.h"
 
+#include "chance.h"
 #include "health.h"
 
 #include <math.h>
@@ -8,15 +9,7 @@
 
 #define AV_REFRACTORY 0.25   /* s, the AV node after passing a sinus impulse */
 
-static double urand(uint32_t *s)
-{
-    uint32_t x = *s;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    *s = x;
-    return (double)(x >> 8) * (1.0 / 16777216.0);
-}
+static double urand(uint32_t *s) { return (double)chance_unit(s); }
 
 void cond_init(conduction *k)
 {
@@ -27,7 +20,6 @@ void cond_init(conduction *k)
     k->ap_free = -1.0;
     k->rhythm = -1;
     k->sa_phase = 0.98f;
-    k->rng = 1u; /* xorshift never leaves zero */
 }
 
 float cond_atria_on(int rhythm)
