@@ -71,7 +71,9 @@ static void test_each_kind_persists(void)
                          !strcmp(k->name, "deep-frostbite");
         /* Rhythms that keep a pulse can stop or change by themselves (VT
          * turns pulseless or back to sinus): check them sooner. */
-        int pulsed_rhythm = !strcmp(k->name, "afib") || !strcmp(k->name, "vtach") || !strcmp(k->name, "heart-block");
+        int pulsed_rhythm = !strcmp(k->name, "afib") || !strcmp(k->name, "vtach") || !strcmp(k->name, "heart-block") ||
+                            !strcmp(k->name, "av-block-1") || !strcmp(k->name, "wenckebach") ||
+                            !strcmp(k->name, "mobitz-2");
         double seconds = frost_kind || pulsed_rhythm ? 2.0 : 10.0;
         int part = k->part_kind == HDBG_ANY ? BP_CHEST : k->default_part;
         health_injure(h, i, part);

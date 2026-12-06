@@ -7,6 +7,7 @@
 #include "test_util.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 static float wave_span(const float *w)
@@ -293,8 +294,46 @@ static void test_commotio_window(void)
     CHECK(commotio_stops(0.3, 60) == 0);
 }
 
+/* The milder grades of heart block, as the debug entries start them: a
+ * long PR goes unnoticed, dropped beats are felt and shown, slow the
+ * ventricle by about a quarter. With nothing causing it a
+ * Wenckebach block eases back a grade at a time. */
+static void test_av_block(void)
+{
+    health_env e = calm_env();
+    static const char *const KIND[3] = {"av-block-1", "wenckebach", "mobitz-2"};
+    static const int RHYTHM[3] = {RHYTHM_AVB1, RHYTHM_WENCK, RHYTHM_MOBITZ2};
+    health *s = new_body(45);
+    live(s, &e, 20.0);
+    int b0 = s->cond.beats;
+    live(s, &e, 30.0);
+    int sinus_beats = s->cond.beats - b0;
+    for (int k = 0; k < 3; k++) {
+        health *h = new_body(45);
+        live(h, &e, 10.0);
+        health_injure(h, health_debug_find(KIND[k]), -1);
+        live(h, &e, 10.0);
+        b0 = h->cond.beats;
+        live(h, &e, 30.0);
+        int beats = h->cond.beats - b0;
+        CHECK(h->rhythm == RHYTHM[k] && health_rhythm_perfusing(h->rhythm) && !health_rhythm_shockable(h->rhythm));
+        CHECK(has_alert(h, "Skipped heartbeats") == (k > 0));
+        if (k == 0) CHECK(abs(beats - sinus_beats) <= 2);
+        else CHECK(beats < 0.85 * sinus_beats && beats > 0.6 * sinus_beats);
+        mem_free(h);
+    }
+    health *w = new_body(46);
+    live(w, &e, 10.0);
+    health_injure(w, health_debug_find("wenckebach"), -1);
+    live(w, &e, 1800.0); /* ten minutes on average */
+    CHECK(w->rhythm == RHYTHM_AVB1 || w->rhythm == RHYTHM_SINUS);
+    mem_free(w);
+    mem_free(s);
+}
+
 void test_cardio_all(void)
 {
+    TEST_PART(test_av_block);
     TEST_PART(test_calm_and_exercise);
     TEST_PART(test_crisis);
     TEST_PART(test_strain_risk);

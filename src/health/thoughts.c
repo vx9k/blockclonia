@@ -256,7 +256,11 @@ static int level_body(const health *h, int f)
         if (h->breathing) return 0;
         return maxi(grade(h->paco2, 47.0f, 52.0f, 58.0f), h->sao2 < 0.85f ? 3 : 0);
     case FEEL_HEART: {
-        int r = h->rhythm == RHYTHM_VT ? 2 : (h->rhythm == RHYTHM_AF || h->rhythm == RHYTHM_AVB3 ? 1 : 0);
+        /* A dropped beat is felt as a skip and a moment's light head; a
+         * long PR alone is not felt at all. */
+        int dropping = h->rhythm == RHYTHM_AF || h->rhythm == RHYTHM_AVB3 || h->rhythm == RHYTHM_WENCK ||
+                       h->rhythm == RHYTHM_MOBITZ2;
+        int r = h->rhythm == RHYTHM_VT ? 2 : (dropping ? 1 : 0);
         return maxi(r, grade(h->ischemia, 0.6f, 1.0f, 2.0f));
     }
     default: return 0;

@@ -65,13 +65,39 @@ static int fire_vent(conduction *k, double t, int ectopic, int force)
     return 1;
 }
 
+/* s an impulse takes from the atria to the ventricles in the rhythm, or
+ * -1 where the AV node or the bundle below it blocks it. Wenckebach is a
+ * tiring AV node: each impulse arrives sooner in its recovery and is held
+ * longer, by less each time (the typical periodicity: the second PR grows
+ * most), until one fails and the node rests; groups of 3:2 to 5:4. Mobitz
+ * II is disease below the node: the PR never changes, and an impulse is
+ * lost without warning. */
+static double av_delay(conduction *k, const conduction_input *in, uint32_t *rng)
+{
+    const double pr = (double)in->av_delay;
+    switch (in->rhythm) {
+    case RHYTHM_AVB1: return pr + COND_AVB1_EXTRA;
+    case RHYTHM_WENCK:
+        if (k->wb_n >= k->wb_len) {
+            k->wb_n = 0;
+            k->wb_len = 2 + (int)(3.0 * urand(rng));
+            return -1.0;
+        }
+        return pr + 0.06 + 0.16 * (1.0 - ldexp(1.0, -k->wb_n++));
+    case RHYTHM_MOBITZ2: return urand(rng) < COND_MOBITZ_DROP ? -1.0 : pr;
+    default: return pr;
+    }
+}
+
 /* An atrial impulse at t reaches the AV node. */
-static void atrial_impulse(conduction *k, const conduction_input *in, double t, double recovery)
+static void atrial_impulse(conduction *k, const conduction_input *in, double t, double recovery, uint32_t *rng)
 {
     k->t_atria = t;
     if (in->rhythm == RHYTHM_AVB3 || own_focus(in->rhythm)) return;
     if (t < k->av_free || k->pending_av >= 0.0) return;
-    k->pending_av = t + (double)in->av_delay;
+    double d = av_delay(k, in, rng);
+    if (d < 0.0) return;
+    k->pending_av = t + d;
     k->av_free = t + recovery;
 }
 
@@ -86,6 +112,8 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
         k->pending_av = -1.0;
         k->next_own = own_focus(r) ? t : -1.0;
         k->next_af = r == RHYTHM_AF ? t : -1.0;
+        k->wb_n = 0;
+        k->wb_len = 3;
     }
     /* An irritable ventricle: ectopic events come as a Poisson stream, and
      * each fires at its focus's coupling interval after a beat, the way
@@ -111,7 +139,8 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
             double at = k->t_vent >= 0.0 ? k->t_vent + k->ect_coupling : k->pending_ect;
             if (at >= k->pending_ect) t_ect = at;
         }
-        int escapes = r == RHYTHM_SINUS || r == RHYTHM_AF || r == RHYTHM_AVB3 || r == RHYTHM_PEA;
+        int escapes = r == RHYTHM_SINUS || r == RHYTHM_AF || r == RHYTHM_AVB3 || r == RHYTHM_PEA || r == RHYTHM_AVB1 ||
+                      r == RHYTHM_WENCK || r == RHYTHM_MOBITZ2;
         double t_esc = escapes ? k->esc_ref + 60.0 / COND_ESCAPE_RATE : 1e300;
 
         double te = fmin(fmin(fmin(t_sa, t_af), fmin(t_av, t_own)), fmin(t_ect, t_esc));
@@ -122,13 +151,13 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
 
         if (te == t_sa) {
             k->sa_phase = 0.0f;
-            atrial_impulse(k, in, te, AV_REFRACTORY);
+            atrial_impulse(k, in, te, AV_REFRACTORY, rng);
         } else if (te == t_af) {
             /* Fibrillating atria hit the AV node 350-600 times a minute; it
              * passes whichever finds it recovered, and sympathetic tone
              * shortens its recovery. */
             double recovery = (0.30 + 0.15 * urand(rng)) * sqrt(70.0 / rate);
-            atrial_impulse(k, in, te, recovery);
+            atrial_impulse(k, in, te, recovery, rng);
             k->next_af = te + 60.0 / (350.0 + 250.0 * urand(rng));
         } else if (te == t_av) {
             k->pending_av = -1.0;

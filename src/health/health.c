@@ -250,10 +250,14 @@ static const char *const RHYTHM_NAMES[RHYTHM_COUNT] = {"Sinus rhythm",
                                                        "Ventricular tachycardia",
                                                        "Pulseless ventricular tachycardia",
                                                        "Pulseless electrical activity",
-                                                       "Complete heart block"};
+                                                       "Complete heart block",
+                                                       "First-degree AV block",
+                                                       "Second-degree AV block (Wenckebach)",
+                                                       "Second-degree AV block (Mobitz II)"};
 /* What a monitor prints under the heart rate: 12 characters at most. */
-static const char *const RHYTHM_SHORT[RHYTHM_COUNT] = {"SINUS", "VF",           "ASYSTOLE", "AF",
-                                                       "VT",    "PULSELESS VT", "PEA",      "AV BLOCK III"};
+static const char *const RHYTHM_SHORT[RHYTHM_COUNT] = {"SINUS",      "VF",           "ASYSTOLE", "AF",
+                                                       "VT",         "PULSELESS VT", "PEA",      "AV BLOCK III",
+                                                       "AV BLOCK I", "WENCKEBACH",   "MOBITZ II"};
 
 const char *health_rhythm_name(int rhythm) { return rhythm >= 0 && rhythm < RHYTHM_COUNT ? RHYTHM_NAMES[rhythm] : "?"; }
 const char *health_rhythm_short(int rhythm)
@@ -263,7 +267,8 @@ const char *health_rhythm_short(int rhythm)
 
 int health_rhythm_perfusing(int rhythm)
 {
-    return rhythm == RHYTHM_SINUS || rhythm == RHYTHM_AF || rhythm == RHYTHM_VT || rhythm == RHYTHM_AVB3;
+    return rhythm == RHYTHM_SINUS || rhythm == RHYTHM_AF || rhythm == RHYTHM_VT || rhythm == RHYTHM_AVB3 ||
+           rhythm == RHYTHM_AVB1 || rhythm == RHYTHM_WENCK || rhythm == RHYTHM_MOBITZ2;
 }
 
 int health_rhythm_shockable(int rhythm) { return rhythm == RHYTHM_VF || rhythm == RHYTHM_PVT; }
@@ -1372,7 +1377,8 @@ static void write_samples(health *h, const health_env *e, double dt, const float
     const int r = h->rhythm;
     const float rr = 60.0f / maxf(h->hr, 30.0f);
     const float st = h->ischemia > 1.0f ? -0.08f * minf(h->ischemia, 3.0f) : 0.0f;
-    const int wide = r == RHYTHM_VT || r == RHYTHM_PVT || r == RHYTHM_AVB3;
+    /* Mobitz II is disease of the bundle branches, so its beats are wide too. */
+    const int wide = r == RHYTHM_VT || r == RHYTHM_PVT || r == RHYTHM_AVB3 || r == RHYTHM_MOBITZ2;
     int k = 0;
     while (h->wave_acc >= 1.0f) {
         h->wave_acc -= 1.0f;
@@ -2751,14 +2757,41 @@ static void step_arrhythmia(health *h, int airway, float fdt, float beta)
     float block = 2e-4f * maxf(0.0f, h->ischemia - 1.0f) + 1e-3f * maxf(0.0f, h->potassium - 7.0f) +
                   (h->temp < 30.0f ? 3e-4f : 0.0f);
     float to_af = 0.0f, to_vt = 0.0f, to_vf = 0.0f, to_block = 0.0f, to_sinus = 0.0f, to_stop = 0.0f;
+    float to_avb1 = 0.0f, to_wenck = 0.0f, to_mobitz = 0.0f;
+    int relax = RHYTHM_SINUS; /* where a block eases to once its cause has gone */
     switch (h->rhythm) {
     case RHYTHM_SINUS:
+    case RHYTHM_AVB1:
         /* Stretched, irritable atria fibrillate first; cold below ~32 C
          * brings AF on by itself. */
         to_af = 2e-4f * irr + (h->temp < 32.0f ? 3e-4f : 0.0f);
         to_vt = 5e-5f * irr;
         to_vf = 1e-5f * irr;
+        /* A block mostly deepens a grade at a time, but hyperkalaemia or a
+         * large infarct can block the node at once. */
+        if (h->rhythm == RHYTHM_SINUS) {
+            to_avb1 = 2.0f * block;
+            to_block = 0.5f * block;
+        } else {
+            to_wenck = 1.5f * block;
+            to_mobitz = 0.5f * block;
+            to_block = 0.5f * block;
+            to_sinus = block <= 0.0f ? 1.0f / 900.0f : 0.0f;
+        }
+        break;
+    case RHYTHM_WENCK:
+        /* A nodal block: it goes on to complete block only while the cause
+         * lasts, and eases back over minutes once it clears. */
         to_block = block;
+        to_sinus = block <= 0.0f ? 1.0f / 600.0f : 0.0f;
+        relax = RHYTHM_AVB1;
+        break;
+    case RHYTHM_MOBITZ2:
+        /* Below the node, the dangerous one: it goes on to complete block
+         * unpredictably, cause or not, and seldom eases. */
+        to_block = 3.0f * block + 2e-4f;
+        to_sinus = block <= 0.0f ? 1.0f / 1800.0f : 0.0f;
+        relax = RHYTHM_AVB1;
         break;
     case RHYTHM_AF:
         to_vt = 5e-5f * irr;
@@ -2785,15 +2818,18 @@ static void step_arrhythmia(health *h, int airway, float fdt, float beta)
         break;
     default: return;
     }
-    const float hazard[6] = {to_af, to_vt, to_vf, to_block, to_stop, to_sinus};
-    static const int NEXT[6] = {RHYTHM_AF, RHYTHM_VT, RHYTHM_VF, RHYTHM_AVB3, RHYTHM_ASYSTOLE, RHYTHM_SINUS};
-    if (to_af + to_vt + to_vf + to_block + to_sinus + to_stop <= 0.0f) return;
+    const float hazard[9] = {to_af, to_vt, to_vf, to_block, to_stop, to_sinus, to_avb1, to_wenck, to_mobitz};
+    const int next[9] = {RHYTHM_AF, RHYTHM_VT,   RHYTHM_VF,    RHYTHM_AVB3,   RHYTHM_ASYSTOLE,
+                         relax,     RHYTHM_AVB1, RHYTHM_WENCK, RHYTHM_MOBITZ2};
+    float sum = 0.0f;
+    for (int i = 0; i < 9; i++) sum += hazard[i];
+    if (sum <= 0.0f) return;
     float u = frand(h), acc = 0.0f;
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 9; i++) {
         acc += hazard[i] * fdt;
         if (u >= acc) continue;
-        if (health_rhythm_perfusing(NEXT[i])) set_rhythm(h, NEXT[i]);
-        else stop_heart(h, NEXT[i], airway);
+        if (health_rhythm_perfusing(next[i])) set_rhythm(h, next[i]);
+        else stop_heart(h, next[i], airway);
         return;
     }
 }
@@ -3759,6 +3795,9 @@ const health_debug_kind HEALTH_DEBUG_KINDS[HEALTH_DEBUG_COUNT] = {
     {"liver-failure", "Failing liver", HDBG_SYSTEMIC, BP_ABDOMEN, ORG_LIVER},
     {"kidney-failure", "Failing kidneys", HDBG_SYSTEMIC, BP_ABDOMEN, ORG_KIDNEYS},
     {"gut-damage", "Damaged gut", HDBG_SYSTEMIC, BP_ABDOMEN, ORG_GUT},
+    {"av-block-1", "AV block (first degree)", HDBG_SYSTEMIC, BP_HEAD, ORG_HEART},
+    {"wenckebach", "AV block (Wenckebach)", HDBG_SYSTEMIC, BP_HEAD, ORG_HEART},
+    {"mobitz-2", "AV block (Mobitz II)", HDBG_SYSTEMIC, BP_HEAD, ORG_HEART},
 };
 
 int health_debug_find(const char *name)
@@ -3870,6 +3909,9 @@ void health_injure(health *h, int kind, int part)
         health_log(h, "Debug: %s", dk->label);
         break;
     }
+    case 38: set_rhythm(h, RHYTHM_AVB1); break;
+    case 39: set_rhythm(h, RHYTHM_WENCK); break;
+    case 40: set_rhythm(h, RHYTHM_MOBITZ2); break;
     default: break;
     }
 }
@@ -4127,6 +4169,12 @@ int health_organ_status(const health *h, int organ, char *buf, size_t n)
         } else if (h->rhythm == RHYTHM_AVB3) {
             s = "heart block";
             sev = sev > 2 ? sev : 2;
+        } else if (h->rhythm == RHYTHM_WENCK || h->rhythm == RHYTHM_MOBITZ2) {
+            s = "dropping beats";
+            sev = sev > 2 ? sev : 2;
+        } else if (h->rhythm == RHYTHM_AVB1) {
+            s = "slow AV node";
+            sev = sev > 1 ? sev : 1;
         } else if (h->rhythm == RHYTHM_AF) {
             s = "irregular (AF)";
             sev = sev > 2 ? sev : 2;

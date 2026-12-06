@@ -9,7 +9,7 @@
 #include "health.h"
 #include "tagged.h"
 
-_Static_assert(sizeof(health) == 30664, "a field changed in health: update HEALTH_F (health_tags.c)");
+_Static_assert(sizeof(health) == 30672, "a field changed in health: update HEALTH_F (health_tags.c)");
 _Static_assert(sizeof(body_part) == 80, "a field changed in body_part: update PART_F");
 _Static_assert(sizeof(wound) == 40, "a field changed in wound: update WOUND_F");
 _Static_assert(sizeof(defib_state) == 40, "a field changed in defib_state: update DEFIB_F");
@@ -18,7 +18,7 @@ _Static_assert(sizeof(cpr_state) == 32, "a field changed in cpr_state: update CP
 _Static_assert(sizeof(medbag) == 4 * MB_COUNT, "a field changed in medbag: update BAG_F");
 _Static_assert(sizeof(health_baseline) == 60, "a field changed in health_baseline: update BASE_F");
 _Static_assert(sizeof(circ) == 1968, "a field changed in circ (circulation.h): update CIRC_F");
-_Static_assert(sizeof(conduction) == 96, "a field changed in conduction (conduction.h): update COND_F");
+_Static_assert(sizeof(conduction) == 104, "a field changed in conduction (conduction.h): update COND_F");
 _Static_assert(sizeof(autonomic) == 2976, "a field changed in autonomic (autonomic.h): update ANS_F");
 
 static const tag_field PART_F[] = {
@@ -177,6 +177,8 @@ static const tag_field COND_F[] = {
     TAG_I32R(conduction, last_ectopic, 0, 1),
     TAG_I32R(conduction, rhythm, -1, RHYTHM_COUNT - 1),
     TAG_I32(conduction, beats),
+    TAG_I32R(conduction, wb_n, 0, 8),
+    TAG_I32R(conduction, wb_len, 0, 8),
 };
 static const tag_table COND = TAG_TABLE(COND_F);
 
