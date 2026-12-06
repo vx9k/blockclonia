@@ -533,6 +533,9 @@ static void test_heart_stream(void)
     mem_free(c);
 }
 
+/* Bytes alike: "changed nothing" includes every float, NaN or not. */
+static int same_bytes(const void *a, const void *b, size_t n) { return memcmp(a, b, n) == 0; }
+
 /* A step of no time, of negative time or of time that isn't a number
  * changes nothing at all. */
 static void test_step_needs_time(void)
@@ -543,7 +546,7 @@ static void test_step_needs_time(void)
     memcpy(was, h, sizeof *h);
     static const double BAD[4] = {0.0, -1.0 / 60.0, (double)NAN, (double)INFINITY};
     for (int i = 0; i < 4; i++) health_step(h, &e, BAD[i]);
-    CHECK(memcmp(was, h, sizeof *h) == 0);
+    CHECK(same_bytes(was, h, sizeof *h));
     mem_free(was);
     mem_free(h);
 }

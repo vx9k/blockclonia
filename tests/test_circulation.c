@@ -74,6 +74,9 @@ static circ *new_circ(void)
     return c;
 }
 
+/* Bytes alike: "changed nothing" includes every float, NaN or not. */
+static int same_bytes(const void *a, const void *b, size_t n) { return memcmp(a, b, n) == 0; }
+
 /* A step of no time, or of time that isn't a number, changes nothing. */
 static void test_circ_needs_time(void)
 {
@@ -83,7 +86,7 @@ static void test_circ_needs_time(void)
     circ_step(c, &in, 0.0, 0.0);
     circ_step(c, &in, 0.0, -0.01);
     circ_step(c, &in, 0.0, (double)NAN);
-    CHECK(memcmp(was, c, sizeof *c) == 0);
+    CHECK(same_bytes(was, c, sizeof *c));
     mem_free(was);
     mem_free(c);
 }
