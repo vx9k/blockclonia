@@ -205,6 +205,140 @@ The sound overhaul adds the next entries
   diagonal, which keep the ragdoll's ball joints solvable and its end
   of range stiff at a 960 Hz step. `src/sim/ragdoll.c`.
 
+### Body: the muscles
+
+The muscle paths in `src/sim/muscle_data.c` are retargeted onto the
+skeleton by `build/rd3/emit.py`'s pipeline from these published models;
+only their attachment points, wrapping surfaces and maximum forces are
+kept.
+
+- Apoorva Rajagopal, Christopher L. Dembia, Matthew S. DeMers, Denny D.
+  Delp, Jennifer L. Hicks and Scott L. Delp, "Full-body musculoskeletal
+  model for muscle-driven simulation of human gait", *IEEE Transactions
+  on Biomedical Engineering* 63(10):2068–2079, 2016.
+  <https://doi.org/10.1109/TBME.2016.2586891>. The legs' 40 muscles: paths,
+  wrapping surfaces and forces (OpenSim model `Rajagopal2016.osim`).
+  `src/sim/muscle_data.c`.
+- Edith M. Arnold, Samuel R. Ward, Richard L. Lieber and Scott L. Delp,
+  "A model of the lower limb for analysis of human movement", *Annals of
+  Biomedical Engineering* 38(2):269–279, 2010.
+  <https://doi.org/10.1007/s10439-009-9852-5>. The 61 N/cm² specific
+  tension behind the legs' forces, which the table halves.
+  `build/rd3/emit.py`.
+- Katherine R. S. Holzbaur, Wendy M. Murray and Scott L. Delp, "A model
+  of the upper extremity for simulating musculoskeletal surgery and
+  analyzing neuromuscular control", *Annals of Biomedical Engineering*
+  33(6):829–840, 2005. <https://doi.org/10.1007/s10439-005-3320-7>. The
+  shoulder's, arm's and forearm's muscles and the extrinsic hand muscles,
+  with their wrapping surfaces. `src/sim/muscle_data.c`.
+- Ajay Seth, Meilin Dong, Ricardo Matias and Scott Delp, "Muscle
+  contributions to upper-extremity movement and work from a
+  musculoskeletal model of the human shoulder", *Frontiers in
+  Neurorobotics* 13:90, 2019. <https://doi.org/10.3389/fnbot.2019.00090>.
+  The muscles between the trunk and the shoulder girdle: trapezius,
+  serratus anterior, rhomboids, levator scapulae, pectoralis minor.
+  `src/sim/muscle_data.c`.
+- Anita N. Vasavada, Siping Li and Scott L. Delp, "Influence of muscle
+  morphometry and moment arms on the moment-generating capacity of human
+  neck muscles", *Spine* 23(4):412–422, 1998.
+  <https://doi.org/10.1097/00007632-199802150-00002>; and Jonathan D.
+  Mortensen, Anita N. Vasavada and Andrew S. Merryweather, "The inclusion
+  of hyoid muscles improve moment generating capacity and dynamic
+  simulations in musculoskeletal models of the head and neck", *PLOS ONE*
+  13(6):e0199912, 2018. <https://doi.org/10.1371/journal.pone.0199912>.
+  The neck's muscles. `src/sim/muscle_data.c`.
+- Miguel Christophy, Nur Adila Faruk Senan, Jeffrey C. Lotz and Oliver M.
+  O'Reilly, "A musculoskeletal model for the lumbar spine", *Biomechanics
+  and Modeling in Mechanobiology* 11(1–2):19–34, 2012.
+  <https://doi.org/10.1007/s10237-011-0290-6>, as carried by Vittorio
+  Caggiano, Huawei Wang, Guillaume Durandau, Massimo Sartori and Vikash
+  Kumar, "MyoSuite: A contact-rich simulation suite for musculoskeletal
+  motor control", *Proceedings of The 4th Annual Learning for Dynamics and
+  Control Conference*, PMLR 168:492–507, 2022.
+  <https://proceedings.mlr.press/v168/caggiano22a.html> (MyoTorso, Apache
+  License 2.0). The trunk's muscles: rectus abdominis, the obliques,
+  erector spinae, multifidus and quadratus lumborum.
+  `src/sim/muscle_data.c`.
+- Christopher C. Peck, Gordon E. J. Langenbach and Alan G. Hannam,
+  "Dynamic simulation of muscle and articular properties during human
+  wide jaw opening", *Archives of Oral Biology* 45(11):963–982, 2000.
+  <https://doi.org/10.1016/S0003-9969(00)00071-6>, through the jaw model
+  of John E. Lloyd, Ian Stavness and Sidney Fels, "ArtiSynth: A fast
+  interactive biomechanical modeling toolkit combining multibody and
+  finite element simulation", in *Soft Tissue Biomechanical Modeling for
+  Computer Assisted Surgery*, Springer, 355–394, 2012.
+  <https://doi.org/10.1007/8415_2012_126> (ArtiSynth Models, BSD
+  licence). The jaw's muscles and their forces. `src/sim/muscle_data.c`.
+- Friedl De Groote, Allison L. Kinney, Anil V. Rao and Benjamin J.
+  Fregly, "Evaluation of direct collocation optimal control problem
+  formulations for solving the muscle redundancy problem", *Annals of
+  Biomedical Engineering* 44(10):2922–2936, 2016.
+  <https://doi.org/10.1007/s10439-016-1591-9>. The smooth active
+  force-length, force-velocity and passive force-length curves, and a
+  top shortening speed of ten optimal lengths a second.
+  `src/sim/muscle.c`.
+- Darryl G. Thelen, "Adjustment of muscle mechanics model parameters to
+  simulate dynamic contractions in older adults", *Journal of
+  Biomechanical Engineering* 125(1):70–77, 2003.
+  <https://doi.org/10.1115/1.1531112>. Activation dynamics with 10 ms
+  activation and 40 ms deactivation time constants that depend on the
+  activation. `src/sim/muscle.c`.
+- MuJoCo documentation, "Modeling: Muscles".
+  <https://mujoco.readthedocs.io/en/stable/modeling.html#muscles>.
+  Fitting each muscle's optimal fibre and tendon slack lengths so that its
+  fibres span 0.75 to 1.05 of optimal over the joints' ranges, from
+  geometry alone. `src/sim/muscle.c`.
+- Ian Janssen, Steven B. Heymsfield, ZiMian Wang and Robert Ross,
+  "Skeletal muscle mass and distribution in 468 men and women aged
+  18–88 yr", *Journal of Applied Physiology* 89(1):81–88, 2000.
+  <https://doi.org/10.1152/jappl.2000.89.1.81>. Skeletal muscle as 38% of
+  an adult man's mass, which the muscles' masses share.
+  `src/sim/muscle.c`.
+- Ting Xia and Laura A. Frey Law, "A theoretical approach for modeling
+  peripheral muscle fatigue and recovery", *Journal of Biomechanics*
+  41(14):3046–3052, 2008. <https://doi.org/10.1016/j.jbiomech.2008.07.013>.
+  The three-compartment fatigue model (active, fatigued and resting motor
+  units) and its recruitment controller. `src/sim/muscle.c`.
+- Laura A. Frey-Law, John M. Looft and Jesse Heitsman, "A
+  three-compartment muscle fatigue model accurately predicts
+  joint-specific maximum endurance times for sustained isometric tasks",
+  *Journal of Biomechanics* 45(10):1803–1808, 2012.
+  <https://doi.org/10.1016/j.jbiomech.2012.04.018>. The fatigue and
+  recovery rates of the ankle, knee, trunk, shoulder, elbow and hand.
+  `src/sim/muscle.c`.
+- Brian R. Umberger, Karin G. M. Gerritsen and Philip E. Martin, "A model
+  of human muscle energy expenditure", *Computer Methods in Biomechanics
+  and Biomedical Engineering* 6(2):99–111, 2003.
+  <https://doi.org/10.1080/1025584031000091678>. Activation and
+  maintenance heat, shortening and lengthening heat and mechanical work
+  by fibre type, and the specific tension and density for a muscle's
+  mass. `src/sim/muscle.c`.
+- M. A. Johnson, J. Polgar, D. Weightman and D. Appleton, "Data on the
+  distribution of fibre types in thirty-six human muscles: an autopsy
+  study", *Journal of the Neurological Sciences* 18(1):111–129, 1973.
+  <https://doi.org/10.1016/0022-510X(73)90023-3>. Each muscle's share of
+  slow-twitch fibres. `build/rd3/emit.py`, `src/sim/muscle_data.c`.
+- Verne T. Inman, J. B. deC. M. Saunders and LeRoy C. Abbott,
+  "Observations on the function of the shoulder joint", *Journal of Bone
+  and Joint Surgery* 26(1):1–30, 1944, reprinted in *Clinical
+  Orthopaedics and Related Research* 330:3–12, 1996.
+  <https://doi.org/10.1097/00003086-199609000-00002>. The scapulohumeral
+  rhythm: the girdle takes about one part in three of the arm's
+  elevation past the first 30 degrees. `src/game/limp.c`.
+- Timothy J. Walilko, David C. Viano and Cynthia A. Bir, "Biomechanics of
+  the head for Olympic boxer punches to the face", *British Journal of
+  Sports Medicine* 39(10):710–719, 2005.
+  <https://doi.org/10.1136/bjsm.2004.014126>. A punch's effective mass
+  and speed, for the impulse a blow gives the body it lands on.
+  `src/game/combat.c`.
+- Dennis E. Anderson, Michael L. Madigan and Maury A. Nussbaum, "Maximum
+  voluntary joint torque as a function of joint angle and angular
+  velocity: model development and application to the lower limb",
+  *Journal of Biomechanics* 40(14):3105–3113, 2007.
+  <https://doi.org/10.1016/j.jbiomech.2007.03.022>. The hip's, knee's and
+  ankle's measured strength the muscles are checked against.
+  `tests/test_muscle.c`.
+
 ### Sound: the ambisonic bus
 
 - Michael A. Gerzon, "Periphony: with-height sound reproduction",

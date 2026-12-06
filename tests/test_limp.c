@@ -2,15 +2,20 @@
  * way it was going, comes to rest on the ground and hands back to its
  * posture lying as it landed; dead, the ragdoll keeps it; moved away, the
  * ragdoll lets go; a hard landing hurts and a soft one doesn't; the drawn
- * figure takes the ragdoll's bones and eases back from them; and
- * posture_land refuses what isn't lying. */
+ * figure takes the ragdoll's bones and eases back from them;
+ * posture_land refuses what isn't lying; an awake body struck reacts
+ * physically and comes back, and the girdle shares a raised arm's lift. */
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "avatar.h"
 #include "gamemode.h"
 #include "limp.h"
 #include "mem.h"
 #include "test_util.h"
+
+#define PI_F 3.14159265358979323846f
 
 /* A body standing on the flat test world at (0.5, 0.5), facing -z and
  * walking that way at speed m/s. */
@@ -375,6 +380,127 @@ static void test_limp_parts(void)
     tw_free(&t);
 }
 
+/* Where the head is against the feet, from the ragdoll. */
+static void head_of(const limp *l, double out[3])
+{
+    double at[SK_BONES][3] = {{0}};
+    float rot[SK_BONES][4] = {{0}};
+    ragdoll_bones(l->rd, at, rot);
+    for (int k = 0; k < 3; k++) out[k] = at[SK_HEAD][k];
+}
+
+/* A blow on an awake standing body: its figure goes physical, the head
+ * rocks back the way it was struck and comes back, the body stays on its
+ * feet and in the player's hands, and the animation has it again after
+ * LIMP_REACT_S. A harder blow moves it further. */
+static double blow(float ns, int *steps, int *limp_steps)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 0.0);
+    limp l = {0};
+    fall(&t, &p, h, &l, 10);
+    CHECK(!l.on);
+    const float j[3] = {0.0f, 0.0f, ns}; /* from the front, toward +z */
+    limp_push(&l, BP_CHEST, j);
+    double worst = 0.0, start = 0.0, end = 0.0;
+    *steps = *limp_steps = 0;
+    for (int i = 0; i < 90; i++) {
+        player_input in = {0};
+        in.limp = limp_step(&l, &p, h, &t.w);
+        *limp_steps += in.limp;
+        if (l.on) {
+            double hd[3] = {0};
+            head_of(&l, hd);
+            double back = hd[2] - p.pos.z;
+            if (*steps == 0) start = back;
+            worst = fmax(worst, back - start);
+            end = back - start;
+            (*steps)++;
+        }
+        run_steps(&t, &p, &in, 1);
+    }
+    CHECK(!l.on && l.react == 0.0f && l.push[2] == 0.0f);
+    CHECK(fabs(end) < 0.5 * worst + 0.01);  /* on its way back when the animation took over */
+    CHECK(p.posture.kind == POSTURE_STAND && p.on_ground && fabs(p.pos.z - 0.5) < 0.05);
+    limp_free(&l);
+    mem_free(h);
+    tw_free(&t);
+    return worst;
+}
+
+static void test_limp_blow(void)
+{
+    int steps = 0, limp_steps = 0;
+    double small = blow(10.0f, &steps, &limp_steps);
+    CHECK(abs(steps - (int)lroundf(LIMP_REACT_S * (float)PHYS_HZ)) <= 1 && limp_steps == 0);
+    double big = blow(40.0f, &steps, &limp_steps);
+    CHECK(small > 0.01 && big > 2.0 * small && big < 0.4);
+}
+
+/* Blows the body can't react to: a dead one keeps lying still, and one
+ * out cold that has settled takes none; one knocked out while reacting
+ * goes limp from where it is. */
+static void test_limp_blow_not(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 1.0);
+    h->conscious = CONS_UNCONSCIOUS;
+    limp l = {0};
+    CHECK(fall(&t, &p, h, &l, 60 * 10) > 0 && !l.on);
+    const float j[3] = {10.0f, 0.0f, 0.0f};
+    limp_push(&l, BP_HEAD, j);
+    player_input in = {0};
+    CHECK(limp_step(&l, &p, h, &t.w) == 0 && !l.on && l.react == 0.0f && l.push[0] == 0.0f);
+    /* Knocked out by the blow: limp at once, the pins let go. */
+    h->conscious = CONS_ALERT;
+    p.posture = (posture){0};
+    player_spawn(&p, &t.w, 0.5, 0.5);
+    in.limp = limp_step(&l, &p, h, &t.w);
+    limp_push(&l, BP_HEAD, j);
+    in.limp = limp_step(&l, &p, h, &t.w);
+    CHECK(l.on && l.react > 0.0f && in.limp == 0 && l.rd->pin_k > 0.0);
+    h->conscious = CONS_UNCONSCIOUS;
+    in.limp = limp_step(&l, &p, h, &t.w);
+    CHECK(l.on && l.react == 0.0f && in.limp == 1 && l.rd->pin_k == 0.0 && l.rd->kp[0] == 0.0);
+    limp_free(&l);
+    mem_free(h);
+    tw_free(&t);
+}
+
+/* The girdle takes a third of an arm's lift past 30 degrees and leaves the
+ * arm pointing where it did; an arm at the side moves no girdle. */
+static void test_limp_rhythm(void)
+{
+    float rot[SK_BONES][4] = {{0}};
+    for (int b = 0; b < SK_BONES; b++) rot[b][3] = 1.0f;
+    /* The right arm raised 120 degrees forward, the left hanging. */
+    float a = 120.0f * PI_F / 180.0f;
+    rot[SK_SHOULDER_R][0] = sinf(0.5f * a);
+    rot[SK_SHOULDER_R][3] = cosf(0.5f * a);
+    float before[4] = {0};
+    memcpy(before, rot[SK_SHOULDER_R], sizeof before);
+    limp_rhythm(rot);
+    float up = 2.0f * atan2f(rot[SK_SCAPULA_R][2], rot[SK_SCAPULA_R][3]) * 180.0f / PI_F;
+    CHECK(fabsf(up - 30.0f) < 0.5f && rot[SK_SCAPULA_R][0] == 0.0f && rot[SK_SCAPULA_R][1] == 0.0f);
+    CHECK(memcmp(before, rot[SK_SHOULDER_R], sizeof before) == 0);
+    CHECK(rot[SK_SCAPULA_L][2] == 0.0f && rot[SK_SCAPULA_L][3] == 1.0f);
+    /* Raised past what the girdle can take: it stops at the end of its range. */
+    a = 179.0f * PI_F / 180.0f;
+    rot[SK_SHOULDER_L][0] = sinf(0.5f * a);
+    rot[SK_SHOULDER_L][3] = cosf(0.5f * a);
+    limp_rhythm(rot);
+    float lo[3] = {0}, hi[3] = {0};
+    skel_limits(SK_SCAPULA_L, lo, hi);
+    float down = 2.0f * atan2f(rot[SK_SCAPULA_L][2], rot[SK_SCAPULA_L][3]) * 180.0f / PI_F;
+    CHECK(down < 0.0f && down >= lo[2] - 0.01f && down < -40.0f);
+}
+
 void test_limp_all(void)
 {
     test_limp_wanted();
@@ -390,4 +516,7 @@ void test_limp_all(void)
     test_limp_lying_still();
     test_limp_lets_go();
     test_limp_parts();
+    test_limp_blow();
+    test_limp_blow_not();
+    test_limp_rhythm();
 }

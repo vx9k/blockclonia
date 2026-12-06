@@ -88,6 +88,15 @@ double muscle_fl(double l);
 double muscle_fv(double v);
 double muscle_fpe(double l);
 
+/* Activation a after dt toward excitation u: up in about 10 ms, down in
+ * 40 (Thelen 2003). */
+double muscle_activate(double a, double u, double dt);
+
+/* Fatigue after dt holding load u (0..1 of the strongest), for a muscle
+ * of class c: ma active and mf fatigued shares of its motor units, the
+ * rest resting. What it can still give is 1 - mf. */
+void muscle_fatigue(mu_class c, double u, double dt, float *ma, float *mf);
+
 typedef struct {
     float drive;               /* 0..1 of the voluntary drive reaching the muscles: 0 out cold */
     float tone;                /* 0..1 resting activation */

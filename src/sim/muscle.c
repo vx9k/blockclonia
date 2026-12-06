@@ -185,9 +185,10 @@ static int cmp_double(const void *a, const void *b)
 /* Path lengths over poses within the joints' normal ranges (each joint at
  * an end or anywhere between, drawn from a fixed sequence) set lopt and
  * lslack so the fibres span 0.75..1.05 of optimal between the 2nd and
- * 98th percentile lengths: MuJoCo's muscle length range (CREDITS.md). A
+ * 98th percentile lengths and standing at rest: MuJoCo's muscle length range (CREDITS.md). A
  * path whose range is too wide for that has no tendon, and its fibres are
- * 0.9 of optimal in the middle of the range. */
+ * 0.9 of optimal in the middle of the range, but never past 1.3 at its
+ * longest, where their passive pull would hold the joint. */
 #define FIT_POSES 1024
 static void fit(void)
 {
@@ -232,12 +233,14 @@ static void fit(void)
     double total = 0.0;
     for (int m = 0; m < MU_COUNT; m++) {
         mu_fit *t = &g_fit[m];
+        /* Standing at rest is always within it. */
+        double rest = all[m][0];
         qsort(all[m], FIT_POSES, sizeof(double), cmp_double);
-        double lo = all[m][FIT_POSES / 50], hi = all[m][FIT_POSES - 1 - FIT_POSES / 50];
+        double lo = fmin(all[m][FIT_POSES / 50], rest), hi = fmax(all[m][FIT_POSES - 1 - FIT_POSES / 50], rest);
         double lopt = (hi - lo) / 0.30, slack = lo - 0.75 * lopt;
         if (slack < 0.0) {
             slack = 0.0;
-            lopt = sqrt(lo * hi) / 0.9;
+            lopt = fmax(sqrt(lo * hi) / 0.9, hi / 1.3);
         }
         t->lopt = (float)lopt;
         t->lslack = (float)slack;
@@ -401,6 +404,25 @@ static void share(const double arm[MU_COUNT][MU_LINKS], const double f0[MU_COUNT
         }
 }
 
+double muscle_activate(double a, double u, double dt)
+{
+    double tc = u > a ? T_ACT * (0.5 + 1.5 * a) : T_DEACT / (0.5 + 1.5 * a);
+    return a + (u - a) * (1.0 - exp(-dt / tc));
+}
+
+/* Xia & Frey-Law: units recruited toward the load asked, as far as resting
+ * ones allow; active ones tire and tired ones recover. */
+void muscle_fatigue(mu_class c, double u, double dt, float *ma, float *mf)
+{
+    double a = (double)*ma, f = (double)*mf, rest = 1.0 - a - f, cc = 0.0;
+    if (a < u) cc = FAT_L * fmin(u - a, rest);
+    else cc = FAT_L * (u - a);
+    a += dt * (cc - FAT_F[c] * a);
+    f += dt * (FAT_F[c] * a - FAT_R[c] * f);
+    *ma = (float)fmax(0.0, fmin(1.0, a));
+    *mf = (float)fmax(0.0, fmin(1.0 - (double)*ma, f));
+}
+
 typedef struct {
     double len[MU_COUNT], arm[MU_COUNT][MU_LINKS], f0[MU_COUNT], fp[MU_COUNT], ldot[MU_COUNT], lo[MU_COUNT], hi[MU_COUNT];
 } step_work;
@@ -471,25 +493,15 @@ void muscle_step(muscles *ms, ragdoll *r, const muscle_cmd *c, double dt)
     for (int m = 0; m < MU_COUNT; m++) {
         const mu_fit *t = &g_fit[m];
         const mu_def *d = def_of(m);
-        double u = (double)ms->u[m], a = (double)ms->a[m];
-        double tc = u > a ? T_ACT * (0.5 + 1.5 * a) : T_DEACT / (0.5 + 1.5 * a);
-        double na = a + (u - a) * (1.0 - exp(-dt / tc));
+        double u = (double)ms->u[m];
+        double na = muscle_activate((double)ms->a[m], u, dt);
         ms->a[m] = (float)na;
         double force = na * f0[m] + fp[m];
         ms->force[m] = (float)force;
         if (!c->aim || c->drive <= 0.0f)
             for (int k = 0; k < t->links; k++) r->tau[t->link[k]] += arm[m][k] * na * f0[m];
 
-        /* Xia & Frey-Law: units recruited toward the load asked, as far as
-         * resting ones allow; active ones tire and tired ones recover. */
-        double ma = (double)ms->ma[m], mf = (double)ms->mf[m], mr = 1.0 - ma - mf, cc = 0.0;
-        if (ma < u) cc = FAT_L * fmin(u - ma, mr);
-        else cc = FAT_L * (u - ma);
-        double fr = FAT_F[d->cls], rr = FAT_R[d->cls];
-        ma += dt * (cc - fr * ma);
-        mf += dt * (fr * ma - rr * mf);
-        ms->ma[m] = (float)fmax(0.0, fmin(1.0, ma));
-        ms->mf[m] = (float)fmax(0.0, fmin(1.0 - (double)ms->ma[m], mf));
+        muscle_fatigue(d->cls, u, dt, &ms->ma[m], &ms->mf[m]);
 
         /* Umberger, Gerritsen & Martin 2003: activation and maintenance,
          * shortening or lengthening heat, and the work done. */

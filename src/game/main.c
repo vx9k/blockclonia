@@ -1317,6 +1317,8 @@ static void open_world(game *g, const char *dir, int backdrop)
     if (o->npcs && !backdrop) place_npcs(&g->npcs, &g->w, &g->pl, o->npcs);
     if (o->figures && !backdrop) g->nfigs = place_figures(g->figs, &g->pl, o->figures);
     combat_init(&g->cb, g->seed ^ 0xC0BA7u);
+    /* Fitting the muscles takes tens of ms: here, not at the first blow. */
+    if (!backdrop) muscle_fit(0);
     recoil_init(&g->rc, g->seed ^ 0x2EC011u);
     g->bolt_t = 1.0f;
     g->cb.th = g->th;
