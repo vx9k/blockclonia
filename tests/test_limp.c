@@ -232,6 +232,25 @@ static void test_limp_physics_lets_be(void)
     tw_free(&t);
 }
 
+/* A landing that knocks the body out is heard and felt once: limp, the
+ * body keeps no landing of its own, or the game would play it and jolt
+ * the camera every frame until the ragdoll lets go. */
+static void test_limp_no_landing(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    player_spawn(&p, &t.w, 0.5, 0.5);
+    p.pos.y = p.prev_pos.y = (double)GROUND + 6.0;
+    player_input in = {0};
+    for (int i = 0; i < 120 && p.fall_speed == 0.0; i++) run_steps(&t, &p, &in, 1);
+    CHECK(p.on_ground && p.fall_speed > 5.0);
+    in.limp = 1;
+    run_steps(&t, &p, &in, 1);
+    CHECK(p.fall_speed == 0.0);
+    tw_free(&t);
+}
+
 static void test_limp_posture_land(void)
 {
     posture p = {.kind = POSTURE_STAND, .t = 0.2f, .dur = 1.0f, .crouch = 0.7f};
@@ -384,6 +403,7 @@ void test_limp_all(void)
     test_limp_moved();
     test_limp_hurts();
     test_limp_physics_lets_be();
+    test_limp_no_landing();
     test_limp_posture_land();
     test_limp_starts();
     test_limp_from_sitting();
