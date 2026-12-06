@@ -328,7 +328,7 @@ static const option_def OPTS[] = {
     {"gpu", "N", G_WINDOW, OPT_INT, F(gpu), 0, 64, NULL, NULL, NULL,
      "Vulkan device index", "the fastest device", "0", NULL, C_NONE, A_NONE, 0},
     {"pool-mb", "N", G_WINDOW, OPT_U32, F(pool_mb), 1, 512, NULL, NULL, NULL,
-     "GPU vertex pool size in MB", "from the render distance", "64", NULL, C_NONE, A_NONE, 0},
+     "smallest GPU vertex pool in MB (it grows and shrinks)", "from the render distance", "64", NULL, C_NONE, A_NONE, 0},
     {"threads", "N", G_WINDOW, OPT_INT, F(threads), 0, 64, NULL, NULL, NULL,
      "worker threads", "cores - 1, fewer on low memory", "4", NULL, C_NONE, A_NONE, 0},
     {"validate", NULL, G_WINDOW, OPT_FLAG, F(validate), 0, 0, NULL, NULL, NULL,

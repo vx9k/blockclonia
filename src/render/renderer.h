@@ -30,7 +30,7 @@ typedef struct {
     int validate;
     int render_radius;
     int gpu_index;       /* -1: pick automatically */
-    uint32_t pool_mb;    /* first vertex pool block; 0: derive from render radius */
+    uint32_t pool_mb;    /* smallest vertex pool, in MB; 0: from the render radius alone */
     int screenshots;     /* a screenshot is planned: readable swapchain from the start */
     int filtering;       /* trilinear + up to 8x anisotropic minification (see renderer_set_filtering) */
     int smooth_light;    /* see renderer_set_smooth_light */

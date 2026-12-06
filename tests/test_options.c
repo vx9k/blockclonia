@@ -727,8 +727,8 @@ static const char *const HELP_LINES[] = {
     "  --no-vsync              uncapped frame rate\n",
     "  --gpu N                 Vulkan device index, 0-64 (default: the fastest\n"
     "                          device)\n",
-    "  --pool-mb N             GPU vertex pool size in MB, 1-512 (default: from the\n"
-    "                          render distance)\n",
+    "  --pool-mb N             smallest GPU vertex pool in MB (it grows and shrinks),\n"
+    "                          1-512 (default: from the render distance)\n",
     "  --validate              turn on the Vulkan validation layers\n",
     "\nPlaying and testing\n",
     "  --play                  skip the menus and play the default world (or --world)\n",
