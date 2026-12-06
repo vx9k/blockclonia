@@ -198,7 +198,8 @@ static void test_hello_tag(void)
     nc_hello_make(&id, &eph, mine);
     nc_hello_make(&peer, &peer_eph, theirs);
     CHECK(memcmp(mine, "HMN1", 4) == 0 && memcmp(mine + 4, id.pk, NC_KEY_BYTES) == 0);
-    memcpy(theirs, "BCN1", 4);
+    static const uint8_t OLD_TAG[4] = {'B', 'C', 'N', '1'};
+    memcpy(theirs, OLD_TAG, sizeof OLD_TAG);
     nc_session s = {0};
     CHECK(nc_session_derive(&s, &id, &eph, mine, theirs) == -1);
 }
