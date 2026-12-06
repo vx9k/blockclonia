@@ -217,8 +217,9 @@ now the data itself.
   model for muscle-driven simulation of human gait", *IEEE Transactions
   on Biomedical Engineering* 63(10):2068–2079, 2016.
   <https://doi.org/10.1109/TBME.2016.2586891>. The legs' 40 muscles: paths,
-  wrapping surfaces and forces (OpenSim model `Rajagopal2016.osim`).
-  `src/sim/muscle_data.c`.
+  wrapping surfaces and forces (OpenSim model `Rajagopal2016.osim`), and
+  the lumbar joint's place behind the trunk's middle, where the abdomen
+  and chest turn. `src/sim/muscle_data.c`, `src/sim/skeleton.h`.
 - Edith M. Arnold, Samuel R. Ward, Richard L. Lieber and Scott L. Delp,
   "A model of the lower limb for analysis of human movement", *Annals of
   Biomedical Engineering* 38(2):269–279, 2010.
@@ -257,8 +258,14 @@ now the data itself.
   Control Conference*, PMLR 168:492–507, 2022.
   <https://proceedings.mlr.press/v168/caggiano22a.html> (MyoTorso, Apache
   License 2.0). The trunk's muscles: rectus abdominis, the obliques,
-  erector spinae, multifidus and quadratus lumborum.
-  `src/sim/muscle_data.c`.
+  erector spinae, multifidus and quadratus lumborum; the last three
+  retargeted by `tools/muscle_trunk.py`. `src/sim/muscle_data.c`.
+- Michael de Zee, Lone Hansen, Christian Wong, John Rasmussen and Erik B.
+  Simonsen, "A generic detailed rigid-body lumbar spine model", *Journal
+  of Biomechanics* 40(6):1219–1227, 2007.
+  <https://doi.org/10.1016/j.jbiomech.2006.05.030>. The trunk's strongest
+  extension moment, about 240 N m at the lumbar spine, which the muscles'
+  test holds ours near. `tests/test_muscle.c`.
 - Christopher C. Peck, Gordon E. J. Langenbach and Alan G. Hannam,
   "Dynamic simulation of muscle and articular properties during human
   wide jaw opening", *Archives of Oral Biology* 45(11):963–982, 2000.

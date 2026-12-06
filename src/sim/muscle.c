@@ -430,6 +430,32 @@ typedef struct {
         hi[MU_COUNT];
 } step_work;
 
+/* The moment gravity turns each link by, about its axis, in the pose r is
+ * in: the weight of every bone it moves, at that bone's centre of mass. */
+static void gravity(const ragdoll *r, double out[RAG_LINKS])
+{
+    if (!g_fitted) fit();
+    pose_frames *f = mem_alloc(sizeof *f);
+    ragdoll_frames(r, f->pivot, f->axis, f->rot, f->at);
+    double c[SK_BONES][3] = {{0}};
+    for (int b = 0; b < SK_BONES; b++) {
+        const double com[3] = {(double)r->mass[b].com[0], (double)r->mass[b].com[1], (double)r->mass[b].com[2]};
+        to_world(f, b, com, c[b]);
+    }
+    for (int j = 0; j < r->links; j++) {
+        double t[3] = {0};
+        for (int b = 0; b < SK_BONES; b++) {
+            if (!g_moves[j][b]) continue;
+            /* (c - pivot) x (0, -m g, 0) */
+            double w = -(double)r->mass[b].mass * r->g, dx = c[b][0] - f->pivot[j][0], dz = c[b][2] - f->pivot[j][2];
+            t[0] += -dz * w;
+            t[2] += dx * w;
+        }
+        out[j] = t[0] * f->axis[j][0] + t[2] * f->axis[j][2];
+    }
+    mem_free(f);
+}
+
 void muscle_step(muscles *ms, ragdoll *r, const muscle_cmd *c, double dt)
 {
     step_work *wk = mem_alloc(sizeof *wk);
@@ -457,14 +483,34 @@ void muscle_step(muscles *ms, ragdoll *r, const muscle_cmd *c, double dt)
 
     if (c->aim && c->drive > 0.0f) {
         double kp[RAG_LINKS] = {0}, kd[RAG_LINKS] = {0}, want[RAG_LINKS] = {0}, weight[RAG_LINKS] = {0};
+        double weigh[RAG_LINKS] = {0};
+        gravity(r, weigh);
         for (int j = 0; j < n; j++) {
             kp[j] = r->hold[j] / HOLD_SAG;
             kd[j] = DRIVE_S * kp[j];
-            want[j] = kp[j] * (c->aim[j] - r->q[j]) - kd[j] * r->qd[j] - passive[j];
+            /* The weight the joint carries, held outright as standing muscles
+             * hold it; the spring only answers what moves it off its aim. */
+            want[j] = kp[j] * (c->aim[j] - r->q[j]) - kd[j] * r->qd[j] - passive[j] - weigh[j];
             /* Every joint alike, but a finger's no more than one holding 2 N m. */
             weight[j] = 1.0 / (fmax(r->hold[j], 2.0) * fmax(r->hold[j], 2.0));
         }
-        share((const double (*)[MU_LINKS])arm, f0, want, weight, lo, hi, ms->u, n);
+        /* Ask no joint for more than its muscles can give it that way. A
+         * joint whose one side is spent would otherwise want a torque it
+         * can never get, and the error it keeps would stop every muscle
+         * that also pulls it the other way from working its own joint:
+         * the fresh side's erectors from holding the back up because they
+         * also bend it toward themselves. */
+        double can_pos[RAG_LINKS] = {0}, can_neg[RAG_LINKS] = {0}, ask[RAG_LINKS] = {0};
+        for (int m = 0; m < MU_COUNT; m++) {
+            const mu_fit *t = &g_fit[m];
+            for (int k = 0; k < t->links; k++) {
+                double most = arm[m][k] * f0[m] * hi[m];
+                if (most > 0.0) can_pos[t->link[k]] += most;
+                else can_neg[t->link[k]] -= most;
+            }
+        }
+        for (int j = 0; j < n; j++) ask[j] = fmax(-can_neg[j], fmin(can_pos[j], want[j]));
+        share((const double (*)[MU_LINKS])arm, f0, ask, weight, lo, hi, ms->u, n);
         /* Each joint's drive scaled to what the muscles delivered of it. */
         double got[RAG_LINKS] = {0}, reach[RAG_LINKS] = {0};
         for (int m = 0; m < MU_COUNT; m++) {
@@ -480,7 +526,7 @@ void muscle_step(muscles *ms, ragdoll *r, const muscle_cmd *c, double dt)
             r->aim[j] = c->aim[j];
             r->kp[j] = ms->gain[j] * kp[j];
             r->kd[j] = ms->gain[j] * kd[j];
-            r->tau[j] = passive[j];
+            r->tau[j] = passive[j] - ms->gain[j] * weigh[j];
         }
     } else {
         for (int m = 0; m < MU_COUNT; m++) ms->u[m] = (float)lo[m];

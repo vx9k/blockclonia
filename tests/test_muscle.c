@@ -168,8 +168,8 @@ static void test_muscle_actions(void)
         {"FDP_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, -1},
         {"EDC_arm_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, 1},
         {"rect_abd_r", SK_ABDOMEN, 0, -1},
-        {"IL_pel_abd", SK_ABDOMEN, 0, 1},
-        {"MF_pel_abd", SK_ABDOMEN, 0, 1},
+        {"IL_L_pel_abd", SK_ABDOMEN, 0, 1},
+        {"MF_L3_pel_abd", SK_ABDOMEN, 0, 1},
         {"stern_mast", SK_HEAD, 0, -1},
         {"semi_cap_sklthx", SK_HEAD, 0, 1},
         {"splen_cap_sklc6", SK_HEAD, 0, 1},
@@ -194,6 +194,98 @@ static void test_muscle_actions(void)
         CHECK(fabs(al - (ACTIONS[k].axis == 0 ? a : -a)) < 1e-6);
     }
     mem_free(r);
+}
+
+/* The back's muscles from MyoTorso (tools/muscle_trunk.py), each side's
+ * mirrored: every erector and multifidus lump extends the spine where it
+ * crosses it, and the quadratus bends it toward its own side. */
+static void test_muscle_back(void)
+{
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 75.0f);
+    const int lumbar = link_of(r, SK_ABDOMEN, 0), chest = link_of(r, SK_CHEST, 0);
+    const int bend = link_of(r, SK_ABDOMEN, 2), chest_bend = link_of(r, SK_CHEST, 2);
+    int erectors = 0, quadratus = 0;
+    for (int m = 0; m < MU_SIDE; m++) {
+        const char *n = MUSCLE_DEFS[m].name;
+        int ql = strncmp(n, "QL_", 3) == 0;
+        int back = strncmp(n, "IL_", 3) == 0 || strncmp(n, "LTp", 3) == 0 || strncmp(n, "MF_", 3) == 0;
+        if (!ql && !back) continue;
+        CHECK(MUSCLE_DEFS[m].cls == MU_TRUNK && MUSCLE_DEFS[m].fmax > 10.0f);
+        double lo = arm_about(r, m, lumbar), up = arm_about(r, m, chest);
+        if (ql) {
+            /* The right one: to the right, the chest's top toward -x,
+             * at the lumbar spine or, from the abdomen up, at the chest. */
+            int j = lo != 0.0 ? bend : chest_bend;
+            double side = arm_about(r, m, j);
+            CHECK(side < -0.02 && fabs(arm_about(r, m + MU_SIDE, j) + side) < 1e-6);
+            quadratus++;
+        } else {
+            CHECK(lo > 0.01 || (lo == 0.0 && up > 0.01));
+            CHECK(fabs(arm_about(r, m + MU_SIDE, lumbar) - lo) < 1e-6);
+            erectors++;
+        }
+    }
+    CHECK(erectors >= 10 && quadratus == 3);
+    mem_free(r);
+}
+
+/* The drive holds each joint's weight outright: what it adds to the
+ * torque is the moment of every bone the joint carries, at its centre of
+ * mass, as summed here by hand, scaled by what the muscles deliver. */
+static void test_muscle_weight(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 75.0f);
+    for (int k = 0; k < 3; k++) r->root[k] = k == 1 ? GROUND + 1.0 : 0.5;
+    r->q[link_of(r, SK_SHOULDER_R, 2)] = 80.0 * DEG; /* an arm out, the far side leaned */
+    r->q[link_of(r, SK_ABDOMEN, 0)] = -20.0 * DEG;
+    muscles *ms = mem_alloc(sizeof *ms);
+    muscle_init(ms);
+    muscle_cmd *c = mem_alloc(sizeof *c);
+    muscle_cmd_init(c);
+    double aim[RAG_LINKS] = {0}, passive[RAG_LINKS] = {0};
+    memcpy(aim, r->q, sizeof aim);
+    c->aim = aim;
+    c->drive = 0.0f;
+    muscle_step(ms, r, c, PHYS_DT);
+    memcpy(passive, r->tau, sizeof passive);
+    c->drive = 1.0f;
+    muscle_step(ms, r, c, PHYS_DT);
+    double (*pivot)[3] = mem_alloc(sizeof(double[RAG_LINKS][3])), (*axis)[3] = mem_alloc(sizeof(double[RAG_LINKS][3]));
+    double (*rot)[3][3] = mem_alloc(sizeof(double[SK_BONES][3][3])), (*at)[3] = mem_alloc(sizeof(double[SK_BONES][3]));
+    ragdoll_frames(r, pivot, axis, rot, at);
+    int heavy = 0;
+    for (int j = 0; j < r->links; j++) {
+        double t3[3] = {0};
+        for (int b = 0; b < SK_BONES; b++) {
+            int under = 0;
+            for (int p = b; p >= 0 && !under; p = skel_bone(p)->parent) under = p == r->bone[j];
+            if (!under) continue;
+            double cm[3] = {0}, w = (double)r->mass[b].mass * r->g;
+            for (int k = 0; k < 3; k++)
+                cm[k] = at[b][k] + rot[b][k][0] * (double)r->mass[b].com[0] + rot[b][k][1] * (double)r->mass[b].com[1] +
+                        rot[b][k][2] * (double)r->mass[b].com[2] - pivot[j][k];
+            t3[0] += cm[2] * w; /* cm x (0, -w, 0) */
+            t3[2] -= cm[0] * w;
+        }
+        double weigh = t3[0] * axis[j][0] + t3[1] * axis[j][1] + t3[2] * axis[j][2];
+        CHECK(fabs(r->tau[j] - passive[j] + ms->gain[j] * weigh) < 1e-6 * fmax(1.0, fabs(weigh)));
+        if (fabs(weigh) > 5.0 && ms->gain[j] > 0.9) heavy++;
+    }
+    /* The arm held out, the trunk leaned and what they rest on all bear
+     * real weight, and the muscles take it. */
+    CHECK(heavy >= 3);
+    mem_free(pivot);
+    mem_free(axis);
+    mem_free(rot);
+    mem_free(at);
+    mem_free(c);
+    mem_free(ms);
+    mem_free(r);
+    tw_free(&t);
 }
 
 /* A muscle's moment arm is minus the slope of its length with the joint,
@@ -246,7 +338,7 @@ static void test_muscle_arms(void)
 
 /* The strongest moment each joint's muscles hold, fresh and isometric,
  * near what dynamometers measure in young men: knee (Anderson et al.
- * 2007), hip, ankle, elbow, shoulder and neck (CREDITS.md). */
+ * 2007), hip, ankle, elbow, shoulder, neck and trunk (CREDITS.md). */
 static void test_muscle_strength(void)
 {
     static const struct {
@@ -260,6 +352,11 @@ static void test_muscle_strength(void)
         {SK_SHOULDER_R, 2, 0.0, 50.0, 120.0, 60.0, 150.0},    /* shoulder: abduction, adduction */
         {SK_NECK, 0, 0.0, 20.0, 70.0, 15.0, 60.0},            /* neck: extension, flexion */
         {SK_SHOULDER_R + 2, 2, 0.0, 5.0, 20.0, 5.0, 20.0},    /* wrist: extension, flexion */
+        /* The lumbar spine: extension, flexion (de Zee et al. 2007 reach
+         * 240 N m extending; the source's fascicles, short of optimal
+         * standing, give about half to two thirds), and bending aside. */
+        {SK_ABDOMEN, 0, 0.0, 100.0, 300.0, 80.0, 250.0},
+        {SK_ABDOMEN, 2, 0.0, 80.0, 200.0, 80.0, 200.0},
     };
     ragdoll *r = mem_alloc(sizeof *r);
     ragdoll_init(r, 75.0f);
@@ -429,15 +526,18 @@ static void test_muscle_holds(void)
     muscles *ms = mem_alloc(sizeof *ms);
     double left = 0.0;
     double sag = hold_arm(1.0f, 1.0f, 2.0, ms, &left);
-    /* Each joint on the way gives about 5 degrees under the arm's weight. */
-    CHECK(fabs(sag) < 12.0 && left < 8.0);
+    /* Each joint on the way gives about 5 degrees under the arm's weight:
+     * the chest on the spine, the girdle and the shoulder. */
+    CHECK(fabs(sag) < 16.0 && left < 8.0);
     CHECK(ms->watts > 0.0f && ms->gain[0] > 0.5);
     float strong = ms->watts;
-    /* Weak, the arm sinks; with no drive the muscles let it hang. */
+    /* Weak, the arm sinks; with no drive the muscles let it hang (from a
+     * trunk folding forward over the pinned pelvis, which carries it a
+     * little forward). */
     double weak = hold_arm(1.0f, 0.01f, 2.0, ms, NULL);
     CHECK(weak > 20.0);
     double none = hold_arm(0.0f, 1.0f, 2.0, ms, NULL);
-    CHECK(none > 40.0 && ms->watts == 0.0f);
+    CHECK(none > 30.0 && ms->watts == 0.0f);
     for (int m = 0; m < MU_COUNT; m++) CHECK(ms->a[m] == 0.0f && ms->gain[0] == 0.0);
     /* Fresh muscles held the arm at little cost; a minute of it tires the
      * shoulder's. */
@@ -647,7 +747,7 @@ static void test_muscle_palsy(void)
     for (int m = 0; m < MU_COUNT; m++) s[m] = 1.0f;
     s[muscle_named("BRA")] = 0.0f;
     double elbow = hold_with(1.0f, s, NULL, 2.0, ms, NULL);
-    CHECK(fabs(elbow) < 12.0 && ms->a[muscle_named("BRA")] == 0.0f);
+    CHECK(fabs(elbow) < 16.0 && ms->a[muscle_named("BRA")] == 0.0f);
     mem_free(ms);
     mem_free(s);
 }
@@ -663,13 +763,19 @@ static void test_muscle_tired(void)
     CHECK(sag > 20.0);
     /* Each gives what its rested units can: a little more as they recover. */
     for (int m = 0; m < MU_COUNT; m++) CHECK(ms->a[m] <= 1.0f - ms->mf[m] + 0.002f && ms->mf[m] > 0.9f);
+    /* With the whole left side spent, the trunk leans over its fresh side
+     * but the fresh erectors still hold it: asking a joint for no more than
+     * it can give keeps one spent joint from idling the muscles it shares. */
+    for (int m = 0; m < MU_COUNT; m++) tired[m] = m >= MU_SIDE ? 0.97f : 0.0f;
+    sag = hold_with(1.0f, NULL, tired, 2.0, ms, NULL);
+    CHECK(fabs(sag) < 40.0);
     /* The trunk's muscles hold the arm's base: tire only the left limbs'. */
     for (int m = 0; m < MU_COUNT; m++) {
         mu_class k = MUSCLE_DEFS[m % MU_SIDE].cls;
         tired[m] = m >= MU_SIDE && k != MU_TRUNK && k != MU_GENERAL ? 0.97f : 0.0f;
     }
     sag = hold_with(1.0f, NULL, tired, 2.0, ms, NULL);
-    CHECK(fabs(sag) < 12.0);
+    CHECK(fabs(sag) < 16.0);
     mem_free(ms);
     mem_free(tired);
 }
@@ -693,6 +799,8 @@ void test_muscle_all(void)
     TEST_PART(test_muscle_fit);
     TEST_PART(test_muscle_actions);
     TEST_PART(test_muscle_arms);
+    TEST_PART(test_muscle_back);
+    TEST_PART(test_muscle_weight);
     TEST_PART(test_muscle_strength);
     TEST_PART(test_muscle_curves);
     TEST_PART(test_muscle_activation);
