@@ -177,6 +177,10 @@ class Renames(unittest.TestCase):
                          ('v = 1.0f', 'v = 1.0L')]:
             self.assertIsNone(pr_check.swaps(old, new, True), (old, new))
 
+    def test_names_in_strings_and_paths_are_names(self):
+        self.assertEqual(pr_check.swaps('open("old.cfg")', 'open("new.cfg")', True), {('old', 'new')})
+        self.assertEqual(pr_check.swaps('x = 0x9Eu', 'x = 0x9Eu', True), set())
+
     def test_python_layout_still_counts(self):
         self.assertIsNone(pr_check.swaps('x = old', '    x = new', False))
         self.assertEqual(pr_check.swaps('x = old', 'x = new', False), {('old', 'new')})
@@ -294,6 +298,14 @@ class EndToEnd(unittest.TestCase):
         self.write('src/a.c', 'int f(void);\nint g(void);\nint h(void) { return g(); }\n')
         self.commit()
         status, out, _ = self.run_check('fix(a): call g')
+        self.assertEqual((status, out), (1, '0 test lines, 1 code lines\n'))
+
+    def test_a_rename_onto_a_name_already_in_the_tree_counts(self):
+        self.write('src/a.c', 'int old_n = 1;\nint new_n = 2;\nint k(void) { return old_n; }\n')
+        self.base = self.commit()
+        self.write('src/a.c', 'int new_n = 2;\nint k(void) { return new_n; }\n')
+        self.commit()
+        status, out, _ = self.run_check('fix(a): use new_n')
         self.assertEqual((status, out), (1, '0 test lines, 1 code lines\n'))
 
     def test_code_without_tests_fails_and_says_how_many_are_missing(self):
