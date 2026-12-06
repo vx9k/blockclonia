@@ -725,8 +725,8 @@ static const char *const HELP_LINES[] = {
     "\nWindow and graphics\n",
     "  --size WxH              window size in pixels (default: 1280x720)\n",
     "  --no-vsync              uncapped frame rate\n",
-    "  --gpu N                 Vulkan device index, 0-64 (default: the fastest\n"
-    "                          device)\n",
+    "  --gpu N                 Vulkan device index, 0-64 (default: the GPU setting,\n"
+    "                          else the fastest)\n",
     "  --pool-mb N             smallest GPU vertex pool in MB (it grows and shrinks),\n"
     "                          1-512 (default: from the render distance)\n",
     "  --validate              turn on the Vulkan validation layers\n",

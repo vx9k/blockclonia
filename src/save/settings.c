@@ -48,6 +48,7 @@ static const field FIELDS[] = {
     {"collapse_camera", 0, COLLAPSE_LOOK},
     {"camera_side", 0, 2}, /* CAM_SIDE_*: centre, right, left */
     {"audio_output", 0, 3}, /* headphones, stereo, 5.1, 7.1; AmbiX is for --sound-render only */
+    {"gpu", 0, SETTINGS_GPU_MAX},
 };
 #define NFIELDS ((int)(sizeof FIELDS / sizeof FIELDS[0]))
 _Static_assert(sizeof FIELDS / sizeof FIELDS[0] * sizeof(int) == sizeof(settings), "every setting needs a FIELDS row");
@@ -86,6 +87,7 @@ void settings_default(settings *s)
     s->camera_side = 1;                /* CAM_SIDE_RIGHT: over the shoulder, the body off the crosshair */
     /* Headphones: binaural, most players' setup. */
     s->audio_output = 0;
+    s->gpu = 0;
 }
 
 static int *field_ptr(settings *s, int i)
@@ -121,7 +123,8 @@ static int *field_ptr(settings *s, int i)
     case 27: return &s->camera_distance;
     case 28: return &s->collapse_camera;
     case 29: return &s->camera_side;
-    default: return &s->audio_output;
+    case 30: return &s->audio_output;
+    default: return &s->gpu;
     }
 }
 

@@ -150,6 +150,10 @@ void renderer_set_bloom(renderer *r, int mode);
  * GPUCAP_SHADOW. */
 void renderer_set_shadows(renderer *r, int mode);
 const char *renderer_device_name(const renderer *r);
+/* The GPUs that can draw to the window, in Vulkan's order: their names
+ * and device indices (as --gpu takes them). Returns how many, at most max. */
+#define RENDER_MAX_GPUS 8
+int renderer_gpus(const renderer *r, const char **names, int *ids, int max);
 /* "Vulkan 1.3: multi-draw indirect, dynamic rendering, ...": the API
  * version in use and the optional features the renderer turned on. */
 const char *renderer_api_string(const renderer *r);

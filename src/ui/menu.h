@@ -47,6 +47,8 @@ typedef enum {
     MENU_MODE,         /* pause: switch to the next game mode the world allows */
 } menu_action;
 
+#define MENU_GPUS 8
+
 typedef struct {
     float mx, my;      /* cursor in logical pixels; negative when outside */
     int mouse_down;    /* left button held */
@@ -89,6 +91,11 @@ typedef struct {
     char status[160];  /* pause screen: a line about the survivor */
     int tab;           /* settings: 0 video, 1 display, 2 controls, 3 audio */
     int discord_ok;    /* this build has a Discord application: offer the status setting */
+    /* The GPUs the settings offer after "Auto": names, and the value of
+     * settings.gpu that picks each (Vulkan device index + 1). */
+    const char *gpu_names[MENU_GPUS];
+    int gpu_values[MENU_GPUS];
+    int gpu_count;
     int clicked;       /* a button or setting was used this frame (UI sound) */
     int hovered;       /* the focus moved to another item this frame (UI sound) */
     /* Debug health screen: the part cycled to, and what MENU_DEBUG_INJURE

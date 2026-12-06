@@ -842,6 +842,8 @@ typedef struct {
     vec3 look;
     ray_hit hit;
     int rd_setting; /* the render distance setting last applied; --radius holds until it changes */
+    int gpu_setting; /* the GPU setting last applied */
+    int gpu_switch; /* it changed: frame_render starts the renderer again on it */
 } game;
 
 static int sp_targets(game *g, player **tp, health **th, limp **lp)
@@ -1011,10 +1013,13 @@ static camera_mode view_mode(const game *g)
 /* Drops a stack in front of the player (inventory closed with a stack on
  * the cursor, or thrown out of the window). */
 
+static void offer_gpus(game *g);
+
 static void open_start_screen(game *g)
 {
     const options *o = &g->o;
     menu_init(&g->mn);
+    offer_gpus(g);
     int skip_title = o->play || o->demo || o->open_panel || o->hurt;
     g_in.screen = skip_title ? SCREEN_NONE : SCREEN_TITLE;
     if (o->screen) {
@@ -1566,17 +1571,24 @@ static void start_join(game *g, const char *where)
     g_in.screen = SCREEN_TITLE;
 }
 
-/* What lives across worlds: the job threads and the renderer. */
-static void game_init_world(game *g)
+/* The settings' GPU choices: the renderer's names, so again after each
+ * switch, and after the menu is reset. */
+static void offer_gpus(game *g)
+{
+    int ids[MENU_GPUS] = {0};
+    g->mn.gpu_count = renderer_gpus(g->rd, g->mn.gpu_names, ids, MENU_GPUS);
+    for (int i = 0; i < g->mn.gpu_count; i++) g->mn.gpu_values[i] = ids[i] + 1;
+}
+
+/* Starts the renderer on the GPU --gpu names, else the settings' (0 there
+ * is the fastest), and offers the GPUs it found in the settings. */
+static void start_renderer(game *g)
 {
     const options *o = &g->o;
-    int workers = o->threads >= 0 ? o->threads : g->plan.workers;
-    g->js = jobs_create(workers);
-
     render_opts ro = {.vsync = o->vsync,
                       .validate = o->validate,
                       .render_radius = o->radius,
-                      .gpu_index = o->gpu,
+                      .gpu_index = o->gpu >= 0 ? o->gpu : g->st.gpu - 1,
                       .pool_mb = o->pool_mb,
                       .screenshots = o->screenshot != NULL,
                       .filtering = g->st.filtering,
@@ -1585,6 +1597,30 @@ static void game_init_world(game *g)
                       .shadows = g->st.shadows,
                       .pipeline_cache = g_paths.pipelines};
     g->rd = renderer_create(g->win, &ro);
+    offer_gpus(g);
+}
+
+/* Moves to the GPU the settings now name, between frames: the world hands
+ * its meshes back to the old renderer, and meshes them again for the new
+ * one, which gets the same window. */
+static void switch_gpu(game *g)
+{
+    g->gpu_switch = 0;
+    double t0 = clock_s();
+    if (g->w.grid) world_release_meshes(&g->w);
+    renderer_destroy(g->rd);
+    start_renderer(g);
+    if (g->w.grid) renderer_bind_world(g->rd, &g->w);
+    log_info("switched GPU in %.0f ms", (clock_s() - t0) * 1000.0);
+}
+
+/* What lives across worlds: the job threads and the renderer. */
+static void game_init_world(game *g)
+{
+    const options *o = &g->o;
+    int workers = o->threads >= 0 ? o->threads : g->plan.workers;
+    g->js = jobs_create(workers);
+    start_renderer(g);
 }
 
 /* Whether the game starts in a world rather than over the backdrop: asked
@@ -3103,6 +3139,11 @@ static void run_menu(game *g, ui *u, float mx, float my, double dt)
         renderer_set_shadows(g->rd, g->st.shadows);
         if (g->st.render_distance != g->rd_setting) /* frame_render applies it, between frames */
             g->o.radius = g->rd_setting = g->st.render_distance;
+        if (g->st.gpu != g->gpu_setting) { /* a choice in the menu outranks --gpu */
+            g->gpu_setting = g->st.gpu;
+            g->o.gpu = -1;
+            g->gpu_switch = 1;
+        }
         set_fullscreen(g, g->st.fullscreen);
         if (g->st.audio_output != g->snd_output) { /* the device's channel count changes with it */
             audio_device_close(g->audio);
@@ -3281,6 +3322,7 @@ static void frame_render(game *g, double now, double dt)
     }
     if (g->o.screenshot && g->o.frames && g->frame == g->o.frames - 1)
         renderer_request_screenshot(g->rd, g->o.screenshot);
+    if (g->gpu_switch) switch_gpu(g);
     if (g->w.grid && g->w.radius != g->o.radius) {
         world_set_radius(&g->w, g->o.radius);
         renderer_set_radius(g->rd, &g->w);
@@ -3415,6 +3457,7 @@ int main(int argc, char **argv)
     if (g->cfg_keep) log_warn("cannot use %s; playing with default settings and not saving over it", g->o.config);
     if (!g->o.have_radius) g->o.radius = g->st.render_distance;
     g->rd_setting = g->st.render_distance;
+    g->gpu_setting = g->st.gpu;
     g->cfg_vsync = g->st.vsync; /* the file's value, kept while --no-vsync overrides it */
     if (!g->o.no_vsync) g->o.vsync = g->st.vsync;
     else g->st.vsync = 0;
