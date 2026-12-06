@@ -457,6 +457,7 @@ static rgba texel(int layer, int x, int y)
         int dx = x * 2 - 15, dy = y * 2 - 15, d2 = dx * dx + dy * dy;
         return d2 < 90 ? shade(255, 250, 225, 255, n / 4) : shade(255, 205, 110, 255, n / 3);
     }
+    case T_GHOST: return (rgba){255, 255, 255, 36};
     default: return (rgba){255, 0, 255, 255};
     }
 }

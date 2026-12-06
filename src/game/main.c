@@ -777,6 +777,8 @@ typedef struct {
     interact ia;
     invui iu;
     entity_instance *ents;
+    entity_instance ghost[8 * AVATAR_BOXES]; /* the muscle view's glassy outlines, blended after the rest */
+    int n_ghost;
     fx_crack crack;
     viewmodel vm;
     entity_instance vm_ents[VIEWMODEL_MAX];
@@ -2249,6 +2251,12 @@ static int add_muscles(game *g, const avatar_anim *a, float yaw, float pitch, in
     memmove(g->ents + *n_op + k, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
     memcpy(g->ents + *n_op, e, sizeof e[0] * (size_t)k);
     *n_op += k;
+    if (g->n_ghost + AVATAR_BOXES <= (int)(sizeof g->ghost / sizeof g->ghost[0])) {
+        entity_instance *gh = g->ghost + g->n_ghost;
+        int nb = avatar_build(a, feet, yaw, pitch, dead, 1.0f, gh, AVATAR_BOXES);
+        muscle_view_ghost(gh, nb);
+        g->n_ghost += nb;
+    }
     mem_free(e);
     mem_free(value);
     return 1;
@@ -2705,6 +2713,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         }
     }
     int n_op = 0, n_tr = 0;
+    g->n_ghost = 0;
     fx_build_entities(g->fx, &g->ph, &g->crack, v.eye, alpha, v.time, v.daylight, &v.lfx, g->ents, RENDER_MAX_ENTS,
                       &n_op, &n_tr);
     if (g->mp) add_players(g, v.eye, alpha, now, &v.lfx, (float)dt, &n_op, n_tr);
@@ -2723,6 +2732,13 @@ static render_view build_view(game *g, double now, double dt, double alpha)
      * room for, and they must not crowd out the bodies (the player's own
      * vanished once it bled out behind the camera). */
     add_blood(g, v.eye, &v.lfx, v.daylight, &n_op, n_tr);
+    {
+        int k = g->n_ghost < RENDER_MAX_ENTS - n_op - n_tr ? g->n_ghost : RENDER_MAX_ENTS - n_op - n_tr;
+        if (k > 0) {
+            memcpy(g->ents + n_op + n_tr, g->ghost, sizeof g->ghost[0] * (size_t)k);
+            n_tr += k;
+        }
+    }
     v.ents = g->ents;
     v.ent_opaque = n_op;
     v.ent_trans = n_tr;

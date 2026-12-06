@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "block.h"
 #include "mem.h"
 #include "muscle_view.h"
 #include "ragdoll.h"
@@ -119,8 +120,31 @@ static void test_view_build(void)
     mem_free(v);
 }
 
+/* The outline drawn over the muscles is the figure itself, every box
+ * where avatar_build put it, in the faint ghost layer on every face and
+ * lit, not glowing, so it stays faint. */
+static void test_view_ghost(void)
+{
+    avatar_anim a = {0};
+    entity_instance flesh[AVATAR_BOXES], ghost[AVATAR_BOXES];
+    const float feet[3] = {1.0f, 2.0f, 3.0f};
+    int n = avatar_build(&a, feet, 0.4f, 0.0f, 0, 0.7f, flesh, AVATAR_BOXES);
+    CHECK(n > 10);
+    memcpy(ghost, flesh, sizeof flesh);
+    muscle_view_ghost(ghost, n);
+    const uint32_t layers = entity_tex(T_GHOST, T_GHOST, T_GHOST, 0);
+    for (int i = 0; i < n; i++) {
+        for (int c = 0; c < 3; c++) CHECK(ghost[i].pos[c] == flesh[i].pos[c] && ghost[i].scale[c] == flesh[i].scale[c]);
+        for (int c = 0; c < 4; c++) CHECK(ghost[i].rot[c] == flesh[i].rot[c]);
+        CHECK(ghost[i].tex == layers && !(ghost[i].tex & ENTITY_TEX_METRIC));
+        CHECK(ghost[i].tint == entity_tint(MUSCLE_VIEW_GHOST) && !(ghost[i].tint & ENTITY_GLOWS));
+        CHECK(ghost[i].light == 1.0f);
+    }
+}
+
 void test_muscle_view_all(void)
 {
+    TEST_PART(test_view_ghost);
     TEST_PART(test_view_colour);
     TEST_PART(test_view_values);
     TEST_PART(test_view_build);

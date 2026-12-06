@@ -29,4 +29,11 @@ void muscle_view_values(muscle_view_mode mode, const muscles *mu, const muscle_c
  * writes up to max instances and returns how many. */
 int muscle_view_build(const avatar_pose *pose, const float feet[3], const float *value, entity_instance *out, int max);
 
+/* Turns n of a figure's flesh boxes (avatar_build) into a faint glassy
+ * ghost of it, drawn blended over the muscles: without the outline of the
+ * head and belly the muscles alone read as a squat figure, the belly's
+ * broad sheets being single lines. */
+#define MUSCLE_VIEW_GHOST 0xC8D4DCu
+void muscle_view_ghost(entity_instance *e, int n);
+
 #endif

@@ -36,6 +36,15 @@ static float thickness(float f)
     return w < 0.006f ? 0.006f : (w > 0.03f ? 0.03f : w);
 }
 
+void muscle_view_ghost(entity_instance *e, int n)
+{
+    for (int i = 0; i < n; i++) {
+        e[i].tex = entity_tex(T_GHOST, T_GHOST, T_GHOST, 0);
+        e[i].tint = entity_tint(MUSCLE_VIEW_GHOST);
+        e[i].light = 1.0f;
+    }
+}
+
 int muscle_view_build(const avatar_pose *pose, const float feet[3], const float *value, entity_instance *out, int max)
 {
     ragdoll *r = mem_alloc(sizeof *r);
