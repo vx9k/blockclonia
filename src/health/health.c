@@ -307,6 +307,7 @@ void health_init(health *h, uint32_t seed)
     h->base.pain_gain = h->base.clot_gain = h->base.metab_gain = 1.0f;
     h->base.heart_size = h->base.art_stiff = h->base.baro_gain = h->base.venous_tone = h->base.symp_noise = 1.0f;
     h->base.hr_max = 200.0f;
+    h->sa_reserve = 1.0f;
     h->base.mass = 75.0f;
     h->base.blood_per_kg = 70.0f;
     for (int i = 0; i < BP_COUNT; i++) {
@@ -2760,8 +2761,8 @@ static void step_defib(health *h, float fdt)
  * of range, in crisis-minutes. A mean pressure well above what exercise
  * explains loads the left ventricle (a mean of 160 mmHg adds about one a
  * minute); a diastolic below ~45 mmHg drops the coronaries under their
- * autoregulation range; a ventricle an arrhythmia drives past 130 bpm
- * never rests. Exercise, with its high systolic, adds nothing. Once all
+ * autoregulation range; a ventricle an arrhythmia drives past 130 bpm,
+ * or adrenaline past its sinus node's own top rate, never rests. Exercise, with its high systolic, adds nothing. Once all
  * is back in range it wears off over about ten minutes, and a stroke of
  * bad luck aside the heart recovers. */
 static void step_strain(health *h, float ex, float fdt)
@@ -2772,7 +2773,8 @@ static void step_strain(health *h, float ex, float fdt)
     ex = maxf(ex, maxf(h->ans.command, h->ans.metab));
     float over = fclamp((h->map - h->base.map_set - 30.0f * ex - 20.0f) / 40.0f, 0.0f, 2.0f);
     float under = fclamp((45.0f - h->dbp) / 20.0f, 0.0f, 2.0f);
-    float fast = h->rhythm != RHYTHM_SINUS ? fclamp((h->hr - 130.0f) / 60.0f, 0.0f, 1.5f) : 0.0f;
+    float fast = h->rhythm != RHYTHM_SINUS ? fclamp((h->hr - 130.0f) / 60.0f, 0.0f, 1.5f)
+                                           : fclamp((h->hr - h->base.hr_max) / (0.1f * h->base.hr_max), 0.0f, 1.5f);
     float load = over + under + fast;
     if (load > 0.0f) h->strain = minf(h->strain + load * fdt / 60.0f, 30.0f);
     else if (h->strain > 0.0f) h->strain *= expf(-fdt / 450.0f);
@@ -3406,8 +3408,13 @@ void health_step(health *h, const health_env *e, double dt)
     const float beta = catechol_beta(h), alpha = catechol_alpha(h);
 
     /* The sinus node: cold slows it, fever and adrenaline speed it, a
-     * crushed brainstem (Cushing) and deep hypoxia brake it, and a damaged
-     * heart can't reach its full rate. */
+     * crushed brainstem (Cushing) and deep hypoxia brake it. Its own top
+     * rate is base.hr_max, whatever is wrong with the muscle behind it: a
+     * damaged heart driven that hard pays in ischaemia and arrhythmia, not
+     * with a lower ceiling. A surge of adrenaline can push the node a tenth
+     * past it for some seconds, drawing on a reserve that refills over
+     * minutes; the strain dose counts what that costs the heart. */
+    const float top = h->base.hr_max * (1.0f + 0.1f * h->sa_reserve * ramp(h->catechol, 1.0f, 4.0f));
     /* Fever: about 8.5 bpm per degree, 0.12 of a resting rate (Karjalainen
      * and Viitasalo 1986, CREDITS.md). Sepsis's cytokines speed the node
      * beyond what the fever explains (the SIRS heart rate). Adrenaline at
@@ -3416,12 +3423,15 @@ void health_step(health *h, const health_env *e, double dt)
      * body's top rate: a node the nerves already drive hard for a run has
      * little more to give, so fright on a jog adds ~20 bpm, not 45. */
     float sa = ao.sa_rate * (1.0f + 0.12f * maxf(0.0f, h->temp - 37.0f)) * (1.0f + 0.15f * h->sepsis);
-    float headroom = fclamp((h->base.hr_max - sa) / (h->base.hr_max - 70.0f), 0.0f, 1.0f);
+    float headroom = fclamp((top - sa) / (top - 70.0f), 0.0f, 1.0f);
     sa *= 1.0f + 0.6f * headroom * h->catechol / (h->catechol + 1.5f);
     if (h->temp < 35.0f) sa *= fclamp(1.0f - (35.0f - h->temp) * 0.08f, 0.3f, 1.0f);
     if (cushing) sa = minf(sa, 50.0f);
     if (h->sao2 < 0.5f) sa *= 0.35f + 0.65f * h->sao2 / 0.5f;
-    sa = minf(sa, h->base.hr_max * (0.55f + 0.45f * h->organ[ORG_HEART]) * (1.0f - 0.2f * h->stun - 0.3f * h->scar));
+    sa = minf(sa, top);
+    if (sa > h->base.hr_max)
+        h->sa_reserve = maxf(0.0f, h->sa_reserve - (sa - h->base.hr_max) / (0.1f * h->base.hr_max) * fdt / 10.0f);
+    else h->sa_reserve = minf(1.0f, h->sa_reserve + fdt / 120.0f);
 
     /* Ectopic beats a minute: a healthy heart throws a few an hour; an
      * ischaemic, hyperkalaemic, adrenaline-soaked, acidotic, cold or
@@ -4353,6 +4363,7 @@ static const wire_field HEALTH_FIELDS[] = {
     H(surge),
     H(surge_ng),
     WIRE_I32R(health, rhythm, 0, RHYTHM_COUNT - 1),
+    H(sa_reserve),
     H(arrest_time),
     H(vf_coarse),
     H(cpr_since),
