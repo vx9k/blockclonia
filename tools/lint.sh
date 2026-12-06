@@ -59,14 +59,16 @@ cppcheck --project="$out/clang/compile_commands.json" --enable=all --inconclusiv
   --suppressions-list="$src/tools/cppcheck-suppressions.txt" --error-exitcode=1 \
   --template='{file}:{line}: {severity}: {message} [{id}]' || fail=1
 
-step "shaders (glslc -Werror, cross-stage link)"
+step "shaders (glslc -Werror, SPIR-V 1.0 for Vulkan 1.0, spirv-val, cross-stage link)"
 for s in block.vert block.frag entity.vert entity.frag line.vert line.frag ui.vert ui.frag star.vert star.frag sky.vert sky.frag post.vert post.frag bloom.frag \
   block_shadow.vert block_shadow.frag shadow.vert; do
-  glslc -Werror -O --target-env=vulkan1.2 -I "$src/shaders" -o /dev/null "$src/shaders/$s" || fail=1
+  # The SPIR-V the build embeds: 1.0, which every Vulkan version loads.
+  glslc -Werror -O --target-env=vulkan1.0 -I "$src/shaders" -o "$out/$s.spv" "$src/shaders/$s" || { fail=1; continue; }
+  if command -v spirv-val >/dev/null; then spirv-val --target-env vulkan1.0 "$out/$s.spv" || fail=1; fi
 done
 if command -v glslangValidator >/dev/null; then
   for pair in "block.vert block.frag" "entity.vert entity.frag" "line.vert line.frag" "ui.vert ui.frag" "star.vert star.frag" "sky.vert sky.frag" "post.vert post.frag" "post.vert bloom.frag" "block_shadow.vert block_shadow.frag"; do
-    (cd "$src/shaders" && glslangValidator -V --target-env vulkan1.2 -l $pair -o /dev/null >/dev/null) \
+    (cd "$src/shaders" && glslangValidator -V --target-env vulkan1.0 -l $pair -o /dev/null >/dev/null) \
       || { echo "link failed: $pair"; fail=1; }
   done
 fi
