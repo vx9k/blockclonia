@@ -382,7 +382,7 @@ static void test_help(void)
     CHECK(run_tty(1, &none, (const char *const[]){"--play", NULL}) == OPTIONS_RUN && g_run.o.log_color == 1);
     CHECK(run_tty(0, &none, (const char *const[]){"--play", NULL}) == OPTIONS_RUN && g_run.o.log_color == 0);
 
-    CHECK(RUN("--version") == OPTIONS_DONE && HAS(g_run.out, "hemalith ") && HAS(g_run.out, "Vulkan 1.2"));
+    CHECK(RUN("--version") == OPTIONS_DONE && HAS(g_run.out, "hemalith ") && HAS(g_run.out, "Vulkan 1.0"));
 }
 
 static void test_completions(void)
@@ -759,7 +759,7 @@ static const char *const HELP_LINES[] = {
     "                          unless NO_COLOR is set; one of auto, always, never\n"
     "                          (default: auto)\n",
     "\nEnvironment\n",
-    "  HM_VK_API=1.2           cap the Vulkan version the renderer asks for (1.2-1.4)\n",
+    "  HM_VK_API=1.2           cap the Vulkan version the renderer asks for (1.0-1.4)\n",
     "  NO_COLOR                no colour unless --color always\n",
     "Valid names for --give, --hurt, --screen and the rest: hemalith --list\n",
 };
@@ -940,7 +940,7 @@ static void test_version_lines(void)
     CHECK(RUN("--version") == OPTIONS_DONE);
     CHECK(strncmp(g_run.out, "hemalith ", 9) == 0);
     CHECK(HAS(g_run.out, "\n  built     ") && HAS(g_run.out, ", clang "));
-    CHECK(HAS(g_run.out, "\n  needs     Vulkan 1.2 or newer\n"));
+    CHECK(HAS(g_run.out, "\n  needs     Vulkan 1.0 or newer\n"));
     CHECK(!HAS(g_run.out, " \n")); /* no trailing spaces */
     cli_env none = {0};
     CHECK(run_tty(1, &none, (const char *const[]){"--version", NULL}) == OPTIONS_DONE);

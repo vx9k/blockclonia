@@ -7,7 +7,7 @@
   <a href="https://github.com/vx9k/hemalith/releases/latest"><img src="https://img.shields.io/github/v/release/vx9k/hemalith?label=release" alt="latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/vx9k/hemalith" alt="license"></a>
   <img src="https://img.shields.io/badge/C11-no%20extensions-blue" alt="C11">
-  <img src="https://img.shields.io/badge/Vulkan-1.2%2B-red" alt="Vulkan 1.2+">
+  <img src="https://img.shields.io/badge/Vulkan-1.0%2B-red" alt="Vulkan 1.0+">
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS-lightgrey" alt="Linux and macOS">
 </p>
 
@@ -599,14 +599,14 @@ like the real thing. The plan is in
 | CPU frustum culling per 16³ section, front-to-back opaque, back-to-front translucent | Less overdraw |
 | Meshing and generation on worker threads from private snapshots | Main thread never waits, edits never race |
 | Procedural textures with mipmaps and procedural sound, generated at startup | No asset files to ship or parse |
-| Vulkan 1.2 core with zero required optional features | Runs on any desktop driver, MoltenVK and lavapipe |
+| Vulkan 1.0 core with zero required optional features, SPIR-V 1.0 shaders; newer features queried only where the negotiated version allows | Runs on any desktop driver, MoltenVK, lavapipe and the 1.0 and 1.1 drivers of older ARM boards and phones |
 | Trilinear and up to 8× anisotropic texture filtering (`aniso`; trilinear only without it) | Distant ground stays sharp at grazing angles instead of blurring or shimmering |
 | Multi-draw indirect (`mdi`): the terrain is one `vkCmdDrawIndexedIndirect` per pool block and pass, one draw per section otherwise | Recording 1400 sections takes 0.22 ms of CPU instead of 0.37 ms on Intel UHD (ADL-N); fewer draws for drivers with a cost per draw |
-| Memory budget (`budget`, `VK_EXT_memory_budget` on 1.1+) | The vertex pool stops growing at the driver's budget instead of evicting other memory (or, with shared memory, squeezing the system); F3 shows use against the budget |
+| Memory budget (`budget`, `VK_EXT_memory_budget`; on 1.0 through `VK_KHR_get_physical_device_properties2`) | The vertex pool stops growing at the driver's budget instead of evicting other memory (or, with shared memory, squeezing the system); F3 shows use against the budget |
 | Relaxed FIFO with vsync on (`relaxed`, where the surface offers it) | A frame that misses a vblank tears briefly instead of waiting a whole refresh |
 | One timeline semaphore paces the frames (`timeline`; 1.2, or `VK_KHR_timeline_semaphore`) | One counter tells which frames have finished, instead of a fence per frame to wait on and reset |
-| Synchronization2 barriers and submits (`sync2`; 1.3, or the KHR extension on 1.2) | The same synchronization through the newer API; dynamic rendering needs it |
-| Dynamic rendering (`dynrend`; 1.3, or the KHR extension on 1.2; needs `sync2`) | No render pass or per-image framebuffers to create and rebuild on a resize |
+| Synchronization2 barriers and submits (`sync2`; 1.3, or the KHR extension below it) | The same synchronization through the newer API; dynamic rendering needs it |
+| Dynamic rendering (`dynrend`; 1.3, or the KHR extension on 1.1 and 1.2; needs `sync2`) | No render pass or per-image framebuffers to create and rebuild on a resize |
 | Host image copy for the block textures and the font (`hostcopy`, 1.4; only where the driver says device access stays optimal) | Textures go straight from the CPU into the image, with no staging buffer or upload command buffer |
 | GPU timestamps around each frame (`timestamps`; reset from the CPU with `hostreset`, else in the command buffer) | F3 shows the GPU time of a frame next to the CPU time spent recording it |
 | Light in a 3D texture of 18³ boxes, one per section, sampled once per pixel; B4G4R4A4 where the GPU filters it (`light4`), RGBA8 otherwise | Smooth coloured light for one texture fetch, with no per-vertex light in the 4-byte vertex; half the memory with `light4` |
@@ -616,9 +616,10 @@ like the real thing. The plan is in
 
 By default the renderer negotiates the highest API version the loader,
 the Vulkan headers it was built against and the renderer itself (1.4)
-all support, and refuses anything below 1.2. `HM_VK_API=1.2|1.3|1.4`
+all support, down to 1.0. `HM_VK_API=1.0|1.1|1.2|1.3|1.4`
 caps that, to test the fallbacks on a newer machine; an unrecognized value logs a warning and is
-ignored, leaving the version uncapped. The negotiated version shows up in
+ignored, leaving the version uncapped, and a cap above what the GPU
+offers is logged with the version used instead. The negotiated version shows up in
 the startup GPU log line and in the F3 overlay.
 
 Optional features the device offers at that version are enabled when the
@@ -626,8 +627,8 @@ device is created, and listed next to the version. `HM_VK_DISABLE` turns
 them off for testing, as a comma list of `mdi`, `dynrend`, `sync2`,
 `aniso`, `hostcopy`, `budget`, `timestamps`, `pcache`, `relaxed`, `light4`, `shadow`,
 `timeline` and `hostreset`, or `all`; unknown names are logged and ignored.
-`HM_VK_API=1.2 HM_VK_DISABLE=all` is the plainest path: a fence per frame
-and timestamps reset in the command buffer, as on Vulkan 1.0.
+`HM_VK_API=1.0 HM_VK_DISABLE=all` is the plainest path, the one a bare
+1.0 driver takes: render passes, a fence per frame and 1.0 barriers.
 
 <p align="center"><img src="docs/debug.jpg" alt="the F3 debug overlay" width="80%"></p>
 

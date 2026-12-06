@@ -19,11 +19,10 @@ with touch controls in place of the keyboard and mouse.
 - SDL3 3.4.20 or newer, built for Android from the same pinned release
   the desktop build fetches (`HM_SDL3_VERSION`), with its Java glue
   (`SDLActivity`) in the APK.
-- A device with a Vulkan 1.2 driver, the renderer's minimum today.
-  Older phones (1.0 and 1.1) are refused until #140 lowers the floor to
-  1.0; Google's baseline profiles are 2021 = 1.0.68, 2022 = 1.1.106 and
-  2025 = 1.1.128, so most phones need #140 first. Test the bare path
-  (`HM_VK_API=1.2 HM_VK_DISABLE=all`) on one before claiming it works.
+- A device with a Vulkan driver: the renderer runs on 1.0 since #140,
+  which matters here, as Google's baseline profiles are 2021 = 1.0.68,
+  2022 = 1.1.106 and 2025 = 1.1.128. Test the bare path
+  (`HM_VK_API=1.0 HM_VK_DISABLE=all`) on one before claiming it works.
 - Gradle with the Android Gradle Plugin for the package, plus a signing
   key kept outside the repository.
 - A device or emulator for testing. The emulator's Vulkan goes through
@@ -140,5 +139,5 @@ with touch controls in place of the keyboard and mouse.
       code paths on Android
 - [ ] Pause and resume: save on pause, rebuild the surface on resume
 - [ ] APK with `AAudio` sound, signed in CI from a secret key
-- [ ] Runs on one real Vulkan 1.2 phone and one 1.3 or newer device, with
+- [ ] Runs on one real Vulkan 1.0 or 1.1 phone and one 1.3 or newer device, with
       the F3 numbers in the README

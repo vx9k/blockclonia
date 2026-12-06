@@ -544,7 +544,7 @@ static void print_help(const printer *p)
         }
     }
     fprintf(f, "\n%s%sEnvironment%s\n", c->bold, c->yellow, c->reset);
-    fprintf(f, "  %sHM_VK_API%s=%s1.2%s           cap the Vulkan version the renderer asks for (1.2-1.4)\n", c->bold,
+    fprintf(f, "  %sHM_VK_API%s=%s1.2%s           cap the Vulkan version the renderer asks for (1.0-1.4)\n", c->bold,
             c->reset, c->cyan, c->reset);
     fprintf(f, "  %sHM_VK_DISABLE%s=%sLIST%s      turn renderer features off: all, or e.g. mdi,shadow\n", c->bold,
             c->reset, c->cyan, c->reset);
