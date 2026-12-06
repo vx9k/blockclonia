@@ -82,6 +82,7 @@ typedef struct {
     uint32_t light_slot;   /* the renderer's light texels for it */
     uint16_t *props;       /* models in it (mesh_extra), owned by the renderer */
     uint16_t prop_count;
+    uint16_t occ_closed;   /* face pairs its cells do not connect (occlusion.h); 0: open, as before meshing */
 } section_mesh;
 
 typedef enum { COL_LOADING, COL_READY } col_state;

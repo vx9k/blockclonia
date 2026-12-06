@@ -590,6 +590,7 @@ like the real thing. The plan is in
 | A few large vertex pool buffers for every chunk mesh, one shared index buffer; the pool grows when it fills and, once more than half lies idle, moves meshes out of a block a few MB a frame and gives it back | Few binds per frame; never hits `maxMemoryAllocationCount`; memory follows the render distance |
 | Integrated GPUs write meshes straight into shared memory | No staging copy on UMA devices |
 | Face groups facing away from the camera skipped per section | About half the terrain triangles never reach the GPU |
+| Occlusion culling: each section records which of its faces see each other, and a search from the camera crosses only those, away from the camera and in view (`HM_NO_OCCLUSION=1` turns it off to compare) | Caves under the surface and the far side of hills are never drawn: on Intel UHD (ADL-N) 8–17% less GPU time on the surface, 60% less in a cave, for under 0.1 ms of CPU |
 | Every entity is one instanced cube draw | Items, particles and falling blocks cost one draw per pass |
 | Push constants instead of uniform buffers | No descriptor updates per frame |
 | Reversed-Z projection with a float depth buffer | Stable depth at any distance |

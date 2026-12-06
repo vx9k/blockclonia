@@ -5,6 +5,7 @@
 #include "mathlib.h"
 #include "mem.h"
 #include "mesher.h"
+#include "occlusion.h"
 #include "os.h"
 #include "save.h"
 #include "save_batch.h"
@@ -508,6 +509,7 @@ typedef struct mesh_job {
     int prop_count;
     int light_uniform;
     uint16_t light_fill;
+    uint16_t occ_closed;
     mesh_input in;
     uint16_t light[LIGHT_TEX_VOL];
 } mesh_job;
@@ -522,6 +524,7 @@ static void mesh_run(job *j)
         memcpy(m->verts, scratch, sizeof(uint32_t) * 4 * quads);
     }
     m->light_uniform = light_fix_texels(m->in.blocks, m->light, &m->light_fill);
+    m->occ_closed = occ_section_closed(&m->in);
     /* Torches are drawn as models: the renderer gets their cells. */
     int n = 0;
     for (int y = 0; y < SECTION_H; y++)
@@ -555,6 +558,7 @@ static int deliver(world *w, mesh_job *m)
     }
     mesh_extra x = {m->light_uniform ? NULL : m->light, m->light_fill, m->props, m->prop_count};
     if (w->on_mesh_ready && !w->on_mesh_ready(w->render_user, c, m->sy, m->verts, &m->mc, &x)) return 0;
+    c->mesh[m->sy].occ_closed = m->occ_closed;
     c->meshing[m->sy] = 0;
     return 1;
 }
