@@ -2008,6 +2008,9 @@ static void frame_simulate(game *g, const player_input *raw, double dt)
         if ((float)g->pl.fall_speed > landing) landing = (float)g->pl.fall_speed;
         health_env env = {0};
         survival_env(&g->w, &g->pl, &sb, g->actions, &env);
+        /* B held, with nothing open that takes the keys: bearing down
+         * against a closed throat (Valsalva), as one does to stop SVT. */
+        env.bearing_down = g_in.keys[SDL_SCANCODE_B] && !g_in.panel && !g_in.inv_open && !g_in.chat_open ? 1.0f : 0.0f;
         survival_thermal(g->th, &g->w, &g->pl, &env);
         env.fear = mobs_fear(&g->mobs, &g->pl, thermo_daylight(g->th));
         env.dark = lightfx_dark(me.level);

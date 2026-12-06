@@ -152,6 +152,7 @@ texture and sound is generated at start-up, and all memory comes from
 | [ ] / K / Y | The vest's knob / charge / sync (in the panel, or with it closed once the heart has stopped) |
 | U / Z / - = | Strap the compression device on or take it off / start or stop compressions / depth (Z and - = with the panel closed only once the heart has stopped) |
 | E / R | Eat an apple / drink (standing in or facing water, or holding a water bucket) |
+| B (hold) | Bear down against a closed throat (the Valsalva manoeuvre): chest pressure rises, the blood pressure dips and, on letting go, overshoots; the vagal surge that follows can stop an SVT. Fifteen seconds is the usual try |
 | F2 | Screenshot (`screenshot.png`) |
 | F11 | Fullscreen on or off |
 | F3 | Debug overlay |

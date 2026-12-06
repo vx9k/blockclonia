@@ -222,6 +222,7 @@ static void enter_rhythm(health *h, int r)
     else if (r == RHYTHM_WENCK) health_injure(h, health_debug_find("wenckebach"), -1);
     else if (r == RHYTHM_MOBITZ2) health_injure(h, health_debug_find("mobitz-2"), -1);
     else if (r == RHYTHM_FLUTTER) health_injure(h, health_debug_find("flutter"), -1);
+    else if (r == RHYTHM_SVT) health_injure(h, health_debug_find("svt"), -1);
 }
 
 /* What counts as shockable: VF and pulseless VT, nothing else; and which
@@ -233,7 +234,7 @@ static void test_rhythm_table(void)
         CHECK(health_rhythm_shockable(r) == (r == RHYTHM_VF || r == RHYTHM_PVT));
         CHECK(health_rhythm_perfusing(r) == (r == RHYTHM_SINUS || r == RHYTHM_AF || r == RHYTHM_VT ||
                                              r == RHYTHM_AVB3 || r == RHYTHM_AVB1 || r == RHYTHM_WENCK ||
-                                             r == RHYTHM_MOBITZ2 || r == RHYTHM_FLUTTER));
+                                             r == RHYTHM_MOBITZ2 || r == RHYTHM_FLUTTER || r == RHYTHM_SVT));
         CHECK(strcmp(health_rhythm_name(r), "?") != 0 && ui_text_width(health_rhythm_short(r), 1) <= 83.0f);
     }
     CHECK(!health_rhythm_shockable(RHYTHM_COUNT) && !health_rhythm_perfusing(-1));
@@ -270,7 +271,7 @@ static void test_device_classifies(void)
         if (h->defib.seen == r) CHECK(h->defib.advice == health_rhythm_shockable(r));
         CHECK((h->defib.phase == DEFIB_CHARGE) == health_rhythm_shockable(h->defib.seen));
         if (r == RHYTHM_AF || r == RHYTHM_AVB3 || r == RHYTHM_PEA || r == RHYTHM_ASYSTOLE || r == RHYTHM_WENCK ||
-            r == RHYTHM_MOBITZ2 || r == RHYTHM_FLUTTER) {
+            r == RHYTHM_MOBITZ2 || r == RHYTHM_FLUTTER || r == RHYTHM_SVT) {
             live(h, &e, 60.0);
             CHECK(h->defib.shocks == 0 && h->part[BP_CHEST].burn_omega == 0.0f);
         }

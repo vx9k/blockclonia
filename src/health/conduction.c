@@ -31,9 +31,12 @@ void cond_init(conduction *k)
 
 float cond_atria_on(int rhythm)
 {
-    /* Flutter's atria beat 300 times a minute, too fast to fill and push. */
-    return (rhythm == RHYTHM_AF || rhythm == RHYTHM_FLUTTER || rhythm == RHYTHM_VF || rhythm == RHYTHM_ASYSTOLE) ? 0.0f
-                                                                                                                 : 1.0f;
+    /* Flutter's atria beat 300 times a minute, too fast to fill and push;
+     * in SVT they contract with the ventricles, against shut valves. */
+    return (rhythm == RHYTHM_AF || rhythm == RHYTHM_FLUTTER || rhythm == RHYTHM_SVT || rhythm == RHYTHM_VF ||
+            rhythm == RHYTHM_ASYSTOLE)
+               ? 0.0f
+               : 1.0f;
 }
 
 float cond_vent_on(int rhythm)
@@ -46,9 +49,13 @@ float cond_vent_on(int rhythm)
 
 static int sinus_node_runs(int r)
 {
-    return r != RHYTHM_AF && r != RHYTHM_FLUTTER && r != RHYTHM_ASYSTOLE && r != RHYTHM_VF;
+    /* SVT's circuit fires the atria backwards each turn, resetting the node. */
+    return r != RHYTHM_AF && r != RHYTHM_FLUTTER && r != RHYTHM_ASYSTOLE && r != RHYTHM_VF && r != RHYTHM_SVT;
 }
-static int own_focus(int r) { return r == RHYTHM_VT || r == RHYTHM_PVT || r == RHYTHM_VF; }
+/* Rhythms that drive the ventricles from a circuit or focus of their own,
+ * which the atria's impulses can't get into; SVT's circuit runs through
+ * the AV node, so it holds the node too. */
+static int own_focus(int r) { return r == RHYTHM_VT || r == RHYTHM_PVT || r == RHYTHM_VF || r == RHYTHM_SVT; }
 
 /* s a ventricle can't fire again after a beat. Its action potential
  * shortens with the rate, as the QT interval does (about with the root
@@ -208,6 +215,12 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt, ui
             if (r == RHYTHM_VF) {
                 fired += fire_vent(k, te, 0, 1);
                 k->next_own = te + 0.15 + 0.10 * urand(rng);
+            } else if (r == RHYTHM_SVT) {
+                /* Each turn of the circuit crosses the node's slow way, so its
+                 * cycle follows the node's conduction time: vagal tone slows
+                 * it before it breaks, and adrenaline speeds it. */
+                fired += fire_vent(k, te, 0, 0);
+                k->next_own = te + fmin(fmax(COND_SVT_CYCLE + 0.9 * ((double)in->av_delay - 0.16), 0.27), 0.6);
             } else {
                 fired += fire_vent(k, te, 0, 1);
                 k->next_own = te + 60.0 / (r == RHYTHM_PVT ? COND_PVT_RATE : COND_VT_RATE);
