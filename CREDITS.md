@@ -207,10 +207,10 @@ The sound overhaul adds the next entries
 
 ### Body: the muscles
 
-The muscle paths in `src/sim/muscle_data.c` are retargeted onto the
-skeleton by `build/rd3/emit.py`'s pipeline from these published models;
-only their attachment points, wrapping surfaces and maximum forces are
-kept.
+The muscle paths in `src/sim/muscle_data.c` were retargeted onto the
+skeleton once from these published models; only their attachment
+points, wrapping surfaces and maximum forces are kept, and the file is
+now the data itself.
 
 - Apoorva Rajagopal, Christopher L. Dembia, Matthew S. DeMers, Denny D.
   Delp, Jennifer L. Hicks and Scott L. Delp, "Full-body musculoskeletal
@@ -224,7 +224,7 @@ kept.
   Biomedical Engineering* 38(2):269–279, 2010.
   <https://doi.org/10.1007/s10439-009-9852-5>. The 61 N/cm² specific
   tension behind the legs' forces, which the table halves.
-  `build/rd3/emit.py`.
+  `src/sim/muscle_data.c`.
 - Katherine R. S. Holzbaur, Wendy M. Murray and Scott L. Delp, "A model
   of the upper extremity for simulating musculoskeletal surgery and
   analyzing neuromuscular control", *Annals of Biomedical Engineering*
@@ -317,7 +317,7 @@ kept.
   distribution of fibre types in thirty-six human muscles: an autopsy
   study", *Journal of the Neurological Sciences* 18(1):111–129, 1973.
   <https://doi.org/10.1016/0022-510X(73)90023-3>. Each muscle's share of
-  slow-twitch fibres. `build/rd3/emit.py`, `src/sim/muscle_data.c`.
+  slow-twitch fibres. `src/sim/muscle_data.c`.
 - Verne T. Inman, J. B. deC. M. Saunders and LeRoy C. Abbott,
   "Observations on the function of the shoulder joint", *Journal of Bone
   and Joint Surgery* 26(1):1–30, 1944, reprinted in *Clinical
