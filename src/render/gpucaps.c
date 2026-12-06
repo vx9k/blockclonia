@@ -27,6 +27,8 @@ static const struct {
     {GPUCAP_RELAXED, "relaxed"},
     {GPUCAP_LIGHT4, "light4"},
     {GPUCAP_SHADOW, "shadow"},
+    {GPUCAP_TIMELINE, "timeline"},
+    {GPUCAP_HOSTRESET, "hostreset"},
 };
 
 static uint32_t strip_patch(uint32_t v) { return GPU_API(GPU_API_MAJOR(v), GPU_API_MINOR(v)); }
@@ -144,6 +146,16 @@ static uint32_t offered(const gpu_offer *o, uint32_t api, gpu_choice *c)
         m |= GPUCAP_SYNC2;
         c->sync2_khr = !q.v13;
     }
+    /* Timeline semaphores and host query reset: core in 1.2, below it their
+     * extensions. */
+    if (o->timeline_semaphore && (q.v12 || q.timeline)) {
+        m |= GPUCAP_TIMELINE;
+        c->timeline_khr = !q.v12;
+    }
+    if (o->host_query_reset && (q.v12 || q.hostreset)) {
+        m |= GPUCAP_HOSTRESET;
+        c->hostreset_ext = !q.v12;
+    }
     if (o->dynamic_rendering && (q.v13 || q.dynrend)) {
         m |= GPUCAP_DYNREND;
         c->dynrend_khr = !q.v13;
@@ -180,11 +192,14 @@ void gpucaps_choose(const gpu_offer *o, uint32_t disable, gpu_choice *c)
     /* Dependencies, in an order where each rule sees the result of the ones
      * it depends on. */
     if (!(m & GPUCAP_SYNC2)) m &= ~GPUCAP_DYNREND;
+    if (!(m & GPUCAP_TIMESTAMPS)) m &= ~GPUCAP_HOSTRESET;
     c->enabled = m;
     c->disabled = avail & disable;
     c->dynrend_khr = (m & GPUCAP_DYNREND) ? found.dynrend_khr : 0;
     c->dynrend_deps = (m & GPUCAP_DYNREND) ? found.dynrend_deps : 0;
     c->sync2_khr = (m & GPUCAP_SYNC2) ? found.sync2_khr : 0;
+    c->timeline_khr = (m & GPUCAP_TIMELINE) ? found.timeline_khr : 0;
+    c->hostreset_ext = (m & GPUCAP_HOSTRESET) ? found.hostreset_ext : 0;
     c->anisotropy = 1.0f;
     if (m & GPUCAP_ANISO) c->anisotropy = o->max_sampler_anisotropy < ANISO_MAX ? o->max_sampler_anisotropy : ANISO_MAX;
     c->max_draw_indirect_count = (m & GPUCAP_MDI) ? o->max_draw_indirect_count : 1;
@@ -216,6 +231,8 @@ void gpucaps_summary(const gpu_choice *c, char *buf, size_t n)
         {GPUCAP_RELAXED, "relaxed vsync"},
         {GPUCAP_LIGHT4, "4-bit light"},
         {GPUCAP_SHADOW, "sun shadows"},
+        {GPUCAP_TIMELINE, c->timeline_khr ? "timeline semaphores (KHR)" : "timeline semaphores"},
+        {GPUCAP_HOSTRESET, c->hostreset_ext ? "host query reset (EXT)" : "host query reset"},
     };
     int len = snprintf(buf, n, "Vulkan %u.%u", GPU_API_MAJOR(c->device_api), GPU_API_MINOR(c->device_api));
     int first = 1;

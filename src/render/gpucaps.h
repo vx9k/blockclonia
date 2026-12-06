@@ -15,10 +15,11 @@
  *     available at the negotiated version.
  *   - Dependencies: multi-draw indirect needs drawIndirectFirstInstance too
  *     (the section origin rides on firstInstance); dynamic rendering needs
- *     synchronization2 (its layout transitions use vkCmdPipelineBarrier2).
- *   - Required, so not optional bits: 1.2's timeline semaphores (frame
- *     pacing) and host query reset (timestamps), which every 1.2 device
- *     supports.
+ *     synchronization2 (its layout transitions use vkCmdPipelineBarrier2);
+ *     host query reset is only used for timestamps.
+ *   - Frame pacing and timestamp resets: timeline semaphores and host query
+ *     reset where offered, else a fence per frame slot and a reset recorded
+ *     in the command buffer, as on Vulkan 1.0.
  *   - Overrides for testing the fallbacks on a capable machine:
  *     HM_VK_API=1.2|1.3|1.4 caps the version and HM_VK_DISABLE is a
  *     comma list of feature names (see gpucaps_name) or "all".
@@ -55,7 +56,9 @@
 #define GPUCAP_RELAXED     (1u << 8) /* FIFO_RELAXED present mode with vsync on */
 #define GPUCAP_LIGHT4      (1u << 9) /* light texels in 4-bit B4G4R4A4, not RGBA8 (format support) */
 #define GPUCAP_SHADOW      (1u << 10) /* sun shadows: a depth format sampled with linear compare (format support) */
-#define GPUCAP_COUNT 11
+#define GPUCAP_TIMELINE    (1u << 11) /* a timeline semaphore paces frames, not a fence per slot (1.2, KHR below) */
+#define GPUCAP_HOSTRESET   (1u << 12) /* timestamps reset from the CPU, not in the command buffer (1.2, EXT below) */
+#define GPUCAP_COUNT 13
 /* clang-format on */
 #define GPUCAP_ALL ((1u << GPUCAP_COUNT) - 1u)
 
@@ -111,6 +114,7 @@ typedef struct {
     uint32_t disabled;                 /* bits the overrides turned off (for the log) */
     int dynrend_khr, sync2_khr;        /* enabled through the KHR extension, not core */
     int dynrend_deps;                  /* also enable create_renderpass2 and depth_stencil_resolve (1.1) */
+    int timeline_khr, hostreset_ext; /* enabled through the extension (below 1.2), not core */
     int props2_khr;                    /* properties2 calls by their KHR names (1.0 instance) */
     float anisotropy;                  /* max anisotropy for the filtered sampler: 1 when off */
     uint32_t max_draw_indirect_count;  /* draws per vkCmdDrawIndexedIndirect */

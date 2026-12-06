@@ -22,6 +22,7 @@ static gpu_offer full_offer(void)
     o.timestamp_compute_and_graphics = 1;
     o.timestamp_valid_bits = 36;
     o.timestamp_period = 52.08f;
+    o.timeline_semaphore = o.host_query_reset = 1;
     o.dynamic_rendering = o.synchronization2 = 1;
     o.khr_dynamic_rendering = o.khr_synchronization2 = 1;
     o.host_image_copy = 1;
@@ -125,9 +126,11 @@ static void test_parse_disable(void)
     CHECK(unk[0] == '\0');
     CHECK(gpucaps_parse_disable("sync2,hostcopy,budget,timestamps,pcache", unk, sizeof unk) ==
           (GPUCAP_SYNC2 | GPUCAP_HOSTCOPY | GPUCAP_BUDGET | GPUCAP_TIMESTAMPS | GPUCAP_PCACHE));
-    /* Required since 1.2, so no longer switches. */
-    CHECK(gpucaps_parse_disable("timeline,hostreset", unk, sizeof unk) == 0);
-    CHECK(strcmp(unk, "timeline,hostreset") == 0);
+    /* Switches again since the fence and command-buffer reset paths (#140). */
+    CHECK(gpucaps_parse_disable("timeline,hostreset", unk, sizeof unk) == (GPUCAP_TIMELINE | GPUCAP_HOSTRESET));
+    CHECK(unk[0] == '\0');
+    CHECK(strcmp(gpucaps_name(GPUCAP_TIMELINE), "timeline") == 0 &&
+          strcmp(gpucaps_name(GPUCAP_HOSTRESET), "hostreset") == 0);
     CHECK(gpucaps_parse_disable("all", unk, sizeof unk) == GPUCAP_ALL);
     CHECK(gpucaps_parse_disable("mdi,bogus,,warp", unk, sizeof unk) == GPUCAP_MDI);
     CHECK(strcmp(unk, "bogus,warp") == 0);
@@ -170,7 +173,7 @@ static void test_choose_versions(void)
     gpu_offer o = full_offer();
     gpu_choice c = {0};
     uint32_t always = GPUCAP_MDI | GPUCAP_ANISO | GPUCAP_TIMESTAMPS | GPUCAP_PCACHE | GPUCAP_RELAXED | GPUCAP_BUDGET |
-                      GPUCAP_LIGHT4 | GPUCAP_SHADOW;
+                      GPUCAP_LIGHT4 | GPUCAP_SHADOW | GPUCAP_TIMELINE | GPUCAP_HOSTRESET;
 
     /* Below the floor nothing is offered (the renderer refuses it). */
     o.instance_api = GPU_API(1, 1);
@@ -347,6 +350,42 @@ static void test_query_plan(void)
     CHECK(q.features2 == GPU_QUERY_NONE && !q.timeline && !q.hostreset && !q.sync2 && !q.portability);
 }
 
+/* Timeline semaphores and host query reset: core from 1.2, each with a
+ * 1.0 fallback, and host reset only for timestamps. */
+static void test_timeline_hostreset(void)
+{
+    gpu_offer o = full_offer();
+    o.device_api = GPU_API(1, 2);
+    gpu_choice c = {0};
+    gpucaps_choose(&o, 0, &c);
+    CHECK((c.enabled & GPUCAP_TIMELINE) && (c.enabled & GPUCAP_HOSTRESET) && !c.timeline_khr && !c.hostreset_ext);
+    /* A driver that reports 1.2 without the features gets the fallbacks. */
+    o.timeline_semaphore = 0;
+    gpucaps_choose(&o, 0, &c);
+    CHECK(!(c.enabled & GPUCAP_TIMELINE) && (c.enabled & GPUCAP_HOSTRESET));
+    o.timeline_semaphore = 1;
+    o.host_query_reset = 0;
+    gpucaps_choose(&o, 0, &c);
+    CHECK((c.enabled & GPUCAP_TIMELINE) && !(c.enabled & GPUCAP_HOSTRESET));
+    /* Nothing to reset without timestamps, whichever way it is off. */
+    o.host_query_reset = 1;
+    o.timestamp_valid_bits = 0;
+    gpucaps_choose(&o, 0, &c);
+    CHECK(!(c.enabled & GPUCAP_TIMESTAMPS) && !(c.enabled & GPUCAP_HOSTRESET) && !(c.disabled & GPUCAP_HOSTRESET));
+    o.timestamp_valid_bits = 36;
+    gpucaps_choose(&o, GPUCAP_TIMESTAMPS, &c);
+    CHECK(!(c.enabled & GPUCAP_HOSTRESET) && (c.enabled & GPUCAP_TIMELINE));
+    /* HM_VK_DISABLE=timeline,hostreset: the fallbacks on a capable machine. */
+    gpucaps_choose(&o, GPUCAP_TIMELINE | GPUCAP_HOSTRESET, &c);
+    CHECK(!(c.enabled & (GPUCAP_TIMELINE | GPUCAP_HOSTRESET)) && (c.enabled & GPUCAP_TIMESTAMPS));
+    CHECK(c.disabled == (GPUCAP_TIMELINE | GPUCAP_HOSTRESET));
+    /* The summary names them. */
+    char s[256] = {0};
+    gpucaps_choose(&o, 0, &c);
+    gpucaps_summary(&c, s, sizeof s);
+    CHECK(strstr(s, ", timeline semaphores") && strstr(s, ", host query reset") && !strstr(s, "semaphores (KHR)"));
+}
+
 /* At 1.2 and newer nothing goes through the 1.0 and 1.1 extension paths. */
 static void test_choose_core_names(void)
 {
@@ -368,7 +407,7 @@ static void test_overrides(void)
     uint32_t off = gpucaps_parse_disable("mdi,dynrend,sync2,aniso,hostcopy,budget,timestamps,pcache,light4,shadow",
                                          NULL, 0);
     gpucaps_choose(&o, off, &c);
-    CHECK(c.enabled == GPUCAP_RELAXED);
+    CHECK(c.enabled == (GPUCAP_RELAXED | GPUCAP_TIMELINE)); /* host reset went with the timestamps */
     CHECK(c.disabled == off);
     gpucaps_choose(&o, GPUCAP_ALL, &c);
     CHECK(c.enabled == 0);
@@ -416,12 +455,13 @@ static void test_summary(void)
     gpucaps_choose(&o, 0, &c);
     gpucaps_summary(&c, s, sizeof s);
     CHECK(strcmp(s, "Vulkan 1.4: multi-draw indirect, dynamic rendering, synchronization2, pipeline cache, "
-                    "8x anisotropic, host image copy, memory budget, GPU timestamps, 4-bit light, sun shadows") == 0);
+                    "8x anisotropic, host image copy, memory budget, GPU timestamps, 4-bit light, sun shadows, "
+                    "timeline semaphores, host query reset") == 0);
     o.instance_api = GPU_API(1, 2);
     gpucaps_choose(&o, GPUCAP_MDI | GPUCAP_PCACHE | GPUCAP_LIGHT4 | GPUCAP_SHADOW, &c);
     gpucaps_summary(&c, s, sizeof s);
     CHECK(strcmp(s, "Vulkan 1.2: dynamic rendering (KHR), synchronization2 (KHR), 8x anisotropic, "
-                    "memory budget, GPU timestamps") == 0);
+                    "memory budget, GPU timestamps, timeline semaphores, host query reset") == 0);
     /* Truncation keeps a terminated prefix. */
     char small[12] = {0};
     memset(small, 'x', sizeof small);
@@ -524,6 +564,7 @@ void test_gpucaps_all(void)
     test_portability();
     test_query_plan();
     test_choose_core_names();
+    test_timeline_hostreset();
     test_overrides();
     test_summary();
     test_pipeline_cache_header();
