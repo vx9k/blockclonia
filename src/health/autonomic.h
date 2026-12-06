@@ -66,4 +66,8 @@ typedef struct {
 void auto_init(autonomic *a, float hr_rest);
 void auto_step(autonomic *a, const autonomic_input *in, double dt, uint32_t *vrng, autonomic_out *out);
 
+/* s the AV node takes to pass an impulse now: longer with vagal tone,
+ * shorter with sympathetic (out->av_delay of the last step). */
+float auto_av_delay(const autonomic *a);
+
 #endif

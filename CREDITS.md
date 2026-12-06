@@ -91,6 +91,15 @@ implements the method, not for work that was only read.
   <https://doi.org/10.1016/s0735-1097(02)02669-4>. VF in 68% of blows at
   40 mph, 7% at 25, none at 20 and fewer at 50 and above: commotio
   cordis's speed curve. `src/health/health.c`, `tests/test_cardio.c`.
+- Andrew Appelboam, Adam Reuben, Clifford Mann, James Gagg, Paul Ewings,
+  Andrew Barton, Trudie Lobban, Mark Dayer, Jane Vickery and Jonathan
+  Benger, "Postural modification to the standard Valsalva manoeuvre for
+  emergency treatment of supraventricular tachycardias (REVERT): a
+  randomised controlled trial", *The Lancet* 386(10005):1747–1753, 2015.
+  <https://doi.org/10.1016/S0140-6736(15)61485-4>. The standard
+  manoeuvre (a 40 mmHg strain for 15 s) restored sinus rhythm in 17%:
+  what bearing down is tuned to break SVT. `src/health/health.c`,
+  `tests/test_cardio.c`.
 - Timothy J. Walilko, David C. Viano and Cynthia A. Bir, "Biomechanics of
   the head for Olympic boxer punches to the face", *British Journal of
   Sports Medicine* 39(10):710–719, 2005.

@@ -425,8 +425,89 @@ static void test_wpw(void)
     mem_free(v);
 }
 
+/* SVT, as the debug entry starts it: a regular 180-215, felt and shown,
+ * with a hint at what to do. */
+static void test_svt(void)
+{
+    health_env e = calm_env();
+    health *h = new_body(600);
+    live(h, &e, 10.0);
+    health_injure(h, health_debug_find("svt"), -1);
+    live(h, &e, 20.0);
+    CHECK(h->rhythm == RHYTHM_SVT && h->hr > 180.0f && h->hr < 215.0f && has_alert(h, "hold B to bear down"));
+    CHECK(rr_variation(h, &e, 10.0) < 0.05f && health_rhythm_perfusing(RHYTHM_SVT) &&
+          !health_rhythm_shockable(RHYTHM_SVT));
+    mem_free(h);
+    /* About one body in 300 is born with the two ways into the node. */
+    int born = 0;
+    health *v = mem_alloc(sizeof *v);
+    for (uint32_t s = 0; s < 6000; s++) {
+        health_init_varied(v, s);
+        born += v->base.dual_node;
+    }
+    CHECK(born >= 8 && born <= 35);
+    /* Bearing down raises the chest's pressure, and with it the arterial
+     * pressure at once (phase I), only in a waking body: a twin in a coma
+     * told to strain stays exactly as one that isn't. */
+    health *a = new_body(601), *b = new_body(601), *c = new_body(601);
+    health_env strain = calm_env();
+    strain.bearing_down = 1.0f;
+    live(a, &e, 5.0);
+    b->bac = c->bac = 4.5f; /* g/L: alcoholic coma */
+    live(b, &e, 20.0);
+    live(c, &e, 20.0);
+    float sbp_a = a->sbp;
+    live(a, &strain, 1.5);
+    live(b, &strain, 1.5);
+    live(c, &e, 1.5);
+    CHECK(a->sbp > sbp_a + 10.0f && !health_awake(b) && health_rhythm_perfusing(b->rhythm));
+    CHECK(b->sbp == c->sbp && b->map == c->map);
+    mem_free(c);
+    mem_free(a);
+    mem_free(b);
+    mem_free(v);
+}
+
+/* Breaking SVT with the vagus: of twenty episodes, 15 s of bearing down
+ * and letting go stops a few more than waiting does (about one in six,
+ * as in trials), the face held under water most of them; and the circuit
+ * slows as the dive reflex builds, before it breaks. */
+static int svt_breaks(int mode, float *slowest)
+{
+    int broke = 0;
+    *slowest = 300.0f;
+    for (int i = 0; i < 20; i++) {
+        health_env e = calm_env();
+        health *h = new_body(600 + (uint32_t)i);
+        live(h, &e, 10.0);
+        health_injure(h, health_debug_find("svt"), -1);
+        live(h, &e, 20.0);
+        for (int k = 0; k < 35 * 60 && h->rhythm == RHYTHM_SVT; k++) {
+            int on = k < 15 * 60;
+            e.bearing_down = mode == 1 && on ? 1.0f : 0.0f;
+            e.airway = mode == 2 && on ? AIRWAY_WATER : AIRWAY_AIR;
+            health_step(h, &e, 1.0 / 60.0);
+            if (h->rhythm == RHYTHM_SVT)
+                *slowest = fminf(*slowest, 60.0f / (float)(h->cond.t_vent - h->cond.prev_vent));
+        }
+        broke += h->rhythm == RHYTHM_SINUS;
+        mem_free(h);
+    }
+    return broke;
+}
+
+static void test_svt_vagal(void)
+{
+    float slow_none = 0.0f, slow_strain = 0.0f, slow_dive = 0.0f;
+    int none = svt_breaks(0, &slow_none), strain = svt_breaks(1, &slow_strain), dive = svt_breaks(2, &slow_dive);
+    CHECK(none <= 2 && strain >= none + 2 && strain <= 8 && dive >= 10 && dive > strain + 4);
+    CHECK(slow_dive < slow_none - 20.0f);
+}
+
 void test_cardio_all(void)
 {
+    TEST_PART(test_svt);
+    TEST_PART(test_svt_vagal);
     TEST_PART(test_flutter);
     TEST_PART(test_wpw);
     TEST_PART(test_av_block);

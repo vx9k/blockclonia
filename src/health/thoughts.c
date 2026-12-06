@@ -260,7 +260,7 @@ static int level_body(const health *h, int f)
          * long PR alone is not felt at all. */
         int dropping = h->rhythm == RHYTHM_AF || h->rhythm == RHYTHM_AVB3 || h->rhythm == RHYTHM_WENCK ||
                        h->rhythm == RHYTHM_MOBITZ2 || h->rhythm == RHYTHM_FLUTTER;
-        int r = h->rhythm == RHYTHM_VT ? 2 : (dropping ? 1 : 0);
+        int r = h->rhythm == RHYTHM_VT || h->rhythm == RHYTHM_SVT ? 2 : (dropping ? 1 : 0);
         return maxi(r, grade(h->ischemia, 0.6f, 1.0f, 2.0f));
     }
     default: return 0;

@@ -416,8 +416,39 @@ static void test_cond_pathway(void)
     CHECK(fabs(fast.vent - 150.0) <= 2.0 && fast.pre == fast.beats);
 }
 
+/* SVT: the circuit through the node drives the ventricles regularly near
+ * 200, slower as the node's conduction lengthens (vagal tone) and faster
+ * as it shortens, never past 222; the beats are not ectopic (narrow), and
+ * no impulse from the atria gets in. */
+static void test_cond_svt(void)
+{
+    conduction_input in = sinus_input(70.0f);
+    in.rhythm = RHYTHM_SVT;
+    rate_log r;
+    rates(&in, 60.0, 15u, &r);
+    CHECK(fabs(r.vent - 200.0) <= 2.0 && r.rr_max - r.rr_min < 1e-6 && r.atria == 0.0);
+    in.av_delay = 0.20f;
+    rates(&in, 60.0, 15u, &r);
+    CHECK(r.vent < 182.0 && r.vent > 175.0);
+    in.av_delay = 0.10f;
+    rates(&in, 60.0, 15u, &r);
+    CHECK(r.vent <= 223.0 && r.vent > 215.0);
+    conduction k;
+    cond_init(&k);
+    uint32_t rng = 16u;
+    int ectopic = 0;
+    double t = 0.0;
+    in.av_delay = 0.16f;
+    for (int i = 0; i < 600; i++) {
+        if (cond_step(&k, &in, t, TICK, &rng) > 0) ectopic += k.last_ectopic || k.preexcited;
+        t += TICK;
+    }
+    CHECK(ectopic == 0);
+}
+
 void test_conduction_all(void)
 {
+    test_cond_svt();
     test_cond_flutter();
     test_cond_pathway();
     test_cond_avb1();

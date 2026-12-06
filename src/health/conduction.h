@@ -23,6 +23,7 @@
 #define COND_FLUTTER_AV 0.33   /* s the AV node takes to recover in flutter, at a sinus drive of 70 */
 #define COND_AP_DELAY 0.10     /* s, atria to ventricles through an accessory pathway: the short PR */
 #define COND_AP_REFRACTORY 0.24 /* s, the pathway's recovery; under 0.25 s marks the dangerous ones */
+#define COND_SVT_CYCLE 0.30    /* s once round an AV nodal re-entry circuit at a resting node (200 a minute) */
 
 typedef struct {
     double t_atria, t_vent, prev_vent; /* s, last activations; -1 never */

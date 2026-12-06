@@ -439,6 +439,7 @@ static void controls_screen(ctx *c)
         {"[ ] K Y", "Vest: turn the knob, charge, sync"},
         {"U / Z  - =", "Compressor: on / start; depth"},
         {"E / R", "Eat / drink"},
+        {"B (hold)", "Bear down (Valsalva)"},
         {"F2 / F11", "Screenshot / fullscreen"},
         {"F3 / F4", "Debug (K: injuries) / muscles"},
         {"F5", "Camera: first, behind, front"},

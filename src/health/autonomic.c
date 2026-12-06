@@ -106,6 +106,11 @@ static float delayed(const autonomic *a, const float *hist, float d, double dt)
     return hist[(a->hist_pos - 1 - back + 2 * AUTO_HIST) % AUTO_HIST];
 }
 
+float auto_av_delay(const autonomic *a)
+{
+    return fminf(fmaxf(0.16f + 0.10f * a->eff_ts + 0.15f * a->eff_tv, 0.10f), 0.24f);
+}
+
 void auto_step(autonomic *a, const autonomic_input *in, double dt, uint32_t *vrng, autonomic_out *out)
 {
     if (dt <= 0.0) return;
@@ -184,7 +189,7 @@ void auto_step(autonomic *a, const autonomic_input *in, double dt, uint32_t *vrn
     float rate = 60.0f / period;
     /* A failing brainstem leaves a hypoxic sinus node slowing toward 40. */
     out->sa_rate = rate + (fminf(rate, 40.0f) - rate) * a->fail;
-    out->av_delay = fminf(fmaxf(0.16f + 0.10f * a->eff_ts + 0.15f * a->eff_tv, 0.10f), 0.24f);
+    out->av_delay = auto_av_delay(a);
     out->emax = fmaxf(1.0f + a->eff_emax, 0.3f);
     out->v0_scale = fminf(fmaxf(1.0f + a->eff_v0, 0.6f), 1.2f) + 0.08f * in->vagal_surge;
     /* Silencing the nerves only removes resting tone, about a quarter of
