@@ -181,6 +181,9 @@ static void test_roundtrip(void)
     save_db_close(db);
     path_in(p, sizeof p, dir, "world.db-wal");
     CHECK(os_path_kind(p) == OS_MISSING); /* checkpointed on close: world.db alone is the world */
+    /* The file says whose world it is: "HMWL" in the header. */
+    long long app = raw_pragma(dir, "world.db", "PRAGMA application_id");
+    CHECK(app == 0x484D574C && ((app >> 24) & 0xFF) == 'H' && ((app >> 16) & 0xFF) == 'M');
 
     db = save_db_open(dir);
     CHECK(db != NULL);
