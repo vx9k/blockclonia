@@ -112,7 +112,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build glslc glslang-tools libvulkan-dev libmimalloc-dev libsqlite3-dev libsodium-dev \
+            ninja-build glslc glslang-tools spirv-tools libvulkan-dev libmimalloc-dev libsqlite3-dev libsodium-dev \
             clang lld llvm clang-tidy cppcheck python3-venv \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
             libwayland-dev libwayland-bin libxkbcommon-dev # SDL3 from source, as in sanitize

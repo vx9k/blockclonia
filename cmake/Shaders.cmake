@@ -4,6 +4,10 @@
 #
 #   hm_compile_shaders(<target> SOURCE_DIR <dir> SOURCES <file>...)
 #
+# The target is Vulkan 1.0 (SPIR-V 1.0), which drivers of every version
+# load; the shaders need nothing newer, and tools/lint.sh runs spirv-val
+# on them at that version.
+#
 # glslc writes a depfile per shader, so editing an #included file rebuilds
 # exactly the shaders that include it, and a new #include needs no CMake edit.
 
@@ -35,7 +39,7 @@ function(hm_compile_shaders target)
     set(out "${out_dir}/${name}.inc")
     add_custom_command(
       OUTPUT "${out}"
-      COMMAND "${HM_GLSLC}" -O --target-env=vulkan1.2 ${werror} -mfmt=c
+      COMMAND "${HM_GLSLC}" -O --target-env=vulkan1.0 ${werror} -mfmt=c
               -I "${ARG_SOURCE_DIR}" -MD -MF "${out}.d" -o "${out}" "${src}"
       MAIN_DEPENDENCY "${src}"
       DEPFILE "${out}.d"
