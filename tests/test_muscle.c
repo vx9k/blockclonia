@@ -337,10 +337,11 @@ static double raised(const ragdoll *r, int b)
 
 /* A body standing pinned at the pelvis holds its right arm raised forward
  * (60 degrees at the shoulder, 30 up at the girdle) for s seconds with
- * this drive and strength; returns how far the arm sank below that
+ * this drive, each muscle's strength (NULL: all whole) and fatigued share
+ * at the start (NULL: fresh); returns how far the arm sank below that
  * (degrees), how high the left one is in *left, and fills the muscles'
  * state. */
-static double hold_arm(float drive, float strength, double s, muscles *ms, double *left)
+static double hold_with(float drive, const float *strength, const float *tired, double s, muscles *ms, double *left)
 {
     test_world t = {0};
     tw_init(&t);
@@ -352,6 +353,7 @@ static double hold_arm(float drive, float strength, double s, muscles *ms, doubl
     r->pin_rot[3] = 1.0;
     r->pin_kr = 2000.0;
     muscle_init(ms);
+    if (tired) memcpy(ms->mf, tired, sizeof ms->mf);
     muscle_cmd *c = mem_alloc(sizeof *c);
     muscle_cmd_init(c);
     c->drive = drive;
@@ -360,7 +362,7 @@ static double hold_arm(float drive, float strength, double s, muscles *ms, doubl
     aim[sh] = 60.0 * DEG;
     aim[link_of(r, SK_SCAPULA_R, 2)] = 30.0 * DEG;
     c->aim = aim;
-    for (int m = 0; m < MU_COUNT; m++) c->strength[m] = strength;
+    if (strength) memcpy(c->strength, strength, sizeof c->strength);
     memcpy(r->q, aim, sizeof aim);
     double want = raised(r, SK_SHOULDER_R);
     memset(r->q, 0, sizeof r->q);
@@ -373,6 +375,15 @@ static double hold_arm(float drive, float strength, double s, muscles *ms, doubl
     mem_free(c);
     mem_free(r);
     tw_free(&t);
+    return up;
+}
+
+static double hold_arm(float drive, float strength, double s, muscles *ms, double *left)
+{
+    float *each = mem_alloc(sizeof(float[MU_COUNT]));
+    for (int m = 0; m < MU_COUNT; m++) each[m] = strength;
+    double up = hold_with(drive, each, NULL, s, ms, left);
+    mem_free(each);
     return up;
 }
 
@@ -409,6 +420,237 @@ static void test_muscle_replay(void)
     mem_free(a);
 }
 
+/* The same muscle on the other side of the body: the right side's are
+ * first. */
+static int other_side(int m)
+{
+    return m < MU_SIDE ? m + MU_SIDE : m - MU_SIDE;
+}
+
+/* Every joint with a sideways turn, flexed the same way on both sides
+ * a part of the way through its range: a pose that is still its own
+ * mirror image. */
+static void flex_both(ragdoll *r, double share)
+{
+    for (int i = 0; i < r->links; i++)
+        if (r->axis[i] == 0) r->q[i] = r->lo[i] + share * (r->hi[i] - r->lo[i]);
+}
+
+/* A muscle's path in the world runs from its origin to its insertion on
+ * their bones, its pieces add up to the length muscle_paths gives, a bend
+ * over a wrapping surface only ever lengthens it, and the left one is
+ * the right one's mirror image across the body's middle. */
+static void test_muscle_path(void)
+{
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 75.0f);
+    double *len = mem_alloc(sizeof(double[MU_COUNT]));
+    double(*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
+    double(*pivot)[3] = mem_alloc(sizeof(double[RAG_LINKS][3]));
+    double(*axis)[3] = mem_alloc(sizeof(double[RAG_LINKS][3]));
+    double(*rot)[3][3] = mem_alloc(sizeof(double[SK_BONES][3][3]));
+    double(*at)[3] = mem_alloc(sizeof(double[SK_BONES][3]));
+    double p[MU_PATH][3] = {{0}}, pl[MU_PATH][3] = {{0}};
+    int bone[MU_PATH] = {0}, bl[MU_PATH] = {0};
+    int bends = 0, bad = 0;
+    for (int pose = 0; pose < 3; pose++) {
+        flex_both(r, 0.25 * (double)pose + 0.2);
+        muscle_paths(r, len, arm);
+        ragdoll_frames(r, pivot, axis, rot, at);
+        double mid = at[SK_PELVIS][0];
+        for (int m = 0; m < MU_COUNT; m++) {
+            const mu_def *d = &MUSCLE_DEFS[m % MU_SIDE];
+            int n = muscle_path(r, m, p, bone);
+            CHECK(n >= d->n && n <= MU_PATH);
+            bends += n - d->n;
+            /* The ends are the table's first and last points, on their bones. */
+            double straight = 0.0, prev[3] = {0};
+            for (int i = 0; i < d->n; i++) {
+                double l[3] = {0}, w[3] = {0};
+                int b = muscle_point(m, i, l);
+                for (int k = 0; k < 3; k++)
+                    w[k] = at[b][k] + rot[b][k][0] * l[0] + rot[b][k][1] * l[1] + rot[b][k][2] * l[2];
+                if (i == 0) bad += bone[0] != b || fabs(w[0] - p[0][0]) + fabs(w[1] - p[0][1]) + fabs(w[2] - p[0][2]) > 1e-9;
+                if (i == d->n - 1)
+                    bad += bone[n - 1] != b ||
+                           fabs(w[0] - p[n - 1][0]) + fabs(w[1] - p[n - 1][1]) + fabs(w[2] - p[n - 1][2]) > 1e-9;
+                if (i > 0)
+                    straight += sqrt((w[0] - prev[0]) * (w[0] - prev[0]) + (w[1] - prev[1]) * (w[1] - prev[1]) +
+                                     (w[2] - prev[2]) * (w[2] - prev[2]));
+                memcpy(prev, w, sizeof w);
+            }
+            double sum = 0.0;
+            for (int i = 1; i < n; i++)
+                sum += sqrt((p[i][0] - p[i - 1][0]) * (p[i][0] - p[i - 1][0]) +
+                            (p[i][1] - p[i - 1][1]) * (p[i][1] - p[i - 1][1]) +
+                            (p[i][2] - p[i - 1][2]) * (p[i][2] - p[i - 1][2]));
+            bad += fabs(sum - len[m]) > 1e-9 || len[m] < straight - 1e-12;
+            /* Mirrored across the middle, bend for bend. */
+            int nl = muscle_path(r, other_side(m), pl, bl);
+            bad += nl != n;
+            for (int i = 0; i < n && i < nl; i++)
+                bad += fabs((pl[i][0] - mid) + (p[i][0] - mid)) > 1e-6 || fabs(pl[i][1] - p[i][1]) > 1e-6 ||
+                       fabs(pl[i][2] - p[i][2]) > 1e-6 || skel_side(bl[i]) != -skel_side(bone[i]);
+        }
+    }
+    if (bad) printf("  muscle: %d path faults\n", bad);
+    CHECK(bad == 0);
+    /* Some paths do bend: the wrapping surfaces are in use. */
+    CHECK(bends > MU_COUNT / 4);
+    mem_free(at);
+    mem_free(rot);
+    mem_free(axis);
+    mem_free(pivot);
+    mem_free(arm);
+    mem_free(len);
+    mem_free(r);
+}
+
+/* A muscle stretched past its optimal length pulls on its own, with no
+ * drive at all: the hip flexed far is pulled back by the hamstrings, the
+ * further the harder, while a body standing at rest feels next to none of
+ * it. The fit keeps every joint, at either end of its range, from stretching any fibre past 1.3 of its optimal length, where
+ * the passive pull would hold the joint by itself. */
+static void test_muscle_passive(void)
+{
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 75.0f);
+    muscles *ms = mem_alloc(sizeof *ms);
+    muscle_init(ms);
+    muscle_cmd *c = mem_alloc(sizeof *c);
+    muscle_cmd_init(c);
+    int knee = link_of(r, SK_HIP_R + 1, 0), hip = link_of(r, SK_HIP_R, 0);
+    muscle_step(ms, r, c, PHYS_DT);
+    CHECK(fabs(r->tau[knee]) < 0.1 * r->hold[knee] && fabs(r->tau[hip]) < 0.1 * r->hold[hip]);
+    r->q[hip] = 0.5 * r->hi[hip];
+    muscle_step(ms, r, c, PHYS_DT);
+    double half = r->tau[hip];
+    r->q[hip] = r->hi[hip];
+    muscle_step(ms, r, c, PHYS_DT);
+    int bf = muscle_named("bflh_r");
+    CHECK(r->tau[hip] < -1.0 && half < 0.0 && ms->fibre[bf] > 1.0f && ms->force[bf] > 0.0f && ms->a[bf] == 0.0f);
+    /* No drive: no stiffness, nothing aimed, nothing spent. */
+    for (int j = 0; j < r->links; j++) CHECK(r->kp[j] == 0.0 && r->kd[j] == 0.0 && ms->gain[j] == 0.0);
+    CHECK(ms->watts == 0.0f);
+    double worst = 0.0;
+    int at = -1;
+    for (int j = 0; j < r->links; j++)
+        for (int end = 0; end < 2; end++) {
+            memset(r->q, 0, sizeof r->q);
+            r->q[j] = end ? r->hi[j] : r->lo[j];
+            muscle_step(ms, r, c, PHYS_DT);
+            for (int m = 0; m < MU_COUNT; m++)
+                if ((double)ms->fibre[m] > worst) {
+                    worst = (double)ms->fibre[m];
+                    at = m;
+                }
+        }
+    if (worst > 1.301) printf("  muscle: %s stretched to %.3f\n", MUSCLE_DEFS[at % MU_SIDE].name, worst);
+    CHECK(worst <= 1.301);
+    mem_free(c);
+    mem_free(ms);
+    mem_free(r);
+}
+
+/* Resting tone, awake with nothing aimed: every muscle settles at the
+ * tone its strength allows, its energy goes as Umberger's model says,
+ * and it stiffens no joint. Out cold there is no tone at all. */
+static void test_muscle_tone(void)
+{
+    ragdoll *r = mem_alloc(sizeof *r);
+    ragdoll_init(r, 75.0f);
+    muscles *ms = mem_alloc(sizeof *ms);
+    muscle_init(ms);
+    muscle_cmd *c = mem_alloc(sizeof *c);
+    muscle_cmd_init(c);
+    c->drive = 1.0f;
+    c->tone = 0.05f;
+    int weak = muscle_named("BIClong");
+    c->strength[weak] = 0.5f;
+    for (int i = 0; i < 30; i++) muscle_step(ms, r, c, PHYS_DT);
+    int off = 0;
+    for (int m = 0; m < MU_COUNT; m++) {
+        float want = m == weak ? 0.025f : 0.05f;
+        off += ms->u[m] != want || fabsf(ms->a[m] - want) > 0.002f;
+    }
+    CHECK(off == 0);
+    /* Umberger's maintenance heat goes as activation to the 0.6. */
+    float at5 = ms->watts;
+    c->tone = 0.02f;
+    for (int i = 0; i < 60; i++) muscle_step(ms, r, c, PHYS_DT);
+    double ratio = (double)at5 / (double)ms->watts;
+    CHECK(ms->watts > 0.0f && fabs(ratio - pow(2.5, 0.6)) < 0.05);
+    for (int j = 0; j < r->links; j++) CHECK(r->kp[j] == 0.0 && r->kd[j] == 0.0);
+    /* Its pull is the torque the ragdoll gets. */
+    int el = link_of(r, SK_SHOULDER_R + 1, 0);
+    CHECK(r->tau[el] != 0.0);
+    c->drive = 0.0f;
+    for (int i = 0; i < 60; i++) muscle_step(ms, r, c, PHYS_DT);
+    for (int m = 0; m < MU_COUNT; m++) CHECK(ms->u[m] == 0.0f && ms->a[m] < 0.001f);
+    mem_free(c);
+    mem_free(ms);
+    mem_free(r);
+}
+
+/* Paralysing the muscles that raise the arm forward drops it, while the
+ * left arm hangs about as it did; losing only an elbow flexor doesn't. */
+static void test_muscle_palsy(void)
+{
+    static const char *raisers[] = {"DELT1", "PECM1", "CORB", "BIClong", "BICshort", "DELT2", "SUPSP"};
+    float *s = mem_alloc(sizeof(float[MU_COUNT]));
+    muscles *ms = mem_alloc(sizeof *ms);
+    for (int m = 0; m < MU_COUNT; m++) s[m] = 1.0f;
+    double left_whole = 0.0, left = 0.0;
+    double whole = hold_with(1.0f, s, NULL, 2.0, ms, &left_whole);
+    for (unsigned k = 0; k < sizeof raisers / sizeof raisers[0]; k++) s[muscle_named(raisers[k])] = 0.0f;
+    double palsied = hold_with(1.0f, s, NULL, 2.0, ms, &left);
+    CHECK(palsied > whole + 15.0);
+    for (unsigned k = 0; k < sizeof raisers / sizeof raisers[0]; k++) CHECK(ms->a[muscle_named(raisers[k])] == 0.0f);
+    /* The left arm hangs as it did, but for the trunk leaning a little. */
+    CHECK(fabs(left - left_whole) < 5.0);
+    for (int m = 0; m < MU_COUNT; m++) s[m] = 1.0f;
+    s[muscle_named("BRA")] = 0.0f;
+    double elbow = hold_with(1.0f, s, NULL, 2.0, ms, NULL);
+    CHECK(fabs(elbow) < 12.0 && ms->a[muscle_named("BRA")] == 0.0f);
+    mem_free(ms);
+    mem_free(s);
+}
+
+/* Muscles nearly worn out can't hold the arm up; with only the other
+ * side's limbs worn out, they can. */
+static void test_muscle_tired(void)
+{
+    float *tired = mem_alloc(sizeof(float[MU_COUNT]));
+    muscles *ms = mem_alloc(sizeof *ms);
+    for (int m = 0; m < MU_COUNT; m++) tired[m] = 0.97f;
+    double sag = hold_with(1.0f, NULL, tired, 2.0, ms, NULL);
+    CHECK(sag > 20.0);
+    /* Each gives what its rested units can: a little more as they recover. */
+    for (int m = 0; m < MU_COUNT; m++) CHECK(ms->a[m] <= 1.0f - ms->mf[m] + 0.002f && ms->mf[m] > 0.9f);
+    /* The trunk's muscles hold the arm's base: tire only the left limbs'. */
+    for (int m = 0; m < MU_COUNT; m++) {
+        mu_class k = MUSCLE_DEFS[m % MU_SIDE].cls;
+        tired[m] = m >= MU_SIDE && k != MU_TRUNK && k != MU_GENERAL ? 0.97f : 0.0f;
+    }
+    sag = hold_with(1.0f, NULL, tired, 2.0, ms, NULL);
+    CHECK(fabs(sag) < 12.0);
+    mem_free(ms);
+    mem_free(tired);
+}
+
+/* Energy: raising the arm does positive work at no better than muscle's
+ * efficiency, about a quarter of what it burns; holding it still does
+ * next to none, though it still burns energy. */
+static void test_muscle_energy(void)
+{
+    muscles *ms = mem_alloc(sizeof *ms);
+    hold_arm(1.0f, 1.0f, 0.1, ms, NULL);
+    CHECK(ms->work > 0.5f && ms->work < 0.4f * ms->watts);
+    hold_arm(1.0f, 1.0f, 3.0, ms, NULL);
+    CHECK(fabsf(ms->work) < 0.1f * ms->watts && ms->watts > 1.0f);
+    mem_free(ms);
+}
+
 void test_muscle_all(void)
 {
     TEST_PART(test_muscle_table);
@@ -421,4 +663,10 @@ void test_muscle_all(void)
     TEST_PART(test_muscle_fatigue);
     TEST_PART(test_muscle_holds);
     TEST_PART(test_muscle_replay);
+    TEST_PART(test_muscle_path);
+    TEST_PART(test_muscle_passive);
+    TEST_PART(test_muscle_tone);
+    TEST_PART(test_muscle_palsy);
+    TEST_PART(test_muscle_tired);
+    TEST_PART(test_muscle_energy);
 }
