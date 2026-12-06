@@ -517,10 +517,10 @@ static void test_limp_blow_parts(void)
     static const struct {
         int part, bone;
     } PARTS[] = {{BP_HEAD, SK_HEAD},
-              {BP_RARM, SK_SHOULDER_R + 1},
-              {BP_LARM, SK_SHOULDER_L + 1},
-              {BP_RLEG, SK_HIP_R + 1},
-              {BP_LLEG, SK_HIP_L + 1}};
+                 {BP_RARM, SK_SHOULDER_R + 1},
+                 {BP_LARM, SK_SHOULDER_L + 1},
+                 {BP_RLEG, SK_HIP_R + 1},
+                 {BP_LLEG, SK_HIP_L + 1}};
     test_world t = {0};
     tw_init(&t);
     for (unsigned k = 0; k < sizeof PARTS / sizeof PARTS[0]; k++) {

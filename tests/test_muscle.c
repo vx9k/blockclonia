@@ -61,9 +61,10 @@ static void test_muscle_table(void)
         bad += d->n > MU_PATH - 6;
         if (m > 0) bad += d->first != MUSCLE_DEFS[m - 1].first + MUSCLE_DEFS[m - 1].n;
         total += d->n;
-        if (d->first < 0 || d->first + d->n > MU_POINTS) continue;
         for (int i = 0; i < d->n; i++) {
-            const mu_point *p = &MUSCLE_POINTS[d->first + i];
+            int at = d->first + i;
+            if (at < 0 || at >= MU_POINTS) break;
+            const mu_point *p = &MUSCLE_POINTS[at];
             bad += p->bone < 0 || p->bone >= SK_BONES || skel_side(p->bone) < 0;
             bad += fabsf(p->x) > 0.6f || fabsf(p->y) > 0.6f || fabsf(p->z) > 0.6f;
         }
