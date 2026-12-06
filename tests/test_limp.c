@@ -488,7 +488,7 @@ static void test_limp_rhythm(void)
     limp_rhythm(rot);
     float up = 2.0f * atan2f(rot[SK_SCAPULA_R][2], rot[SK_SCAPULA_R][3]) * 180.0f / PI_F;
     CHECK(fabsf(up - 30.0f) < 0.5f && rot[SK_SCAPULA_R][0] == 0.0f && rot[SK_SCAPULA_R][1] == 0.0f);
-    CHECK(memcmp(before, rot[SK_SHOULDER_R], sizeof before) == 0);
+    for (int k = 0; k < 4; k++) CHECK(before[k] == rot[SK_SHOULDER_R][k]);
     CHECK(rot[SK_SCAPULA_L][2] == 0.0f && rot[SK_SCAPULA_L][3] == 1.0f);
     /* Raised past what the girdle can take: it stops at the end of its range. */
     a = 179.0f * PI_F / 180.0f;
@@ -516,21 +516,21 @@ static void test_limp_blow_parts(void)
 {
     static const struct {
         int part, bone;
-    } at[] = {{BP_HEAD, SK_HEAD},
+    } PARTS[] = {{BP_HEAD, SK_HEAD},
               {BP_RARM, SK_SHOULDER_R + 1},
               {BP_LARM, SK_SHOULDER_L + 1},
               {BP_RLEG, SK_HIP_R + 1},
               {BP_LLEG, SK_HIP_L + 1}};
     test_world t = {0};
     tw_init(&t);
-    for (unsigned k = 0; k < sizeof at / sizeof at[0]; k++) {
+    for (unsigned k = 0; k < sizeof PARTS / sizeof PARTS[0]; k++) {
         player p = {0};
         health *h = NULL;
         walker(&t, &p, &h, 0.0);
         limp l = {0};
         fall(&t, &p, h, &l, 10);
         const float j[3] = {0.0f, 0.0f, 20.0f};
-        limp_push(&l, at[k].part, j);
+        limp_push(&l, PARTS[k].part, j);
         double first[SK_BONES][3] = {{0}}, now[SK_BONES][3] = {{0}};
         for (int i = 0; i < 8; i++) {
             player_input in = {0};
@@ -540,16 +540,16 @@ static void test_limp_blow_parts(void)
         }
         CHECK(l.on);
         bones_of(&l, now);
-        int most = -1;
+        int most = 0;
         double far = -1.0;
-        for (unsigned b = 0; b < sizeof at / sizeof at[0]; b++) {
-            double d = now[at[b].bone][2] - first[at[b].bone][2];
+        for (unsigned b = 0; b < sizeof PARTS / sizeof PARTS[0]; b++) {
+            double d = now[PARTS[b].bone][2] - first[PARTS[b].bone][2];
             if (d > far) {
                 far = d;
                 most = (int)b;
             }
         }
-        if (most != (int)k) printf("  limp: a blow on part %d moved bone %d most\n", at[k].part, at[most].bone);
+        if (most != (int)k) printf("  limp: a blow on part %d moved bone %d most\n", PARTS[k].part, PARTS[most].bone);
         CHECK(most == (int)k && far > 0.005);
         limp_free(&l);
         mem_free(h);

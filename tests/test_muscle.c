@@ -16,11 +16,13 @@
 #define PI_D 3.14159265358979323846
 #define DEG (PI_D / 180.0)
 
+/* The link turning bone about its axis; a check fails if it has none. */
 static int link_of(const ragdoll *r, int bone, int axis)
 {
     for (int i = 0; i < r->links; i++)
         if (r->bone[i] == bone && r->axis[i] == axis) return i;
-    return -1;
+    CHECK(0); /* no such link */
+    return 0;
 }
 
 static int muscle_named(const char *name)
@@ -59,6 +61,7 @@ static void test_muscle_table(void)
         bad += d->n > MU_PATH - 6;
         if (m > 0) bad += d->first != MUSCLE_DEFS[m - 1].first + MUSCLE_DEFS[m - 1].n;
         total += d->n;
+        if (d->first < 0 || d->first + d->n > MU_POINTS) continue;
         for (int i = 0; i < d->n; i++) {
             const mu_point *p = &MUSCLE_POINTS[d->first + i];
             bad += p->bone < 0 || p->bone >= SK_BONES || skel_side(p->bone) < 0;
@@ -127,7 +130,7 @@ static void test_muscle_actions(void)
     static const struct {
         const char *name;
         int bone, axis, sign;
-    } act[] = {
+    } ACTIONS[] = {
         {"psoas_r", SK_HIP_R, 0, 1},
         {"iliacus_r", SK_HIP_R, 0, 1},
         {"recfem_r", SK_HIP_R, 0, 1},
@@ -176,16 +179,18 @@ static void test_muscle_actions(void)
     };
     ragdoll *r = mem_alloc(sizeof *r);
     ragdoll_init(r, 75.0f);
-    for (unsigned k = 0; k < sizeof act / sizeof act[0]; k++) {
-        int m = muscle_named(act[k].name), j = link_of(r, act[k].bone, act[k].axis);
+    for (unsigned k = 0; k < sizeof ACTIONS / sizeof ACTIONS[0]; k++) {
+        int m = muscle_named(ACTIONS[k].name), j = link_of(r, ACTIONS[k].bone, ACTIONS[k].axis);
         double a = arm_about(r, m, j);
-        if (a * act[k].sign < 0.002) printf("  muscle: %s pulls link %d by %+.4f m\n", act[k].name, j, a);
-        CHECK(m >= 0 && j >= 0 && a * act[k].sign > 0.002);
+        if (a * ACTIONS[k].sign < 0.002) printf("  muscle: %s pulls link %d by %+.4f m\n", ACTIONS[k].name, j, a);
+        CHECK(m >= 0 && a * ACTIONS[k].sign > 0.002);
         /* The left one mirrored: the same about x, the opposite about y and z. */
-        int jl = link_of(r, act[k].bone + (skel_side(act[k].bone) > 0 ? SK_HIP_L - SK_HIP_R : 0), act[k].axis);
-        if (act[k].bone >= SK_SHOULDER_R && act[k].bone < SK_SHOULDER_L) jl = link_of(r, act[k].bone + 7, act[k].axis);
-        double al = arm_about(r, m + MU_SIDE, jl);
-        CHECK(fabs(al - (act[k].axis == 0 ? a : -a)) < 1e-6);
+        int lb = ACTIONS[k].bone;
+        if (lb >= SK_SCAPULA_R && lb < SK_SCAPULA_L) lb += SK_SCAPULA_L - SK_SCAPULA_R;
+        else if (skel_side(lb) > 0) lb += SK_HIP_L - SK_HIP_R;
+        int left_link = link_of(r, lb, ACTIONS[k].axis);
+        double al = arm_about(r, m + MU_SIDE, left_link);
+        CHECK(fabs(al - (ACTIONS[k].axis == 0 ? a : -a)) < 1e-6);
     }
     mem_free(r);
 }
@@ -246,7 +251,7 @@ static void test_muscle_strength(void)
     static const struct {
         int bone, axis;
         double deg, pos_lo, pos_hi, neg_lo, neg_hi; /* N m toward + and toward - */
-    } j[] = {
+    } JOINTS[] = {
         {SK_HIP_R + 1, 0, -60.0, 200.0, 400.0, 100.0, 250.0}, /* knee at 60: extension, flexion */
         {SK_HIP_R, 0, 0.0, 90.0, 250.0, 150.0, 350.0},        /* hip: flexion, extension */
         {SK_HIP_R + 2, 0, 0.0, 25.0, 80.0, 150.0, 350.0},     /* ankle: dorsi-, plantarflexion */
@@ -257,15 +262,15 @@ static void test_muscle_strength(void)
     };
     ragdoll *r = mem_alloc(sizeof *r);
     ragdoll_init(r, 75.0f);
-    for (unsigned k = 0; k < sizeof j / sizeof j[0]; k++) {
+    for (unsigned k = 0; k < sizeof JOINTS / sizeof JOINTS[0]; k++) {
         memset(r->q, 0, sizeof r->q);
-        int l = link_of(r, j[k].bone, j[k].axis);
-        r->q[l] = j[k].deg * DEG;
+        int l = link_of(r, JOINTS[k].bone, JOINTS[k].axis);
+        r->q[l] = JOINTS[k].deg * DEG;
         double pos = 0.0, neg = 0.0;
         muscle_capacity(r, l, &pos, &neg);
-        if (pos < j[k].pos_lo || pos > j[k].pos_hi || neg < j[k].neg_lo || neg > j[k].neg_hi)
-            printf("  muscle: link %d at %.0f deg holds +%.0f / -%.0f N m\n", l, j[k].deg, pos, neg);
-        CHECK(pos > j[k].pos_lo && pos < j[k].pos_hi && neg > j[k].neg_lo && neg < j[k].neg_hi);
+        if (pos < JOINTS[k].pos_lo || pos > JOINTS[k].pos_hi || neg < JOINTS[k].neg_lo || neg > JOINTS[k].neg_hi)
+            printf("  muscle: link %d at %.0f deg holds +%.0f / -%.0f N m\n", l, JOINTS[k].deg, pos, neg);
+        CHECK(pos > JOINTS[k].pos_lo && pos < JOINTS[k].pos_hi && neg > JOINTS[k].neg_lo && neg < JOINTS[k].neg_hi);
     }
     /* The arm raised forward 90 degrees, a third of it at the girdle as the
      * scapula takes it: still strong enough to hold it there several times. */
@@ -286,16 +291,18 @@ static void test_muscle_strength(void)
 static void test_muscle_curves(void)
 {
     double peak = 0.0, at = 0.0;
-    for (double l = 0.4; l < 1.8; l += 0.01)
+    for (int i = 40; i < 180; i++) {
+        double l = 0.01 * i;
         if (muscle_fl(l) > peak) {
             peak = muscle_fl(l);
             at = l;
         }
+    }
     CHECK(fabs(peak - 1.0) < 0.03 && fabs(at - 1.0) < 0.06);
     CHECK(muscle_fl(0.5) < 0.4 && muscle_fl(1.6) < 0.3 && muscle_fl(0.75) > 0.7 && muscle_fl(1.05) > 0.95);
     CHECK(fabs(muscle_fv(0.0) - 1.0) < 1e-3 && muscle_fv(-1.0) < 0.05 && muscle_fv(-0.25) < 0.5);
     CHECK(muscle_fv(0.5) > 1.3 && muscle_fv(1.0) < 1.9 && muscle_fv(5.0) == muscle_fv(1.0));
-    for (double v = -1.0; v < 1.0; v += 0.05) CHECK(muscle_fv(v + 0.05) > muscle_fv(v));
+    for (int i = -20; i < 20; i++) CHECK(muscle_fv(0.05 * (i + 1)) > muscle_fv(0.05 * i));
     CHECK(muscle_fpe(0.9) == 0.0 && muscle_fpe(1.0) == 0.0 && muscle_fpe(1.2) > 0.02 && muscle_fpe(1.2) < 0.2);
     CHECK(fabs(muscle_fpe(1.6) - 1.0) < 1e-9 && muscle_fpe(3.0) == muscle_fpe(1.6));
 }
@@ -444,7 +451,7 @@ static void test_muscle_replay(void)
     double la = 0.0, lb = 0.0;
     double oa = hold_arm(0.7f, 0.8f, 1.0, a, &la), ob = hold_arm(0.7f, 0.8f, 1.0, b, &lb);
     CHECK(oa == ob && la == lb && a->watts == b->watts);
-    CHECK(memcmp(a->a, b->a, sizeof a->a) == 0 && memcmp(a->force, b->force, sizeof a->force) == 0);
+    for (int m = 0; m < MU_COUNT; m++) CHECK(a->a[m] == b->a[m] && a->force[m] == b->force[m]);
     mem_free(b);
     mem_free(a);
 }
@@ -488,6 +495,7 @@ static void test_muscle_path(void)
             const mu_def *d = &MUSCLE_DEFS[m % MU_SIDE];
             int n = muscle_path(r, m, p, bone);
             CHECK(n >= d->n && n <= MU_PATH);
+            if (n < d->n || n > MU_PATH) continue;
             bends += n - d->n;
             /* The ends are the table's first and last points, on their bones. */
             double straight = 0.0, prev[3] = {0};
@@ -560,7 +568,7 @@ static void test_muscle_passive(void)
     for (int j = 0; j < r->links; j++) CHECK(r->kp[j] == 0.0 && r->kd[j] == 0.0 && ms->gain[j] == 0.0);
     CHECK(ms->watts == 0.0f);
     double worst = 0.0;
-    int at = -1;
+    int at = 0;
     for (int j = 0; j < r->links; j++)
         for (int end = 0; end < 2; end++) {
             memset(r->q, 0, sizeof r->q);

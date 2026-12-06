@@ -99,7 +99,8 @@ static int bend(const pose_frames *f, const mu_wrap *w, int left, const double a
             la[k] += ax[k][i] * (a[i] - c[i]);
             lb[k] += ax[k][i] * (b[i] - c[i]);
         }
-        sc[k] = w->cylinder && k == 2 ? 0.0 : 1.0 / (double)w->r[w->cylinder ? 0 : k];
+        double rad = w->cylinder ? (double)w->r[0] : (double)w->r[k];
+        sc[k] = w->cylinder && k == 2 ? 0.0 : 1.0 / rad;
     }
     double pa[3] = {0}, d[3] = {0}, dd = 0.0, ad = 0.0;
     for (int k = 0; k < 3; k++) {
@@ -146,7 +147,7 @@ static double path(const pose_frames *f, int m, double p[MU_PATH][3], int bone[M
     }
     for (int k = 0; k < g_nwraps[m % MU_SIDE] && n < MU_PATH; k++) {
         const mu_wrap *w = &MUSCLE_WRAPS[g_wraps[m % MU_SIDE][k]];
-        for (int i = w->from; i + 1 < n && i < w->to; i++) {
+        for (int i = w->from > 0 ? w->from : 0; i + 1 < n && i < w->to; i++) {
             double q[3] = {0};
             int qb = 0;
             if (!bend(f, w, left, p[i], p[i + 1], q, &qb)) continue;
@@ -317,13 +318,13 @@ void muscle_paths(const ragdoll *r, double len[MU_COUNT], double arm[MU_COUNT][M
 
 double muscle_fl(double l)
 {
-    static const double b[3][4] = {{0.8150671134243542, 1.055033428970575, 0.162384573599574, 0.063303448465465},
+    static const double FL_B[3][4] = {{0.8150671134243542, 1.055033428970575, 0.162384573599574, 0.063303448465465},
                                    {0.433004984392647, 0.716775413397760, -0.029947116970696, 0.200356847296188},
                                    {0.1, 1.0, 0.353553390593274, 0.0}};
     double f = 0.0;
     for (int i = 0; i < 3; i++) {
-        double w = b[i][2] + b[i][3] * l, d = l - b[i][1];
-        f += b[i][0] * exp(-0.5 * d * d / (w * w));
+        double w = FL_B[i][2] + FL_B[i][3] * l, d = l - FL_B[i][1];
+        f += FL_B[i][0] * exp(-0.5 * d * d / (w * w));
     }
     return f;
 }
