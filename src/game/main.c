@@ -29,6 +29,7 @@
 #include "menu.h"
 #include "mesher.h"
 #include "mp.h"
+#include "muscle_view.h"
 #include "net.h"
 #include "netkeys.h"
 #include "npc.h"
@@ -94,6 +95,7 @@ typedef struct {
     int give_up;        /* Space held long enough while dying */
     int screen;         /* menu screen, SCREEN_NONE while playing */
     int debug;          /* F3 overlay */
+    int muscle_view;    /* F4: figures drawn as their muscles (muscle_view_mode) */
     int cycle_camera;   /* F5 pressed */
     int swap_shoulder;  /* V pressed */
     int lost_focus;     /* the window lost focus: pause */
@@ -196,6 +198,8 @@ static void key_cb(SDL_Window *win, int key, int sc, int action, int mods)
     if (action == KEY_PRESS && key == SDL_SCANCODE_F2) g_in.want_shot = 1;
     if (action == KEY_PRESS && key == SDL_SCANCODE_F11) g_in.toggle_fullscreen = 1;
     if (action == KEY_PRESS && key == SDL_SCANCODE_F3 && g_in.screen != SCREEN_TITLE) g_in.debug = !g_in.debug;
+    if (action == KEY_PRESS && key == SDL_SCANCODE_F4 && g_in.screen == SCREEN_NONE)
+        g_in.muscle_view = (g_in.muscle_view + 1) % MV_MODES;
     if (action == KEY_PRESS && key == SDL_SCANCODE_F5 && g_in.screen == SCREEN_NONE) g_in.cycle_camera = 1;
     if (action == KEY_PRESS && key == SDL_SCANCODE_V && g_in.screen == SCREEN_NONE) g_in.swap_shoulder = 1;
     if (g_in.screen != SCREEN_NONE) {
@@ -773,6 +777,8 @@ typedef struct {
     interact ia;
     invui iu;
     entity_instance *ents;
+    entity_instance ghost[8 * AVATAR_BOXES]; /* the muscle view's glassy outlines, blended after the rest */
+    int n_ghost;
     fx_crack crack;
     viewmodel vm;
     entity_instance vm_ents[VIEWMODEL_MAX];
@@ -1631,6 +1637,7 @@ static void game_init(game *g)
     g_in.slot = -1;
     g_in.panel = g->o.open_panel;
     g_in.debug = g->o.debug;
+    g_in.muscle_view = g->o.muscles ? MV_STRENGTH : MV_OFF;
     g->cam_mode = g->o.camera ? (camera_mode)(g->o.camera - 1) : CAM_FIRST;
     g->want_pose = POSE_OPTION[g->o.pose < 0 || g->o.pose > OPTION_POSE_PRONE ? 0 : g->o.pose];
     open_start_screen(g);
@@ -2226,6 +2233,35 @@ static float figure_light(game *g, const lightfx_frame *lf, dvec3 eye, dvec3 p, 
 /* One person's figure, held the way the body is: kneeling, sitting,
  * lying, its head along the way it faces once it is down. 0 when there
  * is no room left for it. */
+/* With the muscle view on (F4), the figure posed by a, its feet at feet,
+ * drawn as its muscles instead of its flesh; lp has its muscles once it
+ * has been physical. Returns whether it drew. */
+static int add_muscles(game *g, const avatar_anim *a, float yaw, float pitch, int dead, const float feet[3],
+                       const limp *lp, int *n_op, int n_tr)
+{
+    if (g_in.muscle_view == MV_OFF) return 0;
+    int room = RENDER_MAX_ENTS - *n_op - n_tr;
+    if (room <= 0) return 1;
+    avatar_pose pose = {0};
+    avatar_pose_get(a, yaw, pitch, dead, &pose);
+    float *value = mem_alloc(sizeof(float[MU_COUNT]));
+    muscle_view_values((muscle_view_mode)g_in.muscle_view, lp ? lp->mu : NULL, lp ? lp->cmd : NULL, value);
+    entity_instance *e = mem_alloc(sizeof *e * (size_t)room);
+    int k = muscle_view_build(&pose, feet, value, e, room);
+    memmove(g->ents + *n_op + k, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
+    memcpy(g->ents + *n_op, e, sizeof e[0] * (size_t)k);
+    *n_op += k;
+    if (g->n_ghost + AVATAR_BOXES <= (int)(sizeof g->ghost / sizeof g->ghost[0])) {
+        entity_instance *gh = g->ghost + g->n_ghost;
+        int nb = avatar_build(a, feet, yaw, pitch, dead, 1.0f, gh, AVATAR_BOXES);
+        muscle_view_ghost(gh, nb);
+        g->n_ghost += nb;
+    }
+    mem_free(e);
+    mem_free(value);
+    return 1;
+}
+
 static int add_avatar(game *g, avatar_anim *a, const mp_avatar *av, const limp *lp, dvec3 eye, const lightfx_frame *lf,
                       float dt, int *n_op, int n_tr)
 {
@@ -2238,8 +2274,9 @@ static int add_avatar(game *g, avatar_anim *a, const mp_avatar *av, const limp *
         if (sh.lie > 0.0f || sh.roll != 0.0f) yaw = av->pose.facing;
     }
     avatar_anim_limp(a, lp && lp->on ? lp->rot : NULL, dt);
-    memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
     const float feet[3] = {(float)(av->pos.x - eye.x), (float)(av->pos.y - eye.y), (float)(av->pos.z - eye.z)};
+    if (add_muscles(g, a, yaw, pitch, av->dead, feet, lp, n_op, n_tr)) return 1;
+    memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
     float rgb[3] = {1.0f, 1.0f, 1.0f};
     float lit = figure_light(g, lf, eye, dv3(av->pos.x, av->pos.y + 1.0, av->pos.z), rgb);
     int k = avatar_build(a, feet, yaw, pitch, av->dead, lit, g->ents + *n_op, AVATAR_BOXES);
@@ -2403,8 +2440,10 @@ static void add_self_whole(game *g, dvec3 eye, double alpha, const lightfx_frame
     const player *pl = &g->pl;
     dvec3 ip = dv3_lerp(pl->prev_pos, pl->pos, alpha);
     self_anim_update(g, ip, dt);
-    memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
     const float feet[3] = {(float)(ip.x - eye.x), (float)(ip.y - eye.y), (float)(ip.z - eye.z)};
+    if (add_muscles(g, &g->self_anim, body_yaw(g), lying ? 0.0f : pl->pitch, g->hl.dead, feet, &g->lp, n_op, n_tr))
+        return;
+    memmove(g->ents + *n_op + AVATAR_BOXES, g->ents + *n_op, sizeof g->ents[0] * (size_t)n_tr);
     float rgb[3] = {1.0f, 1.0f, 1.0f};
     float lit = figure_light(g, lf, eye, dv3(ip.x, ip.y + 1.0, ip.z), rgb);
     int k = avatar_build(&g->self_anim, feet, body_yaw(g), lying ? 0.0f : pl->pitch, g->hl.dead, lit, g->ents + *n_op,
@@ -2674,6 +2713,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         }
     }
     int n_op = 0, n_tr = 0;
+    g->n_ghost = 0;
     fx_build_entities(g->fx, &g->ph, &g->crack, v.eye, alpha, v.time, v.daylight, &v.lfx, g->ents, RENDER_MAX_ENTS,
                       &n_op, &n_tr);
     if (g->mp) add_players(g, v.eye, alpha, now, &v.lfx, (float)dt, &n_op, n_tr);
@@ -2692,6 +2732,13 @@ static render_view build_view(game *g, double now, double dt, double alpha)
      * room for, and they must not crowd out the bodies (the player's own
      * vanished once it bled out behind the camera). */
     add_blood(g, v.eye, &v.lfx, v.daylight, &n_op, n_tr);
+    {
+        int k = g->n_ghost < RENDER_MAX_ENTS - n_op - n_tr ? g->n_ghost : RENDER_MAX_ENTS - n_op - n_tr;
+        if (k > 0) {
+            memcpy(g->ents + n_op + n_tr, g->ghost, sizeof g->ghost[0] * (size_t)k);
+            n_tr += k;
+        }
+    }
     v.ents = g->ents;
     v.ent_opaque = n_op;
     v.ent_trans = n_tr;

@@ -304,6 +304,8 @@ typedef enum { // NOLINT(cert-int09-c): the trees' runs are sized from TREE_KIND
     T_CORNFLOWER,
     T_OXEYE,
     T_VINES,
+    /* The muscle view's faint outline of a figure: white, mostly clear. */
+    T_GHOST,
     T_COUNT
 } tex_id;
 

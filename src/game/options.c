@@ -342,6 +342,8 @@ static const option_def OPTS[] = {
      "open this screen at start (backups: of the first world listed)", NULL, "settings", NULL, C_NONE, A_NONE, 0},
     {"debug", NULL, G_PLAY, OPT_FLAG, F(debug), 0, 0, NULL, NULL, NULL,
      "start with the F3 overlay on", NULL, NULL, NULL, C_NONE, A_NONE, 0},
+    {"muscles", NULL, G_PLAY, OPT_FLAG, F(muscles), 0, 0, NULL, NULL, NULL,
+     "start with the F4 muscle view on, showing each muscle's strength", NULL, NULL, NULL, C_NONE, A_NONE, 0},
     {"camera", "NAME", G_PLAY, OPT_CHOICE, F(camera), 0, 0, &L_CAMERAS, NULL, NULL,
      "start in this view (free: the debug camera)", "first", "back", NULL, C_NONE, A_NONE, 0},
     {"pose", "NAME", G_PLAY, OPT_CHOICE, F(pose), 0, 0, &L_POSES, NULL, NULL,

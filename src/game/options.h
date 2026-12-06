@@ -47,6 +47,7 @@ typedef struct {
     int world_given;     /* --world or --no-save: play that, never the backdrop */
     const char *screen;  /* open this screen at start (screenshots) */
     int debug;           /* start with F3 on */
+    int muscles;         /* start with the F4 muscle view on */
     int camera;          /* --camera: CAM_* + 1, 0 for first person */
     int pose;            /* --pose: OPTION_POSE_*, 0 for standing */
     const char *give;    /* items to start with: "stone:32,apple:3" */

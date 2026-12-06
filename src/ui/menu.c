@@ -440,7 +440,7 @@ static void controls_screen(ctx *c)
         {"U / Z  - =", "Compressor: on / start; depth"},
         {"E / R", "Eat / drink"},
         {"F2 / F11", "Screenshot / fullscreen"},
-        {"F3", "Debug overlay (K: injury menu)"},
+        {"F3 / F4", "Debug (K: injuries) / muscles"},
         {"F5", "Camera: first, behind, front"},
         {"V", "Swap shoulder (camera behind)"},
         {"T / Esc", "Chat and commands (/npc) / pause"},

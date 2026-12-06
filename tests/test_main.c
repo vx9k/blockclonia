@@ -2512,6 +2512,7 @@ static const test_suite SUITES[] = {
     SPLIT(test_posture_all, 5),
     SPLIT(test_npc_all, 4),
     SPLIT(test_muscle_all, 5),
+    SUITE(test_muscle_view_all),
     SPLIT(test_audition_all, 10),
     SPLIT(test_health2_all, 15),
     SPLIT(test_circulation_all, 27),
