@@ -326,7 +326,7 @@ static const option_def OPTS[] = {
     {"no-vsync", NULL, G_WINDOW, OPT_FLAG, NO_FIELD, 0, 0, NULL, NULL, a_no_vsync,
      "uncapped frame rate", NULL, NULL, NULL, C_NONE, A_NONE, 0},
     {"gpu", "N", G_WINDOW, OPT_INT, F(gpu), 0, 64, NULL, NULL, NULL,
-     "Vulkan device index", "the fastest device", "0", NULL, C_NONE, A_NONE, 0},
+     "Vulkan device index", "the GPU setting, else the fastest", "0", NULL, C_NONE, A_NONE, 0},
     {"pool-mb", "N", G_WINDOW, OPT_U32, F(pool_mb), 1, 512, NULL, NULL, NULL,
      "smallest GPU vertex pool in MB (it grows and shrinks)", "from the render distance", "64", NULL, C_NONE, A_NONE, 0},
     {"threads", "N", G_WINDOW, OPT_INT, F(threads), 0, 64, NULL, NULL, NULL,

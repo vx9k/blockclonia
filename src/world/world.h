@@ -264,6 +264,11 @@ void world_schedule(world *w);
  * it adds, nearest first. */
 void world_set_radius(world *w, int radius);
 
+/* Hands every mesh back through on_mesh_free and marks every section to
+ * mesh again, for a renderer about to be replaced (another GPU). Meshes
+ * still being built are dropped when they arrive. */
+void world_release_meshes(world *w);
+
 /* Blocking load of every column within `radius` of (px, pz), used by tests
  * and at spawn so the player never falls through ungenerated terrain. Also
  * moves the streaming centre there, so it works for teleports too. */

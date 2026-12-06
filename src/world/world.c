@@ -478,6 +478,13 @@ static void drop_meshes(world *w, column *c)
     }
 }
 
+void world_release_meshes(world *w)
+{
+    for (int i = 0; i < w->grid_w * w->grid_w; i++)
+        if (w->grid[i]) drop_meshes(w, w->grid[i]);
+    w->sched_pending = 1;
+}
+
 /* A column leaving the ring that an anchor still needs moves to the far
  * table, without its meshes. */
 static void move_far(world *w, column *c)

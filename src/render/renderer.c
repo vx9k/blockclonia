@@ -420,6 +420,10 @@ struct renderer {
     PFN_vkGetPhysicalDeviceMemoryProperties2 memprops2;
     uint32_t vram_used_mb, vram_budget_mb;
     int pool_full_warned;
+    /* The GPUs that can draw to the window, for the settings screen. */
+    char gpu_names[RENDER_MAX_GPUS][VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
+    int gpu_ids[RENDER_MAX_GPUS];
+    int gpu_count;
 
     /* Light: every meshed section's texels (light.h) in one 3D image of
      * LIGHT_TEX^3 slots, in GENERAL layout for good: copies only ever write
@@ -962,8 +966,12 @@ static void pick_device(renderer *r, const render_opts *o)
             continue;
         }
         if (!find_queue(r, pds[i], &fam) || !has_device_ext(pds[i], VK_KHR_SWAPCHAIN_EXTENSION_NAME)) continue;
+        if (r->gpu_count < RENDER_MAX_GPUS) {
+            memcpy(r->gpu_names[r->gpu_count], p.deviceName, sizeof p.deviceName);
+            r->gpu_ids[r->gpu_count++] = (int)i;
+        }
         int score = device_score(p.deviceType);
-        if (o->gpu_index >= 0) score = (int)i == o->gpu_index ? 100 : -1;
+        if ((int)i == o->gpu_index) score = 100;
         if (score > best_score) {
             best = (int)i;
             best_score = score;
@@ -973,6 +981,10 @@ static void pick_device(renderer *r, const render_opts *o)
         log_fatal("no GPU offers Vulkan %u.%u: update the GPU driver", GPU_API_MAJOR(GPU_API_MIN),
                   GPU_API_MINOR(GPU_API_MIN));
     if (best < 0) log_fatal("no Vulkan device can present to this window");
+    /* A chosen GPU that is gone, or cannot draw here, gives way to the
+     * fastest rather than stopping the game. */
+    if (o->gpu_index >= 0 && best != o->gpu_index)
+        log_warn("GPU %d cannot draw to this window; using the fastest instead", o->gpu_index);
     r->pd = pds[best];
     mem_free(pds);
     find_queue(r, r->pd, &r->qfam);
@@ -4522,6 +4534,16 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
     finish_stats(r, &st);
     r->frame_active = 0;
     r->frame_index = (r->frame_index + 1) % FRAMES;
+}
+
+int renderer_gpus(const renderer *r, const char **names, int *ids, int max)
+{
+    int n = r->gpu_count < max ? r->gpu_count : max;
+    for (int i = 0; i < n; i++) {
+        names[i] = r->gpu_names[i];
+        ids[i] = r->gpu_ids[i];
+    }
+    return n;
 }
 
 ui_vertex *renderer_ui_buffer(renderer *r, int *max_quads, int *fb_w, int *fb_h)

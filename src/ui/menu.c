@@ -356,6 +356,18 @@ static int settings_display(ctx *c, settings *s, float rx, float ry, float rw)
         changed = 1;
     }
     changed |= cycle(c, rx, ry + 60, rw, "GUI scale", &s->gui_scale, GUI, SETTINGS_GUI_MAX + 1);
+    /* "Auto", then each GPU by name; a GPU no longer there shows as Auto. */
+    const menu *m = c->m;
+    const char *names[MENU_GPUS + 1] = {"Auto"};
+    int n = 1, g = 0;
+    for (int i = 0; i < m->gpu_count && i < MENU_GPUS; i++) {
+        if (m->gpu_values[i] == s->gpu) g = n;
+        names[n++] = m->gpu_names[i];
+    }
+    if (n > 2 && cycle(c, rx, ry + 80, rw, "GPU", &g, names, n)) {
+        s->gpu = g ? m->gpu_values[g - 1] : 0;
+        changed = 1;
+    }
     return changed;
 }
 

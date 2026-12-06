@@ -682,6 +682,31 @@ static void test_world_radius(void)
     g_meshes_freed = 0;
     world_set_radius(&w, 3);
     CHECK(meshes_held(&w, 9, 1) == 0 && meshes_held(&w, 9, 0) == inside && g_meshes_freed == outside);
+    /* A GPU switch: every mesh goes back to the old renderer, and the next
+     * frames mesh it all again for the new one, with nothing else asking. */
+    for (int i = 0; i < 50; i++) {
+        world_schedule(&w);
+        jobs_poll(js, -1);
+    }
+    CHECK(!w.sched_pending); /* settled */
+    g_meshes_freed = 0;
+    world_release_meshes(&w);
+    CHECK(meshes_held(&w, 9, 0) == 0 && g_meshes_freed == inside);
+    for (int i = 0; i < 400; i++) { /* the player stands still: no streaming wakes the mesher */
+        world_schedule(&w);
+        jobs_poll(js, -1);
+    }
+    CHECK(meshes_held(&w, 9, 0) == inside);
+    /* ... also while a section is being meshed: its result is dropped. */
+    world_set(&w, 1, GROUND, 1, B_STONE, 0);
+    world_schedule(&w);
+    world_release_meshes(&w);
+    for (int i = 0; i < 400; i++) {
+        world_update(&w, 0.5, 60.0, 0.5);
+        world_schedule(&w);
+        jobs_poll(js, -1);
+    }
+    CHECK(meshes_held(&w, 9, 0) == inside && world_get(&w, 1, GROUND, 1) == B_STONE);
     world_destroy(&w);
     jobs_destroy(js);
 }
@@ -2226,6 +2251,7 @@ static void test_settings(void)
     s.collapse_camera = COLLAPSE_LOOK;
     s.camera_side = CAM_SIDE_LEFT;
     s.audio_output = AMBI_OUT_71;
+    s.gpu = 2;
     int n = settings_format(&s, buf, (int)sizeof buf);
     CHECK(n > 0 && n < (int)sizeof buf);
     CHECK(strstr(buf, "smooth_light 0\n") != NULL); /* saved under its key */
@@ -2246,6 +2272,9 @@ static void test_settings(void)
     CHECK(t.audio_output == AMBI_OUT_HEADPHONES);
     CHECK(settings_parse(&t, "audio_output 4\n") == 0 && settings_parse(&t, "audio_output 2\n") == 1);
     CHECK(t.audio_output == AMBI_OUT_51);
+    /* The fastest GPU unless one is chosen, numbered as --gpu plus one. */
+    CHECK(t.gpu == 0);
+    CHECK(settings_parse(&t, "gpu 66\ngpu -1\n") == 0 && settings_parse(&t, "gpu 65\n") == 1 && t.gpu == 65);
     CHECK(settings_parse(&t, "camera_distance 1\ncamera_distance 9\ncollapse_camera 3\n") == 0);
     CHECK(settings_parse(&t, "camera_distance 8\ncollapse_camera 1\n") == 2);
     CHECK(t.camera_distance == 8 && t.collapse_camera == COLLAPSE_BEHIND);
@@ -2327,6 +2356,30 @@ static void test_settings_file(void)
 }
 
 /* Drives a menu with scripted input: n frames of dt, optional click at (x, y). */
+/* Clicks down the settings panel until a click changes the GPU setting;
+ * returns whether one did. */
+static int click_gpu_row(menu *m, ui *u, ui_vertex *mem, settings *s)
+{
+    menu_input idle = {.mx = -1, .my = -1, .dt = 1.0f / 60.0f};
+    for (int y = 40; y < 400; y += 2) {
+        const menu mb = *m; /* a miss may hit a tab or Done: undo it */
+        const settings sb = *s;
+        menu_input c = idle;
+        c.mx = 180;
+        c.my = (float)y;
+        c.click = c.mouse_down = 1;
+        ui_begin(u, mem, 8192, 1280, 720);
+        menu_frame(m, u, &c, s);
+        c.click = c.mouse_down = 0;
+        ui_begin(u, mem, 8192, 1280, 720);
+        menu_frame(m, u, &c, s);
+        if (s->gpu != sb.gpu) return 1;
+        *m = mb;
+        *s = sb;
+    }
+    return 0;
+}
+
 static menu_action menu_run(menu *m, ui *u, ui_vertex *mem, settings *s, const menu_input *in0, int frames)
 {
     menu_action last = MENU_NONE;
@@ -2649,6 +2702,28 @@ static void test_menu(void)
     back.back = 1;
     menu_run(&m, &u, mem, &s, &back, 1);
     CHECK(m.screen == SCREEN_TITLE);
+
+    /* Display tab: with two GPUs, Auto then each by name; a click steps
+     * through them and back to Auto (0). One GPU leaves nothing to pick. */
+    m.gpu_names[0] = "Integrated";
+    m.gpu_names[1] = "Software";
+    m.gpu_values[0] = 1;
+    m.gpu_values[1] = 3;
+    m.gpu_count = 1;
+    menu_open(&m, SCREEN_SETTINGS);
+    m.tab = 1;
+    menu_run(&m, &u, mem, &s, &idle, 30);
+    CHECK(!click_gpu_row(&m, &u, mem, &s) && s.gpu == 0);
+    m.gpu_count = 2;
+    CHECK(click_gpu_row(&m, &u, mem, &s) && s.gpu == 1);
+    CHECK(click_gpu_row(&m, &u, mem, &s) && s.gpu == 3);
+    CHECK(click_gpu_row(&m, &u, mem, &s) && s.gpu == 0);
+    /* A GPU that is gone shows as Auto: the next click picks the first. */
+    s.gpu = 9;
+    CHECK(click_gpu_row(&m, &u, mem, &s) && s.gpu == 1);
+    s.gpu = 0;
+    m.tab = 0;
+    menu_run(&m, &u, mem, &s, &back, 1);
 
     /* Pause: Esc resumes; the controls screen returns to pause. */
     menu_open(&m, SCREEN_PAUSE);

@@ -550,6 +550,7 @@ starts with the defaults and doesn't save changes over it.
 | Display | VSync | on/off |
 | Display | Frame limit | unlimited (default), 30, 60, 90, 120, 144, 165 or 240 fps; used while VSync is off |
 | Display | GUI scale | automatic, or 1–4 |
+| Display | GPU | Auto (default): the fastest GPU that can draw to the window; or one by name. Applies at once: the renderer starts again on the new GPU and the terrain is rebuilt; `--gpu N` overrides it for one run |
 | Controls | Mouse sensitivity | 10–300% |
 | Controls | Invert Y, sprint toggle, key hints | on/off |
 | Controls | Inner voice | on (default)/off: thoughts and body sensations above the hotbar |

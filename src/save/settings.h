@@ -13,7 +13,7 @@ typedef struct {
     int sprint_toggle;    /* 0: hold to sprint, 1: press to toggle */
     int gui_scale;        /* 0: automatic, else screen pixels per UI pixel */
     int vsync;
-    int render_distance;  /* columns; applies on the next start */
+    int render_distance;  /* columns; applies at once */
     int show_hints;       /* key hints on the HUD */
     int filtering;        /* trilinear, and anisotropic where the GPU has it, filtering of distant textures */
     int volume_master;    /* percent */
@@ -36,6 +36,7 @@ typedef struct {
     int collapse_camera; /* COLLAPSE_*: where the camera goes while the body is down or dead */
     int camera_side; /* CAM_SIDE_* in camera.h: the shoulder the view from behind looks over */
     int audio_output; /* AMBI_OUT_* (ambi_decode.h): 0 headphones, 1 stereo speakers, 2 5.1, 3 7.1 */
+    int gpu; /* 0: the fastest GPU; N: Vulkan device N - 1, as --gpu numbers them */
 } settings;
 
 /* The camera while the player is unresponsive or dead: stays in the head,
@@ -54,6 +55,7 @@ enum { COLLAPSE_OFF, COLLAPSE_BEHIND, COLLAPSE_LOOK };
 #define SETTINGS_FPS_MAX 360
 #define SETTINGS_CAM_MIN 2
 #define SETTINGS_CAM_MAX 8
+#define SETTINGS_GPU_MAX 65 /* --gpu's 0-64, plus one */
 
 /* The values a fresh install starts with. */
 void settings_default(settings *s);
