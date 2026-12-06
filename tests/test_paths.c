@@ -48,15 +48,15 @@ static void env_set(const char *home, const char *config, const char *data, cons
 static void test_app_dir(void)
 {
     env_set("/home/u", "/cfg", NULL, NULL);
-    CHECK(app_dir_is("XDG_CONFIG_HOME", ".config", "/cfg/blockclonia"));
-    CHECK(app_dir_is("XDG_DATA_HOME", ".local/share", "/home/u/.local/share/blockclonia")); /* unset */
+    CHECK(app_dir_is("XDG_CONFIG_HOME", ".config", "/cfg/hemalith"));
+    CHECK(app_dir_is("XDG_DATA_HOME", ".local/share", "/home/u/.local/share/hemalith")); /* unset */
     env_set("/home/u/", "/cfg//", "", "cache");
-    CHECK(app_dir_is("XDG_CONFIG_HOME", ".config", "/cfg/blockclonia"));
-    CHECK(app_dir_is("XDG_DATA_HOME", ".local/share", "/home/u/.local/share/blockclonia")); /* empty */
-    CHECK(app_dir_is("XDG_CACHE_HOME", ".cache", "/home/u/.cache/blockclonia"));           /* relative */
+    CHECK(app_dir_is("XDG_CONFIG_HOME", ".config", "/cfg/hemalith"));
+    CHECK(app_dir_is("XDG_DATA_HOME", ".local/share", "/home/u/.local/share/hemalith")); /* empty */
+    CHECK(app_dir_is("XDG_CACHE_HOME", ".cache", "/home/u/.cache/hemalith"));           /* relative */
     env_set("/", "/", NULL, NULL);
-    CHECK(app_dir_is("XDG_CONFIG_HOME", ".config", "/blockclonia"));
-    CHECK(app_dir_is("XDG_DATA_HOME", ".local/share", "/.local/share/blockclonia"));
+    CHECK(app_dir_is("XDG_CONFIG_HOME", ".config", "/hemalith"));
+    CHECK(app_dir_is("XDG_DATA_HOME", ".local/share", "/.local/share/hemalith"));
 
     /* No absolute XDG value and no usable $HOME: nothing to build on. */
     char out[PATHS_MAX] = {0};
@@ -68,8 +68,8 @@ static void test_app_dir(void)
     CHECK(paths_app_dir("XDG_CONFIG_HOME", ".config", out, sizeof out) == -1);
 
     env_set("/home/u", "/cfg", NULL, NULL);
-    CHECK(paths_app_dir("XDG_CONFIG_HOME", ".config", out, 16) == -1); /* "/cfg/blockclonia" + NUL is 17 */
-    CHECK(paths_app_dir("XDG_CONFIG_HOME", ".config", out, 17) == 0 && strcmp(out, "/cfg/blockclonia") == 0);
+    CHECK(paths_app_dir("XDG_CONFIG_HOME", ".config", out, 13) == -1); /* "/cfg/hemalith" + NUL is 14 */
+    CHECK(paths_app_dir("XDG_CONFIG_HOME", ".config", out, 14) == 0 && strcmp(out, "/cfg/hemalith") == 0);
 }
 
 static void test_resolve(void)
@@ -77,16 +77,16 @@ static void test_resolve(void)
     paths p = {0};
     env_set("/home/u", NULL, "/data", "");
     paths_resolve(&p);
-    CHECK(strcmp(p.config, "/home/u/.config/blockclonia/blockclonia.cfg") == 0 && p.xdg_config);
-    CHECK(strcmp(p.world, "/data/blockclonia/worlds/world") == 0 && p.xdg_world);
-    CHECK(strcmp(p.pipelines, "/home/u/.cache/blockclonia/blockclonia.pipelines") == 0 && p.xdg_pipelines);
+    CHECK(strcmp(p.config, "/home/u/.config/hemalith/hemalith.cfg") == 0 && p.xdg_config);
+    CHECK(strcmp(p.world, "/data/hemalith/worlds/world") == 0 && p.xdg_world);
+    CHECK(strcmp(p.pipelines, "/home/u/.cache/hemalith/hemalith.pipelines") == 0 && p.xdg_pipelines);
 
     /* Without a usable $HOME the old names in the working directory stay. */
     env_set(NULL, "", "relative", NULL);
     paths_resolve(&p);
-    CHECK(strcmp(p.config, "blockclonia.cfg") == 0 && !p.xdg_config);
+    CHECK(strcmp(p.config, "hemalith.cfg") == 0 && !p.xdg_config);
     CHECK(strcmp(p.world, "world") == 0 && !p.xdg_world);
-    CHECK(strcmp(p.pipelines, "blockclonia.pipelines") == 0 && !p.xdg_pipelines);
+    CHECK(strcmp(p.pipelines, "hemalith.pipelines") == 0 && !p.xdg_pipelines);
 
     /* A value too long for the buffers is not truncated into another path. */
     char big[PATHS_MAX + 16] = {0};
@@ -95,8 +95,8 @@ static void test_resolve(void)
     big[sizeof big - 1] = '\0';
     env_set("/home/u", big, NULL, NULL);
     paths_resolve(&p);
-    CHECK(strcmp(p.config, "blockclonia.cfg") == 0 && !p.xdg_config);
-    CHECK(strcmp(p.world, "/home/u/.local/share/blockclonia/worlds/world") == 0);
+    CHECK(strcmp(p.config, "hemalith.cfg") == 0 && !p.xdg_config);
+    CHECK(strcmp(p.world, "/home/u/.local/share/hemalith/worlds/world") == 0);
 }
 
 static void test_parent(void)
@@ -183,15 +183,15 @@ static void test_copy(const char *root)
 
     /* save_copy_file: copies once, then never overwrites. */
     char a[450] = {0}, b[450] = {0};
-    snprintf(a, sizeof a, "%s/blockclonia.cfg", from);
-    snprintf(b, sizeof b, "%s/blockclonia.cfg", to);
+    snprintf(a, sizeof a, "%s/hemalith.cfg", from);
+    snprintf(b, sizeof b, "%s/hemalith.cfg", to);
     CHECK(save_copy_file(a, b, 64) == 0); /* nothing to copy */
-    CHECK(put_file(from, "blockclonia.cfg", "fov 90\n") == 0);
+    CHECK(put_file(from, "hemalith.cfg", "fov 90\n") == 0);
     CHECK(save_copy_file(a, b, 4) == 0); /* too big */
-    CHECK(missing(to, "blockclonia.cfg"));
-    CHECK(save_copy_file(a, b, 64) == 1 && has_file(to, "blockclonia.cfg", "fov 90\n"));
-    CHECK(put_file(from, "blockclonia.cfg", "fov 70\n") == 0);
-    CHECK(save_copy_file(a, b, 64) == 0 && has_file(to, "blockclonia.cfg", "fov 90\n"));
+    CHECK(missing(to, "hemalith.cfg"));
+    CHECK(save_copy_file(a, b, 64) == 1 && has_file(to, "hemalith.cfg", "fov 90\n"));
+    CHECK(put_file(from, "hemalith.cfg", "fov 70\n") == 0);
+    CHECK(save_copy_file(a, b, 64) == 0 && has_file(to, "hemalith.cfg", "fov 90\n"));
 
     snprintf(victim, sizeof victim, "%s/victim.txt", root);
     CHECK(put_file(root, "victim.txt", "precious") == 0);

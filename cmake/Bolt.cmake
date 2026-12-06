@@ -14,7 +14,7 @@
 # llvm-bolt 18 or newer is found; ON fails the configure where it does not.
 #
 # After linking, the build replaces the game binary with the optimised one
-# and keeps the original as bolt/blockclonia.prebolt, for comparing the two with
+# and keeps the original as bolt/hemalith.prebolt, for comparing the two with
 # `--bench`.
 
 function(mc_bolt target)
@@ -58,10 +58,10 @@ function(mc_bolt target)
     if(MC_BOLT STREQUAL "ON")
       message(FATAL_ERROR "MC_BOLT=ON, but ${_why}")
     endif()
-    message(STATUS "blockclonia: BOLT off: ${_why}")
+    message(STATUS "hemalith: BOLT off: ${_why}")
     return()
   endif()
-  message(STATUS "blockclonia: BOLT on (${MC_LLVM_BOLT}), trained on --bench")
+  message(STATUS "hemalith: BOLT on (${MC_LLVM_BOLT}), trained on --bench")
 
   # BOLT moves functions only when it can see every reference to them, so
   # the linker keeps the relocations in the output (lld --emit-relocs).

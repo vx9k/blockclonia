@@ -202,10 +202,11 @@ static void test_keys(void)
     CHECK(netkeys_identity(id, &b) == 0 && memcmp(a.pk, b.pk, NC_KEY_BYTES) == 0);
     CHECK(memcmp(a.sk, b.sk, NC_KEY_BYTES) == 0);
     /* A damaged file is not used, and not overwritten either. */
-    CHECK(save_write_file(id, "blockclonia identity v1\nnot hex\n", 32) == 0);
+    static const char DAMAGED[] = "hemalith identity v1\nnot hex\n";
+    CHECK(save_write_file(id, DAMAGED, sizeof DAMAGED - 1) == 0);
     CHECK(netkeys_identity(id, &b) == -1 && memcmp(a.pk, b.pk, NC_KEY_BYTES) != 0);
     char back[64] = {0};
-    CHECK(save_read_file(id, back, sizeof back) == 32);
+    CHECK(save_read_file(id, back, sizeof back) == (long)sizeof DAMAGED - 1 && strcmp(back, DAMAGED) == 0);
     /* A file that exists but cannot be read (here a directory) is not
      * replaced either. */
     char odd[300] = {0};

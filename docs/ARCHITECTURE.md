@@ -1,6 +1,6 @@
 # Architecture
 
-How the pieces of blockclonia fit together: the frame, the threads, where
+How the pieces of hemalith fit together: the frame, the threads, where
 state lives and which module owns what. Each header's top comment has the
 detail for its module; this page is the map.
 
@@ -220,7 +220,7 @@ limiter.
   death), when a column unloads, when you leave to the title screen, on
   quit, and from the fatal-error hook (`log_set_fatal_hook`), which also
   waits for the writer, so a lost GPU device doesn't lose the world.
-- Settings live in `blockclonia.cfg`, a text file with one `key value`
+- Settings live in `hemalith.cfg`, a text file with one `key value`
   per line. A settings file the game cannot read is left alone, never
   overwritten with the defaults.
 - `SECURITY.md` explains why every one of these files is treated as

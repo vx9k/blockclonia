@@ -1,11 +1,11 @@
-# blockclonia build. CMake 3.21+ with Ninja is the reference setup; see
+# hemalith build. CMake 3.21+ with Ninja is the reference setup; see
 # CMakePresets.json for the supported configurations (`cmake --list-presets`).
 cmake_minimum_required(VERSION 3.21...3.31)
 # Every build uses LLVM (cmake/toolchains/llvm.cmake): clang, lld, llvm-ar.
 if(NOT CMAKE_TOOLCHAIN_FILE)
   set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/toolchains/llvm.cmake")
 endif()
-project(blockclonia
+project(hemalith
   VERSION 0.1.0
   DESCRIPTION "Minecraft-style voxel sandbox for low-end hardware (C11, Vulkan 1.2)"
   LANGUAGES C)
@@ -15,10 +15,10 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 # clang 21 is Ubuntu 26.04's, the oldest toolchain CI builds with (Alpine has
 # 22, Xcode reports AppleClang and is not checked here).
 if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
-  message(FATAL_ERROR "blockclonia builds with clang (LLVM), not ${CMAKE_C_COMPILER_ID}; see BUILDING.md")
+  message(FATAL_ERROR "hemalith builds with clang (LLVM), not ${CMAKE_C_COMPILER_ID}; see BUILDING.md")
 endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_LESS 21)
-  message(FATAL_ERROR "clang ${CMAKE_C_COMPILER_VERSION} is too old: blockclonia needs clang 21 or newer")
+  message(FATAL_ERROR "clang ${CMAKE_C_COMPILER_VERSION} is too old: hemalith needs clang 21 or newer")
 endif()
 
 set(CMAKE_C_STANDARD 11)
@@ -107,7 +107,7 @@ else()
   message(FATAL_ERROR "Unknown MC_CPU '${MC_CPU}'")
 endif()
 if(MC_CPU_FLAGS)
-  message(STATUS "blockclonia: CPU flags ${MC_CPU_FLAGS}")
+  message(STATUS "hemalith: CPU flags ${MC_CPU_FLAGS}")
   add_compile_options(${MC_CPU_FLAGS})
   add_link_options(${MC_CPU_FLAGS}) # LTO code generation happens at link time
 endif()
@@ -143,7 +143,7 @@ if(MC_LTO)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL ON)
   else()
-    message(STATUS "blockclonia: LTO not available (${_ipo_msg})")
+    message(STATUS "hemalith: LTO not available (${_ipo_msg})")
   endif()
 endif()
 
@@ -307,36 +307,36 @@ endif()
 # ---------------------------------------------------------------- game
 if(MC_BUILD_GAME)
   if(MC_SOUND_ENABLED)
-    add_executable(blockclonia src/game/main.c src/render/renderer.c src/audio/audio_device.c)
+    add_executable(hemalith src/game/main.c src/render/renderer.c src/audio/audio_device.c)
   else()
-    add_executable(blockclonia src/game/main.c src/render/renderer.c src/audio/audio_null.c)
+    add_executable(hemalith src/game/main.c src/render/renderer.c src/audio/audio_null.c)
   endif()
-  target_link_libraries(blockclonia PRIVATE mccore Vulkan::Vulkan mc::sdl3 mc_warnings)
+  target_link_libraries(hemalith PRIVATE mccore Vulkan::Vulkan mc::sdl3 mc_warnings)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # musl (Alpine) gives threads it didn't size a 128 KB stack, and takes a
     # bigger default only from the program's PT_GNU_STACK header. Mesa starts
     # its shader-compiler threads that way, and LLVM's AArch64 backend
     # overflowed 128 KB compiling lavapipe's first pipeline. glibc sizes such
     # threads from RLIMIT_STACK (8 MB) and ignores this header.
-    target_link_options(blockclonia PRIVATE LINKER:-z,stack-size=8388608)
+    target_link_options(hemalith PRIVATE LINKER:-z,stack-size=8388608)
   endif()
-  target_compile_definitions(blockclonia PRIVATE MC_DISCORD_APP_ID="${MC_DISCORD_APP_ID}")
+  target_compile_definitions(hemalith PRIVATE MC_DISCORD_APP_ID="${MC_DISCORD_APP_ID}")
   if(MC_VK_MIMALLOC AND NOT MC_MEM_LIBC)
     # renderer.c's VkAllocationCallbacks; libc builds (sanitizer, fuzz) lack the aligned mem_* calls.
-    target_compile_definitions(blockclonia PRIVATE MC_VK_MIMALLOC)
+    target_compile_definitions(hemalith PRIVATE MC_VK_MIMALLOC)
   endif()
 
   include(Shaders)
-  mc_compile_shaders(blockclonia
+  mc_compile_shaders(hemalith
     SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/shaders
     SOURCES block.vert block.frag entity.vert entity.frag line.vert line.frag ui.vert ui.frag post.vert post.frag star.vert
             star.frag sky.vert sky.frag bloom.frag block_shadow.vert block_shadow.frag shadow.vert)
 
   # PGO compiles the game from a profile; BOLT then lays out the result.
   include(Pgo)
-  mc_pgo(mccore blockclonia)
+  mc_pgo(mccore hemalith)
   include(Bolt)
-  mc_bolt(blockclonia)
+  mc_bolt(hemalith)
 endif()
 
 # ---------------------------------------------------------------- tests
@@ -376,7 +376,7 @@ if(MC_BUILD_TESTS)
   set_tests_properties(unit PROPERTIES LABELS headless TIMEOUT ${_mc_unit_timeout})
 
   if(MC_BUILD_GAME)
-    add_test(NAME bench COMMAND blockclonia --bench)
+    add_test(NAME bench COMMAND hemalith --bench)
     set_tests_properties(bench PROPERTIES LABELS headless TIMEOUT 300)
 
     # A real frame loop on Mesa's software Vulkan driver under Xvfb, with the
@@ -387,7 +387,7 @@ if(MC_BUILD_TESTS)
       PATHS /usr/share/vulkan/icd.d /etc/vulkan/icd.d NO_DEFAULT_PATH)
     if(MC_XVFB_RUN AND MC_LVP_ICD AND NOT CMAKE_CROSSCOMPILING)
       add_test(NAME render_smoke
-        COMMAND ${MC_XVFB_RUN} -a $<TARGET_FILE:blockclonia>
+        COMMAND ${MC_XVFB_RUN} -a $<TARGET_FILE:hemalith>
                 --frames 120 --radius 4 --size 640x360 --seed 42 --no-save --validate)
       set_tests_properties(render_smoke PROPERTIES
         LABELS render TIMEOUT 120

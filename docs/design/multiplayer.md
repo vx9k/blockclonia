@@ -95,7 +95,7 @@ fixed on the branch):
   player is never seen or hit), `mp_kick`/`net_kick`,
   `worldgen_find_spawn` shared with `main.c`. Still to write: `server.c`
   (open/tick/close, a stdin console with /players, /kick, /save, /stop),
-  a `blockclonia-server` executable on the core library, `--server` in
+  a `hemalith-server` executable on the core library, `--server` in
   `main.c`, and a test driving a server and a client in one thread.
 
 ## Until then

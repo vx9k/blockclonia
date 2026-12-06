@@ -706,13 +706,13 @@ static void create_instance(renderer *r, int validate)
     /* The headers cap it too: the renderer cannot use what they don't define. */
     r->instance_api = gpucaps_instance_api(loader_api(), VK_HEADER_VERSION_COMPLETE, api_cap());
     if (r->instance_api < GPU_API_MIN)
-        log_fatal("blockclonia needs Vulkan 1.2, and this system's Vulkan loader offers %u.%u: update the "
+        log_fatal("hemalith needs Vulkan 1.2, and this system's Vulkan loader offers %u.%u: update the "
                   "Vulkan loader and the GPU driver",
                   GPU_API_MAJOR(r->instance_api), GPU_API_MINOR(r->instance_api));
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-                             .pApplicationName = "blockclonia",
+                             .pApplicationName = "hemalith",
                              .applicationVersion = 1,
-                             .pEngineName = "blockclonia",
+                             .pEngineName = "hemalith",
                              .engineVersion = 1,
                              .apiVersion = r->instance_api};
     VkInstanceCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
@@ -916,8 +916,8 @@ static void pick_device(renderer *r, const render_opts *o)
         vkGetPhysicalDeviceProperties(pds[i], &p);
         uint32_t fam = 0;
         if (!gpucaps_usable(p.apiVersion, r->instance_api)) {
-            log_info("GPU %s skipped: Vulkan %u.%u, and blockclonia needs 1.2", p.deviceName,
-                     GPU_API_MAJOR(p.apiVersion), GPU_API_MINOR(p.apiVersion));
+            log_info("GPU %s skipped: Vulkan %u.%u, and hemalith needs 1.2", p.deviceName, GPU_API_MAJOR(p.apiVersion),
+                     GPU_API_MINOR(p.apiVersion));
             too_old++;
             continue;
         }
@@ -1522,7 +1522,7 @@ static void *create_pipeline_cache(renderer *r, const render_opts *o, size_t *lo
 {
     *loaded = 0;
     if (!(r->caps.enabled & GPUCAP_PCACHE)) return NULL;
-    const char *path = o->pipeline_cache ? o->pipeline_cache : "blockclonia.pipelines";
+    const char *path = o->pipeline_cache ? o->pipeline_cache : "hemalith.pipelines";
     size_t n = strlen(path);
     if (n >= sizeof r->pcache_path) return NULL;
     memcpy(r->pcache_path, path, n + 1);

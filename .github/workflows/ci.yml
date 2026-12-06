@@ -1,4 +1,4 @@
-# Builds, tests and releases blockclonia.
+# Builds, tests and releases hemalith.
 #
 # Every build uses LLVM (clang, lld, llvm-ar; cmake/toolchains/llvm.cmake).
 #
@@ -167,7 +167,7 @@ jobs:
             [ "$off" = default ] && off=
             echo "== MC_VK_DISABLE=$off holding $held"
             MC_VK_DISABLE=$off lldb --batch -o run -k 'bt 30' -k 'quit 1' -- \
-              ./build/macos/blockclonia --validate --no-sound --no-save --seed 1337 --play --frames 60 \
+              ./build/macos/hemalith --validate --no-sound --no-save --seed 1337 --play --frames 60 \
               --give "$held:1" --screenshot "shots/${run/:/-}.ppm" || rc=1
           done
           exit $rc
@@ -219,7 +219,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: blockclonia-*
+          pattern: hemalith-*
           path: dist
           merge-multiple: true
       - name: Publish the nightly release
@@ -258,7 +258,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: blockclonia-release
+      group: hemalith-release
       cancel-in-progress: false
     outputs:
       version: ${{ steps.prepare.outputs.version }}
@@ -292,7 +292,7 @@ jobs:
       id-token: write
       attestations: write
     concurrency:
-      group: blockclonia-release
+      group: hemalith-release
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
@@ -306,13 +306,13 @@ jobs:
           path: dist
           merge-multiple: true
       # Signs which run and commit built the packages; verify a download with
-      # `gh attestation verify <file> --repo vx9k/blockclonia`.
+      # `gh attestation verify <file> --repo vx9k/hemalith`.
       - name: Attest the release packages
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
-            dist/blockclonia_*.deb
-            dist/blockclonia-*.tar.gz
+            dist/hemalith_*.deb
+            dist/hemalith-*.tar.gz
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

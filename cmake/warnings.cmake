@@ -1,4 +1,4 @@
-# blockclonia compiler warning policy.
+# hemalith compiler warning policy.
 #
 # Included by the top-level CMakeLists.txt, which applies MC_WARNINGS to our
 # own targets through the mc_warnings interface library. CI configures with

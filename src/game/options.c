@@ -309,7 +309,7 @@ static const option_def OPTS[] = {
     {"no-save", NULL, G_WORLD, OPT_FLAG, NO_FIELD, 0, 0, NULL, NULL, a_no_save,
      "do not load or save the world", NULL, NULL, NULL, C_NONE, A_NONE, 0},
     {"config", "FILE", G_WORLD, OPT_STR, F(config), 1, 399, NULL, NULL, NULL,
-     "settings file", DEF_CONFIG, "/tmp/blockclonia.cfg", NULL, C_FILE, A_NONE, 0},
+     "settings file", DEF_CONFIG, "/tmp/hemalith.cfg", NULL, C_FILE, A_NONE, 0},
     {"time", "HH", G_WORLD, OPT_INT, NO_FIELD, 0, 23, NULL, NULL, a_time,
      "start at this hour of the day", NULL, "21", NULL, C_NONE, A_NONE, 0},
     {"mode", "NAME", G_WORLD, OPT_CHOICE, F(mode), 0, 0, &L_MODES, NULL, NULL,
@@ -395,7 +395,7 @@ static const option_def OPTS[] = {
      "list the valid names for an option, e.g. --list items; alone, the lists there are",
      NULL, "items", NULL, C_NONE, A_LIST, 0},
     {"completions", "SHELL", G_INFO, OPT_ACTION, NO_FIELD, 0, 0, &L_SHELLS, NULL, NULL,
-     "print a shell completion script, e.g. eval \"$(blockclonia --completions bash)\"",
+     "print a shell completion script, e.g. eval \"$(hemalith --completions bash)\"",
      NULL, "bash", NULL, C_NONE, A_COMPLETIONS, 0},
     {"color", "WHEN", G_INFO, OPT_CHOICE, F(color), 0, 0, &L_COLORS, NULL, NULL,
      "colour the help, errors and log; auto: on a terminal, unless NO_COLOR is set",
@@ -492,10 +492,10 @@ static void print_help(const printer *p)
     FILE *f = p->io->out;
     const cli_palette *c = p->out;
     int width = p->io->width;
-    fprintf(f, "%sblockclonia%s %s: a voxel sandbox with real physics, heat and a simulated body\n\n", c->bold,
-            c->reset, MC_VERSION);
-    fprintf(f, "%sUsage:%s blockclonia [OPTION]...\n", c->bold, c->reset);
-    fprintf(f, "       blockclonia --play --seed 1337 --give log:8,stone:32\n");
+    fprintf(f, "%shemalith%s %s: a voxel sandbox with real physics, heat and a simulated body\n\n", c->bold, c->reset,
+            MC_VERSION);
+    fprintf(f, "%sUsage:%s hemalith [OPTION]...\n", c->bold, c->reset);
+    fprintf(f, "       hemalith --play --seed 1337 --give log:8,stone:32\n");
     for (int g = 0; g < G_COUNT; g++) {
         fprintf(f, "\n%s%s%s%s\n", c->bold, c->yellow, GROUP_NAMES[g], c->reset);
         for (int i = 0; i < OPT_COUNT; i++) {
@@ -549,16 +549,16 @@ static void print_help(const printer *p)
     fprintf(f, "  %sMC_VK_DISABLE%s=%sLIST%s      turn renderer features off: all, or e.g. mdi,shadow\n", c->bold,
             c->reset, c->cyan, c->reset);
     fprintf(f, "  %sNO_COLOR%s                no colour unless --color always\n", c->bold, c->reset);
-    fprintf(f, "\n%sValid names%s for --give, --hurt, --screen and the rest: %sblockclonia --list%s\n", c->bold,
-            c->reset, c->cyan, c->reset);
-    fprintf(f, "%sTab completion:%s eval \"$(blockclonia --completions bash)\" (or zsh, fish)\n", c->bold, c->reset);
+    fprintf(f, "\n%sValid names%s for --give, --hurt, --screen and the rest: %shemalith --list%s\n", c->bold, c->reset,
+            c->cyan, c->reset);
+    fprintf(f, "%sTab completion:%s eval \"$(hemalith --completions bash)\" (or zsh, fish)\n", c->bold, c->reset);
 }
 
 static void print_version(const printer *p)
 {
     FILE *f = p->io->out;
     const cli_palette *c = p->out;
-    fprintf(f, "%sblockclonia%s %s\n", c->bold, c->reset, MC_VERSION);
+    fprintf(f, "%shemalith%s %s\n", c->bold, c->reset, MC_VERSION);
 #ifdef __clang_version__
     char cc[128] = {0};
     snprintf(cc, sizeof cc, "%s", __clang_version__);
@@ -574,7 +574,7 @@ static void print_list_overview(const printer *p)
 {
     FILE *f = p->io->out;
     const cli_palette *c = p->out;
-    fprintf(f, "%sblockclonia --list NAME%s prints one of these:\n", c->bold, c->reset);
+    fprintf(f, "%shemalith --list NAME%s prints one of these:\n", c->bold, c->reset);
     for (int i = 0; i < LIST_COUNT; i++)
         fprintf(f, "  %s%-10s%s %4d  %s\n", c->cyan, LISTS[i]->name, c->reset, LISTS[i]->count(), LISTS[i]->about);
 }
@@ -623,8 +623,8 @@ static void put_names(FILE *f, const option_def *d)
 
 static void completions_bash(FILE *f)
 {
-    fputs("# blockclonia completion for bash: eval \"$(blockclonia --completions bash)\"\n"
-          "_blockclonia() {\n"
+    fputs("# hemalith completion for bash: eval \"$(hemalith --completions bash)\"\n"
+          "_hemalith() {\n"
           "    local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]} words=\"\" pre=\"\"\n"
           "    case $prev in\n",
           f);
@@ -650,15 +650,15 @@ static void completions_bash(FILE *f)
           "    esac\n"
           "    COMPREPLY=($(compgen -P \"$pre\" -W \"$words\" -- \"${cur##*,}\"))\n"
           "}\n"
-          "complete -F _blockclonia blockclonia\n",
+          "complete -F _hemalith hemalith\n",
           f);
 }
 
 static void completions_zsh(FILE *f)
 {
-    fputs("#compdef blockclonia\n"
-          "# blockclonia completion for zsh: eval \"$(blockclonia --completions zsh)\"\n"
-          "_blockclonia() {\n"
+    fputs("#compdef hemalith\n"
+          "# hemalith completion for zsh: eval \"$(hemalith --completions zsh)\"\n"
+          "_hemalith() {\n"
           "    _arguments -s \\\n",
           f);
     for (int i = 0; i < OPT_COUNT; i++) {
@@ -686,18 +686,18 @@ static void completions_zsh(FILE *f)
     }
     fputs("        && return 0\n"
           "}\n"
-          "compdef _blockclonia blockclonia\n",
+          "compdef _hemalith hemalith\n",
           f);
 }
 
 static void completions_fish(FILE *f)
 {
-    fputs("# blockclonia completion for fish: blockclonia --completions fish | source\n"
-          "complete -c blockclonia -f\n",
+    fputs("# hemalith completion for fish: hemalith --completions fish | source\n"
+          "complete -c hemalith -f\n",
           f);
     for (int i = 0; i < OPT_COUNT; i++) {
         const option_def *d = &OPTS[i];
-        fprintf(f, "complete -c blockclonia -l %s", d->name);
+        fprintf(f, "complete -c hemalith -l %s", d->name);
         if (d->arg) {
             if (d->complete == C_FILE || d->complete == C_DIR) fputs(" -rF", f);
             else if (d->values || d->action == A_LIST) {
@@ -733,7 +733,7 @@ static void unknown_option(const printer *p, const char *a, size_t len)
     const char *near = cli_nearest(word, names, (size_t)OPT_COUNT);
     if (near) error_line(p, "unknown option --%s; did you mean --%s?", word, near);
     else error_line(p, "unknown option --%s", word);
-    hint_line(p, "blockclonia --help lists every option.");
+    hint_line(p, "hemalith --help lists every option.");
 }
 
 /* Reports a name that isn't in l, with the nearest one that is. */
@@ -751,7 +751,7 @@ static void unknown_name(const printer *p, const option_def *d, const char *name
     char buf[256] = {0};
     const char *in = inline_names(d->values, buf, sizeof buf);
     if (in) hint_line(p, "It takes %s.", in);
-    else hint_line(p, "blockclonia --list %s shows all %d.", d->values->name, n);
+    else hint_line(p, "hemalith --list %s shows all %d.", d->values->name, n);
 }
 
 static int check_list(const printer *p, const option_def *d, const char *v)
@@ -863,7 +863,7 @@ static options_result run_action(const printer *p, const option_def *d, const ch
             const char *near = cli_nearest(v, names, (size_t)LIST_COUNT);
             if (near) error_line(p, "--list: no list called '%s'; did you mean %s?", v, near);
             else error_line(p, "--list: no list called '%s'", v);
-            hint_line(p, "blockclonia --list shows the lists there are.");
+            hint_line(p, "hemalith --list shows the lists there are.");
         }
         return OPTIONS_BAD;
     case A_COMPLETIONS:
@@ -936,7 +936,7 @@ options_result options_parse(options *o, int argc, char **argv, const options_io
             if (a[0] == '-' && a[1] && a[1] != '-' && find_option(a + 1, strlen(a + 1)))
                 error_line(&p, "unknown option %s; did you mean -%s?", a, a);
             else error_line(&p, "unexpected argument '%s'; every option starts with --", a);
-            hint_line(&p, "blockclonia --help lists every option.");
+            hint_line(&p, "hemalith --help lists every option.");
             return OPTIONS_BAD;
         }
         const char *name = a + 2;
@@ -968,7 +968,7 @@ options_result options_parse(options *o, int argc, char **argv, const options_io
                 char buf[256] = {0};
                 const char *in = inline_names(d->values, buf, sizeof buf);
                 if (in) hint_line(&p, "It takes %s.", in);
-                else hint_line(&p, "blockclonia --list %s shows all %d.", d->values->name, d->values->count());
+                else hint_line(&p, "hemalith --list %s shows all %d.", d->values->name, d->values->count());
             }
             return OPTIONS_BAD;
         }

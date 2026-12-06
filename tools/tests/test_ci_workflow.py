@@ -209,7 +209,7 @@ class Release(unittest.TestCase):
         self.assertIn("if: needs.release.outputs.version != ''", package)
         self.assertIn('release: ${{ needs.release.outputs.version }}', package)
         self.assertIn('artifact-prefix: release', package)
-        self.assertIn('pattern: blockclonia-*', job(CI, 'nightly'))
+        self.assertIn('pattern: hemalith-*', job(CI, 'nightly'))
         self.assertIn('pattern: release-*', job(CI, 'release-publish'))
 
     def test_the_packages_are_attested_before_publication(self):
@@ -267,7 +267,7 @@ class Packages(unittest.TestCase):
         # LLVM's AArch64 backend overflowed it and the Alpine arm64 render
         # crashed.
         cmake = (ROOT / 'CMakeLists.txt').read_text()
-        self.assertIn('target_link_options(blockclonia PRIVATE LINKER:-z,stack-size=8388608)', cmake)
+        self.assertIn('target_link_options(hemalith PRIVATE LINKER:-z,stack-size=8388608)', cmake)
         self.assertNotIn('gdb', job(PACKAGE, 'alpine'))
 
     def test_alpine_installs_the_runtime_files_clang_links_with(self):
@@ -277,8 +277,8 @@ class Packages(unittest.TestCase):
 
     def test_the_release_attests_both_kinds_of_package(self):
         publish = job(CI, 'release-publish')
-        self.assertIn('dist/blockclonia_*.deb', publish)
-        self.assertIn('dist/blockclonia-*.tar.gz', publish)
+        self.assertIn('dist/hemalith_*.deb', publish)
+        self.assertIn('dist/hemalith-*.tar.gz', publish)
 
     def test_no_job_builds_for_a_dropped_platform(self):
         for workflow in [CI, PACKAGE]:
@@ -363,7 +363,7 @@ class Nightly(unittest.TestCase):
             (tmp / 'bin/gh').write_text(FAKE_GH)
             (tmp / 'bin/gh').chmod(0o755)
             (tmp / 'dist').mkdir()
-            (tmp / 'dist/blockclonia_1_arm64.deb').write_text('')
+            (tmp / 'dist/hemalith_1_arm64.deb').write_text('')
             (tmp / 'releases').write_text(''.join(f'{r}\n' for r in releases))
             (tmp / 'immutable').write_text(''.join(f'{r}\n' for r in immutable))
             (tmp / 'log').write_text('')
@@ -382,7 +382,7 @@ class Nightly(unittest.TestCase):
         self.assertIn(f'--target {self.SHA}', create)
         self.assertIn('--prerelease', create)
         self.assertIn('--latest=false', create)
-        self.assertIn('dist/blockclonia_1_arm64.deb', create)
+        self.assertIn('dist/hemalith_1_arm64.deb', create)
 
     def test_older_nightlies_go_and_releases_stay(self):
         run, releases, log = self.publish(['v26.11.0', 'nightly', 'nightly-20261101-1234567'])

@@ -174,7 +174,7 @@ int settings_parse(settings *s, const char *text)
 int settings_format(const settings *s, char *out, int cap)
 {
     if (cap <= 0) return 0;
-    int len = snprintf(out, (size_t)cap, "# blockclonia settings\n");
+    int len = snprintf(out, (size_t)cap, "# hemalith settings\n");
     for (int i = 0; i < NFIELDS && len >= 0 && len < cap; i++)
         len += snprintf(out + len, (size_t)(cap - len), "%s %d\n", FIELDS[i].key, field_get(s, i));
     if (len < 0) len = 0;

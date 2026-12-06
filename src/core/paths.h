@@ -1,7 +1,7 @@
 /* Where the game keeps its files, following the XDG Base Directory
- * Specification: settings in $XDG_CONFIG_HOME/blockclonia, worlds in
- * $XDG_DATA_HOME/blockclonia/worlds and the Vulkan pipeline cache in
- * $XDG_CACHE_HOME/blockclonia, each defaulting to its place under $HOME.
+ * Specification: settings in $XDG_CONFIG_HOME/hemalith, worlds in
+ * $XDG_DATA_HOME/hemalith/worlds and the Vulkan pipeline cache in
+ * $XDG_CACHE_HOME/hemalith, each defaulting to its place under $HOME.
  * It only builds paths and creates directories; save.c and settings.c
  * read and write the files. */
 #ifndef MC_PATHS_H
@@ -22,7 +22,7 @@ typedef struct {
     int xdg_config, xdg_world, xdg_pipelines;
 } paths;
 
-/* "<base>/blockclonia" in out: base is $<var> when it holds an absolute
+/* "<base>/hemalith" in out: base is $<var> when it holds an absolute
  * path (the spec says to ignore empty and relative values), else
  * $HOME/<home_rel>. Returns 0, or -1 when neither is usable or the result
  * does not fit in cap. */

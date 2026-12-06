@@ -15,7 +15,7 @@ not here. -->
 What you saw, and what you expected instead.
 
 **How to reproduce**
-1. Command line used (for example `blockclonia --seed 1337 --radius 8`)
+1. Command line used (for example `hemalith --seed 1337 --radius 8`)
 2. What you did in game
 3. What went wrong
 
@@ -28,7 +28,7 @@ problem is even better.
 - GPU and driver (F3 shows the GPU; `vulkaninfo --summary` shows the driver version):
 - Vulkan version and renderer features (the `Vulkan 1.x: ...` line in F3):
 - Audio device (F3), if the bug is about sound:
-- blockclonia commit (`git rev-parse --short HEAD`) or package version:
+- hemalith commit (`git rev-parse --short HEAD`) or package version:
 - Built with (preset or CMake options, compiler):
 
 **Log**

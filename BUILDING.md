@@ -1,4 +1,4 @@
-# Building and running blockclonia
+# Building and running hemalith
 
 This page covers what you need, how to compile the game on each platform
 it supports, how to start it, and what to do when it won't start. For
@@ -62,7 +62,7 @@ v=$(clang --version | sed -n 's/.*clang version \([0-9]*\).*/\1/p')
 sudo apt install bolt-$v libclang-rt-$v-dev   # optional: BOLT and PGO
 cmake --preset native            # tuned for this machine
 cmake --build --preset native
-./build/native/blockclonia
+./build/native/hemalith
 ```
 
 Most distributions still ship an SDL3 older than 3.4.20 and a mimalloc
@@ -92,7 +92,7 @@ doas apk add clang22 lld22 llvm compiler-rt gcc musl-dev linux-headers cmake sam
              pulseaudio-dev pipewire-dev dbus-dev mesa-vulkan-swrast
 cmake --preset native
 cmake --build --preset native
-./build/native/blockclonia
+./build/native/hemalith
 ```
 
 Also install the Vulkan driver for your GPU: `mesa-vulkan-intel`,
@@ -107,7 +107,7 @@ sudo pacman -S --needed clang lld llvm cmake ninja shaderc vulkan-icd-loader \
                         vulkan-headers sdl3 mimalloc sqlite libsodium enet miniupnpc zlib-ng
 cmake --preset native
 cmake --build --preset native
-./build/native/blockclonia
+./build/native/hemalith
 ```
 
 Also install the Vulkan driver for your GPU: `vulkan-intel`,
@@ -123,7 +123,7 @@ translates it to Metal, Apple's graphics API. Install the tools with
 brew install cmake ninja libsodium mimalloc sdl3 vulkan-headers vulkan-loader molten-vk shaderc
 cmake --preset macos -DCMAKE_PREFIX_PATH="$(brew --prefix)"
 cmake --build --preset macos
-./build/macos/blockclonia
+./build/macos/hemalith
 ```
 
 CI builds this and runs the unit tests on every change, and a failure
@@ -182,7 +182,7 @@ Release builds (`release`, `native`) compile the game with
 **profile-guided optimisation** (PGO) where they can: Linux, building for
 the same machine, with `llvm-profdata` and clang's profile runtime
 (`libclang-rt-<version>-dev` on Debian and Ubuntu). The build compiles an
-instrumented copy (`pgo/blockclonia_pgogen`), runs it through `--bench`, and
+instrumented copy (`pgo/hemalith_pgogen`), runs it through `--bench`, and
 compiles the game again from that profile, so the compiler knows which
 calls and branches are hot. The mesher is compiled without the profile,
 which made it slower (`cmake/Pgo.cmake` has the numbers).
@@ -194,7 +194,7 @@ game, runs it through `--bench` (world generation, meshing, physics), and
 rewrites the binary from that profile, so the hot code is laid out
 together. All of this happens in one `cmake --build`, leaving one game
 binary in the build folder; the training copies stay in `pgo/` and
-`bolt/`, the un-optimised binary as `bolt/blockclonia.prebolt` (compare
+`bolt/`, the un-optimised binary as `bolt/hemalith.prebolt` (compare
 the two with `--bench`). Cross builds skip
 both, since they can't run the binary to profile it, and 32-bit ARM skips
 BOLT, which has no 32-bit ARM support.
@@ -235,9 +235,9 @@ This makes a `.tar.gz` and, on Linux, a `.deb`.
 ## Running
 
 ```sh
-./build/native/blockclonia            # the title screen
-./build/native/blockclonia --play     # straight into a world
-./build/native/blockclonia --help     # every option
+./build/native/hemalith            # the title screen
+./build/native/hemalith --play     # straight into a world
+./build/native/hemalith --help     # every option
 ```
 
 The world and settings are saved where your system keeps application
@@ -253,7 +253,7 @@ Mesa's software rasterizer, lavapipe (`mesa-vulkan-drivers` on Debian,
 
 ```sh
 xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
-  ./build/native/blockclonia --frames 300 --screenshot shot.ppm --no-save --no-sound
+  ./build/native/hemalith --frames 300 --screenshot shot.ppm --no-save --no-sound
 ```
 
 ## Tests

@@ -267,7 +267,7 @@ static void send_activity(discord *d, double now)
         n = snprintf(
             json, sizeof json,
             "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%d,\"activity\":{\"type\":0,\"details\":\"%s\"%s%s%s%s,"
-            "\"assets\":{\"large_image\":\"logo\",\"large_text\":\"blockclonia\"}}},\"nonce\":\"%u\"}",
+            "\"assets\":{\"large_image\":\"logo\",\"large_text\":\"hemalith\"}}},\"nonce\":\"%u\"}",
             pid, det, st[0] ? ",\"state\":\"" : "", st, st[0] ? "\"" : "", when, nonce);
     }
     if (n <= 0 || (size_t)n >= sizeof json) return;

@@ -14,7 +14,7 @@ spec = importlib.util.spec_from_file_location('release', TOOLS / 'release.py')
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
-CMAKE = 'cmake_minimum_required(VERSION 3.21)\nproject(blockclonia\n  VERSION {}\n  LANGUAGES C)\n'
+CMAKE = 'cmake_minimum_required(VERSION 3.21)\nproject(hemalith\n  VERSION {}\n  LANGUAGES C)\n'
 DAY = datetime.date(2026, 11, 16)
 
 
@@ -72,7 +72,7 @@ class Notes(unittest.TestCase):
             'fix: keep water from duplicating',
             'perf(mesher): skip empty sections',
             'docs(readme): describe the furnace',
-            'chore(release): 26.11.0 after green CI\n\n[skip ci]\n\nBlockclonia-Release-For: abc\n',
+            'chore(release): 26.11.0 after green CI\n\n[skip ci]\n\nHemalith-Release-For: abc\n',
             'feat(inventory)!: store item wear\n\nBody.\n\nBREAKING CHANGE: the inventory tag changes\nfrom INV1 to INV2.\nCo-Authored-By: Someone <a@b>\n',
             'Fix something without a type',
         ]
@@ -214,7 +214,7 @@ class Script(unittest.TestCase):
         self.assertEqual(self.origin_log()[0], f'chore(release): {self.next} after green CI')
         body = git(self.work, 'log', '-1', '--format=%B', 'origin/main', env=self.env)
         self.assertIn('[skip ci]', body)
-        self.assertIn(f'Blockclonia-Release-For: {sha}', body)
+        self.assertIn(f'Hemalith-Release-For: {sha}', body)
         self.assertEqual(git(self.work, 'rev-parse', f'v{self.next}^{{commit}}', env=self.env),
                          git(self.work, 'rev-parse', 'origin/main', env=self.env))
 
@@ -269,11 +269,11 @@ class Publish(unittest.TestCase):
 
     def debs(self, *arches):
         for arch in arches:
-            (self.work / 'dist' / f'blockclonia_26.11.1_{arch}.deb').write_text('')
+            (self.work / 'dist' / f'hemalith_26.11.1_{arch}.deb').write_text('')
 
     def tarballs(self, *arches):
         for arch in arches:
-            (self.work / 'dist' / f'blockclonia-26.11.1-alpine-{arch}.tar.gz').write_text('')
+            (self.work / 'dist' / f'hemalith-26.11.1-alpine-{arch}.tar.gz').write_text('')
 
     def every_package(self):
         self.debs('amd64', 'arm64')
@@ -292,8 +292,8 @@ class Publish(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         calls = self.gh_calls()
         self.assertTrue(calls[1].startswith('release create v26.11.1 --draft --verify-tag'))
-        for name in ['blockclonia_26.11.1_amd64.deb', 'blockclonia_26.11.1_arm64.deb',
-                     'blockclonia-26.11.1-alpine-x86_64.tar.gz', 'blockclonia-26.11.1-alpine-aarch64.tar.gz']:
+        for name in ['hemalith_26.11.1_amd64.deb', 'hemalith_26.11.1_arm64.deb',
+                     'hemalith-26.11.1-alpine-x86_64.tar.gz', 'hemalith-26.11.1-alpine-aarch64.tar.gz']:
             self.assertIn(name, calls[2])
         self.assertEqual(calls[3], 'release edit v26.11.1 --draft=false --latest')
         self.assertEqual((self.tmp / 'notes.md').read_text(), '## 26.11.1 — 2026-11-16\n\n- Notes.\n')
@@ -317,7 +317,7 @@ class Publish(unittest.TestCase):
     def test_another_versions_packages_do_not_count(self):
         self.debs('amd64', 'arm64')
         self.tarballs('x86_64')
-        (self.work / 'dist' / 'blockclonia-26.11.0-alpine-aarch64.tar.gz').write_text('')
+        (self.work / 'dist' / 'hemalith-26.11.0-alpine-aarch64.tar.gz').write_text('')
         self.assertNotEqual(self.publish().returncode, 0)
         self.assertEqual(self.gh_calls(), [])
 

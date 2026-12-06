@@ -6,8 +6,8 @@ screenshot.*
 compile_commands.json
 .cache/
 CMakeUserPresets.json
-blockclonia.cfg
-blockclonia.pipelines
+hemalith.cfg
+hemalith.pipelines
 *.tmp
 __pycache__/
 *.pyc

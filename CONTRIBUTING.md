@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking. blockclonia is a small C11 codebase with strict
+Thanks for looking. hemalith is a small C11 codebase with strict
 compiler settings, and changes are easiest to review when they arrive in
 the same shape as the code around them.
 

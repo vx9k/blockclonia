@@ -1,6 +1,6 @@
 # Install rules and CPack.
 #
-#   cmake --install build --component game --strip --prefix /opt/blockclonia
+#   cmake --install build --component game --strip --prefix /opt/hemalith
 #   cpack --config build/CPackConfig.cmake        (or: cmake --build build --target package)
 #
 # Everything we install is in the "game" component so that install rules of
@@ -8,18 +8,18 @@
 # of our packages.
 include(GNUInstallDirs)
 
-install(TARGETS blockclonia RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT game)
+install(TARGETS hemalith RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT game)
 install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT game)
 
-set(CPACK_PACKAGE_NAME blockclonia)
+set(CPACK_PACKAGE_NAME hemalith)
 # CI's nightly and pull request packages append "+git.<date>.<commit>", so
 # apt orders them after the release they were built on and never mistakes
 # one for that release.
 set(MC_PACKAGE_VERSION_SUFFIX "" CACHE STRING "Appended to the project version in package versions")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}${MC_PACKAGE_VERSION_SUFFIX}")
-set(CPACK_PACKAGE_VENDOR "blockclonia")
+set(CPACK_PACKAGE_VENDOR "hemalith")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
-set(CPACK_PACKAGE_CONTACT "blockclonia developers" CACHE STRING "Package maintainer (Debian: 'Name <email>')")
+set(CPACK_PACKAGE_CONTACT "hemalith developers" CACHE STRING "Package maintainer (Debian: 'Name <email>')")
 set(CPACK_STRIP_FILES ON)
 set(CPACK_COMPONENTS_ALL game)
 set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)

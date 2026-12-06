@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define ID_HEADER "blockclonia identity v1\n"
+#define ID_HEADER "hemalith identity v1\n"
 #define HOSTS_MAX_FILE 65536
 #define HOSTS_MAX 1024
 

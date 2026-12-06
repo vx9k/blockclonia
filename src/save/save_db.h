@@ -30,7 +30,7 @@ struct save_batch;
 
 /* Opens dir/world.db, creating it if missing and upgrading an older
  * format. NULL, with the reason logged, if it is not a regular file, not a
- * blockclonia world of a format this build reads, damaged, or open in
+ * hemalith world of a format this build reads, damaged, or open in
  * another game. A refused file is left as it was. */
 save_db *save_db_open(const char *dir);
 /* The page cache each database opened afterwards gets, in KB (sys_plan);

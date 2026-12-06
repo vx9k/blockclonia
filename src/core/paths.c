@@ -35,7 +35,7 @@ int paths_app_dir(const char *var, const char *home_rel, char *out, size_t cap)
         if (!base) return -1;
     }
     if (n >= cap) return -1; /* also keeps the %.*s precision within int */
-    int w = snprintf(out, cap, "%.*s%s%s/blockclonia", (int)n, base, rel[0] ? "/" : "", rel);
+    int w = snprintf(out, cap, "%.*s%s%s/hemalith", (int)n, base, rel[0] ? "/" : "", rel);
     return w > 0 && (size_t)w < cap ? 0 : -1;
 }
 
@@ -50,10 +50,9 @@ static void resolve(char *out, const char *var, const char *home_rel, const char
 
 void paths_resolve(paths *p)
 {
-    resolve(p->config, "XDG_CONFIG_HOME", ".config", "blockclonia.cfg", "blockclonia.cfg", &p->xdg_config);
+    resolve(p->config, "XDG_CONFIG_HOME", ".config", "hemalith.cfg", "hemalith.cfg", &p->xdg_config);
     resolve(p->world, "XDG_DATA_HOME", ".local/share", "worlds/world", "world", &p->xdg_world);
-    resolve(p->pipelines, "XDG_CACHE_HOME", ".cache", "blockclonia.pipelines", "blockclonia.pipelines",
-            &p->xdg_pipelines);
+    resolve(p->pipelines, "XDG_CACHE_HOME", ".cache", "hemalith.pipelines", "hemalith.pipelines", &p->xdg_pipelines);
 }
 
 int paths_make_dirs(const char *dir)

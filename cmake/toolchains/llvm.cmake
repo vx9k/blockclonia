@@ -1,4 +1,4 @@
-# The LLVM toolchain blockclonia builds with: clang, lld and LLVM's
+# The LLVM toolchain hemalith builds with: clang, lld and LLVM's
 # binutils (llvm-ar, llvm-ranlib, llvm-nm, llvm-objcopy, llvm-strip).
 # CMakeLists.txt uses it whenever no other toolchain file is given.
 #
@@ -15,13 +15,13 @@
 if(NOT CMAKE_C_COMPILER)
   find_program(MC_CLANG NAMES clang clang-23 clang-22 clang-21 clang-20 clang-19 clang-18 clang-17 clang-16 clang-15 clang-14)
   if(NOT MC_CLANG)
-    message(FATAL_ERROR "blockclonia builds with LLVM: install clang, lld and llvm (see BUILDING.md)")
+    message(FATAL_ERROR "hemalith builds with LLVM: install clang, lld and llvm (see BUILDING.md)")
   endif()
   set(CMAKE_C_COMPILER "${MC_CLANG}")
 endif()
 get_filename_component(_mc_cc_name "${CMAKE_C_COMPILER}" NAME)
 if(NOT _mc_cc_name MATCHES "clang")
-  message(FATAL_ERROR "blockclonia builds with LLVM: CMAKE_C_COMPILER must be clang, not ${_mc_cc_name}")
+  message(FATAL_ERROR "hemalith builds with LLVM: CMAKE_C_COMPILER must be clang, not ${_mc_cc_name}")
 endif()
 
 if(NOT CMAKE_HOST_APPLE)

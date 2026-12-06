@@ -1,6 +1,6 @@
 # Security policy
 
-blockclonia is a game with optional peer-to-peer multiplayer (off unless
+hemalith is a game with optional peer-to-peer multiplayer (off unless
 `--host` or `--join` is given) and an optional Discord status over the
 Discord app's local socket (off unless turned on in the settings). It has
 no accounts, no servers of its own, no telemetry, no mods or scripting,
@@ -51,8 +51,8 @@ The game treats these as **untrusted input**:
 | Input | Where | Why it is untrusted |
 |---|---|---|
 | World folders | `world/` or `--world DIR`: `world.db` (SQLite), and the older `level.dat`, `player.dat`, `c.X.Z.bin` files, which are imported when present | People share worlds. A world folder must never be able to crash the game in a memory-unsafe way, make it read or write files outside that folder, or hang it. `world.db` is opened without following links, in SQLite's defensive mode, with no extensions, and refused unless its schema is exactly the one this build writes (`save_db.c`). |
-| Settings file | `blockclonia.cfg` or `--config FILE` | Hand-edited, and possibly copied from someone else. A file the game cannot read (too big, a symlink, unreadable) is never overwritten. |
-| Pipeline cache | `$XDG_CACHE_HOME/blockclonia/blockclonia.pipelines` | Copied between machines or left by another driver, and its contents go to the GPU driver, which may not survive garbage. It is read through `save_read_file` (regular file, no symlink, at most 16 MB) and only handed over when its header names this vendor, device and driver UUID (`gpucaps_pipeline_cache_load`); anything else starts an empty cache. |
+| Settings file | `hemalith.cfg` or `--config FILE` | Hand-edited, and possibly copied from someone else. A file the game cannot read (too big, a symlink, unreadable) is never overwritten. |
+| Pipeline cache | `$XDG_CACHE_HOME/hemalith/hemalith.pipelines` | Copied between machines or left by another driver, and its contents go to the GPU driver, which may not survive garbage. It is read through `save_read_file` (regular file, no symlink, at most 16 MB) and only handed over when its header names this vendor, device and driver UUID (`gpucaps_pipeline_cache_load`); anything else starts an empty cache. |
 | Command line | `--give`, `--hurt`, `--spawn`, `--join`, `--name`, sizes and so on | Launchers and scripts pass these through. |
 | Multiplayer peers | UDP (ENet), default port 27450, only with `--host` or `--join` | Anyone can send packets to an open port. A host must survive any joiner, a joiner any host, and both anyone on the path. Every byte is decoded by checked code (`net.c`, `mp.c`, `wire.c`, `health_decode`, `player_decode`, `save_decode_column`). |
 | Multiplayer key files | `identity.key`, `known_hosts` and `known_players` next to the settings file | Small text files; one that exists but cannot be read is not used and not overwritten (`netkeys.c`). |

@@ -184,7 +184,7 @@ static const char *bye_text(uint32_t why)
     case BYE_LEAVING: return "the host left";
     case BYE_SELF:
         return "the host has this game's own identity key: give the second copy its own settings folder "
-               "(--config DIR/blockclonia.cfg)";
+               "(--config DIR/hemalith.cfg)";
     default: return "lost the connection to the host";
     }
 }

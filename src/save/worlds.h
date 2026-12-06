@@ -1,5 +1,5 @@
 /* The player's worlds: one folder each under a root (by default
- * $XDG_DATA_HOME/blockclonia/worlds), listed, created, renamed and
+ * $XDG_DATA_HOME/hemalith/worlds), listed, created, renamed and
  * deleted from the world screen. The folder name is a stable id made
  * from the first name; the name shown lives in the world's database, so
  * renaming never moves files.

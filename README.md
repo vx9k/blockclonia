@@ -1,11 +1,11 @@
-<h1 align="center">blockclonia</h1>
+<h1 align="center">hemalith</h1>
 
 <p align="center"><b>Real physics. A body that works like one.</b></p>
 
 <p align="center">
-  <a href="https://github.com/vx9k/blockclonia/actions/workflows/ci.yml"><img src="https://github.com/vx9k/blockclonia/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/vx9k/blockclonia/releases/latest"><img src="https://img.shields.io/github/v/release/vx9k/blockclonia?label=release" alt="latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/vx9k/blockclonia" alt="license"></a>
+  <a href="https://github.com/vx9k/hemalith/actions/workflows/ci.yml"><img src="https://github.com/vx9k/hemalith/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/vx9k/hemalith/releases/latest"><img src="https://img.shields.io/github/v/release/vx9k/hemalith?label=release" alt="latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/vx9k/hemalith" alt="license"></a>
   <img src="https://img.shields.io/badge/C11-no%20extensions-blue" alt="C11">
   <img src="https://img.shields.io/badge/Vulkan-1.2%2B-red" alt="Vulkan 1.2+">
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS-lightgrey" alt="Linux and macOS">
@@ -524,7 +524,7 @@ touching the world.
 
 <p align="center"><img src="docs/settings.jpg" alt="the settings screen" width="70%"></p>
 
-Settings are saved in `blockclonia.cfg` under the config directory (or
+Settings are saved in `hemalith.cfg` under the config directory (or
 the file given with `--config`) as one `key value` pair per line. See
 "Where files live" below for the exact path. Unknown keys and
 out-of-range values are ignored. A file the game can't use (a symlink or
@@ -642,13 +642,13 @@ sudo apt install clang lld llvm cmake ninja-build glslc libvulkan-dev \
                  libmimalloc-dev libsqlite3-dev libsodium-dev libenet-dev \
                  mesa-vulkan-drivers
 cmake --preset native && cmake --build --preset native
-./build/native/blockclonia
+./build/native/hemalith
 ```
 
 ### Running
 
 ```
-blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
+hemalith [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
             [--threads N] [--pool-mb N] [--gpu N] [--world DIR | --no-save]
             [--config FILE] [--validate] [--no-sound]
             [--play] [--screen title|worlds|backups|create|multiplayer|pause|settings|controls|debug-health|inventory]
@@ -696,16 +696,16 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
   files live" below, instead of a fixed name in the working directory.
 - `--host` opens the world you play to other players, and `--join` plays
   in someone else's; see "Multiplayer" below.
-- `blockclonia --help` lists everything, grouped, with each option's range
-  and default. `blockclonia --list` shows which names an option takes
+- `hemalith --help` lists everything, grouped, with each option's range
+  and default. `hemalith --list` shows which names an option takes
   (`--list items` for `--give`, `--list injuries` for `--hurt`, and
   `screens`, `cameras`, `creatures`, `gaits`, `modes`). A misspelt option or
   name stops the game before a window opens and suggests the nearest one:
   `--give stonee` answers `did you mean stone?`. `--version` prints the
   version and how it was built.
 - Tab completion for options and every name:
-  `eval "$(blockclonia --completions bash)"` in `~/.bashrc`, the same with
-  `zsh` in `~/.zshrc`, or `blockclonia --completions fish | source`.
+  `eval "$(hemalith --completions bash)"` in `~/.bashrc`, the same with
+  `zsh` in `~/.zshrc`, or `hemalith --completions fish | source`.
 - Help, errors and the log's `[warn]`/`[error]` tags are coloured on a
   terminal only. `NO_COLOR` turns colour off and `--color always|never`
   overrides both.
@@ -714,7 +714,7 @@ Headless (no GPU), with Mesa's software rasterizer:
 
 ```sh
 xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
-  ./build/native/blockclonia --frames 300 --screenshot shot.png --no-save --no-sound
+  ./build/native/hemalith --frames 300 --screenshot shot.png --no-save --no-sound
 ```
 
 ## Multiplayer
@@ -730,16 +730,16 @@ opens to others from the pause menu (**Open to other players**). From the
 command line:
 
 ```sh
-blockclonia --play --host --name Alice          # UDP port 27450, or --port N
-blockclonia --join 192.168.1.20 --name Bob      # or ADDR:PORT
+hemalith --play --host --name Alice          # UDP port 27450, or --port N
+hemalith --join 192.168.1.20 --name Bob      # or ADDR:PORT
 ```
 
 To try it on one computer, give the second copy its own settings folder,
 so it has its own identity key (two copies sharing a key cannot connect):
 
 ```sh
-blockclonia --play --host --name Alice
-mkdir -p /tmp/bob && blockclonia --config /tmp/bob/blockclonia.cfg --join 127.0.0.1 --name Bob
+hemalith --play --host --name Alice
+mkdir -p /tmp/bob && hemalith --config /tmp/bob/hemalith.cfg --join 127.0.0.1 --name Bob
 ```
 
 - **The host is the authority.** It simulates the world and every
@@ -802,26 +802,26 @@ mkdir -p /tmp/bob && blockclonia --config /tmp/bob/blockclonia.cfg --join 127.0.
 
 ## Where files live
 
-blockclonia follows the XDG Base Directory Specification:
+hemalith follows the XDG Base Directory Specification:
 
-- Settings: `$XDG_CONFIG_HOME/blockclonia/blockclonia.cfg`, falling back
-  to `~/.config/blockclonia/blockclonia.cfg`.
-- Worlds: `$XDG_DATA_HOME/blockclonia/worlds/world/`, falling back to
-  `~/.local/share/blockclonia/worlds/world/`.
+- Settings: `$XDG_CONFIG_HOME/hemalith/hemalith.cfg`, falling back
+  to `~/.config/hemalith/hemalith.cfg`.
+- Worlds: `$XDG_DATA_HOME/hemalith/worlds/world/`, falling back to
+  `~/.local/share/hemalith/worlds/world/`.
 - Multiplayer keys, next to the settings file: `identity.key` (this
   player's secret key, readable only by you), `known_hosts` (the keys
   of hosts joined before) and `known_players` (other players' keys, by
   name).
 - The Vulkan pipeline cache:
-  `$XDG_CACHE_HOME/blockclonia/blockclonia.pipelines`, falling back to
-  `~/.cache/blockclonia/blockclonia.pipelines`.
+  `$XDG_CACHE_HOME/hemalith/hemalith.pipelines`, falling back to
+  `~/.cache/hemalith/hemalith.pipelines`.
 
 An `XDG_*` variable is ignored when it is empty or not an absolute path,
 as the spec requires; the game then falls back to the `$HOME`-based path
 above. `--world` and `--config` still take any path directly.
 
 The first time the game finds a settings file or world where older
-builds kept them (`./blockclonia.cfg`, `./world`), it copies them into
+builds kept them (`./hemalith.cfg`, `./world`), it copies them into
 the new location once and keeps using it from there on; the originals
 are left in place, so an older build run from the same directory still
 finds its own copy.

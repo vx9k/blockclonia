@@ -14,6 +14,7 @@
 #include "menu.h"
 #include "mesher.h"
 #include "os.h"
+#include "palette.h"
 #include "physics.h"
 #include "save.h"
 #include "settings.h"
@@ -2228,6 +2229,36 @@ static void test_menu_backups(void)
 
 /* The world screens: choosing, scrolling, typing a name and confirming a
  * delete, all from the keyboard. */
+/* The title's logo spells HEMALITH in two colours, split where the name
+ * is: HEMA (blood) and LITH (stone). */
+static void test_menu_logo(void)
+{
+    ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 8192);
+    ui u = {0};
+    settings s = {0};
+    settings_default(&s);
+    menu m = {0};
+    menu_init(&m);
+    menu_open(&m, SCREEN_TITLE);
+    menu_input idle = {.mx = -1, .my = -1, .dt = 1.0f / 60.0f};
+    menu_run(&m, &u, mem, &s, &idle, 120);
+    float split = 0.0f, last = 0.0f;
+    int first = 0, second = 0;
+    for (int q = 0; q < u.quads; q++) {
+        const ui_vertex *v = u.v + (size_t)q * 4;
+        if (v[0].u == v[1].u || v[2].y - v[0].y < 30.0f || (v[0].rgba >> 24) < 250u) continue; /* logo glyphs */
+        if (v[0].rgba == C_HEAD) {
+            first++;
+            split = fmaxf(split, v[0].x);
+        } else {
+            second++;
+            last = fmaxf(last, v[0].x);
+        }
+    }
+    CHECK(first == 4 && second == 4 && split < last);
+    mem_free(mem);
+}
+
 static void test_menu_worlds(void)
 {
     ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 8192);
@@ -2561,6 +2592,7 @@ static const test_suite SUITES[] = {
     SUITE(test_survival),
     SUITE(test_ui),
     SUITE(test_settings),
+    SUITE(test_menu_logo),
     SUITE(test_menu_worlds),
     SUITE(test_menu_backups),
     SUITE(test_mem),

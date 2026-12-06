@@ -54,7 +54,7 @@ static options_result run_n(int tty, const cli_env *env, const char *const *word
     static char store[MAX_ARGS][512];
     char *argv[MAX_ARGS] = {0};
     int argc = 0;
-    snprintf(store[argc], sizeof store[argc], "blockclonia");
+    snprintf(store[argc], sizeof store[argc], "hemalith");
     argv[argc] = store[argc];
     argc++;
     for (; argc < MAX_ARGS && (size_t)(argc - 1) < max && words[argc - 1]; argc++) {
@@ -67,8 +67,8 @@ static options_result run_n(int tty, const cli_env *env, const char *const *word
     io.out_tty = io.err_tty = tty;
     io.width = 80;
     if (env) io.env = *env;
-    io.world = "/home/x/.local/share/blockclonia/worlds/world";
-    io.config = "/home/x/.config/blockclonia/blockclonia.cfg";
+    io.world = "/home/x/.local/share/hemalith/worlds/world";
+    io.config = "/home/x/.config/hemalith/hemalith.cfg";
     g_run.r = options_parse(&g_run.o, argc, argv, &io);
     slurp(io.out, g_run.out, sizeof g_run.out);
     slurp(io.err, g_run.err, sizeof g_run.err);
@@ -156,8 +156,8 @@ static void test_defaults(void)
     const options *o = &g_run.o;
     CHECK(o->radius == 8 && o->width == 1280 && o->height == 720 && o->vsync == 1);
     CHECK(o->gpu == -1 && o->threads == -1 && !o->have_seed && !o->play);
-    CHECK(strcmp(o->world_dir, "/home/x/.local/share/blockclonia/worlds/world") == 0);
-    CHECK(strcmp(o->config, "/home/x/.config/blockclonia/blockclonia.cfg") == 0);
+    CHECK(strcmp(o->world_dir, "/home/x/.local/share/hemalith/worlds/world") == 0);
+    CHECK(strcmp(o->config, "/home/x/.config/hemalith/hemalith.cfg") == 0);
     CHECK(!g_run.out[0] && !g_run.err[0]);
 }
 
@@ -273,7 +273,7 @@ static void test_give(void)
     CHECK(RUN("--give", "Plant_Fibre,stick:2304") == OPTIONS_RUN);
     CHECK(RUN("--give", "stonee") == OPTIONS_BAD);
     CHECK(HAS(g_run.err, "--give: no item called 'stonee'; did you mean stone?"));
-    CHECK(HAS(g_run.err, "blockclonia --list items shows all"));
+    CHECK(HAS(g_run.err, "hemalith --list items shows all"));
     CHECK(RUN("--give", "log:0") == OPTIONS_BAD && HAS(g_run.err, "the count must be 1-2304"));
     CHECK(RUN("--give", "log:2305") == OPTIONS_BAD);
     CHECK(RUN("--give", "log:x") == OPTIONS_BAD);
@@ -347,6 +347,9 @@ static void test_list(void)
 static void test_help(void)
 {
     CHECK(RUN("--help") == OPTIONS_DONE);
+    /* The game's name heads the page and its last line. */
+    CHECK(strncmp(g_run.out, "hemalith ", 9) == 0 && HAS(g_run.out, ": a voxel sandbox with real physics"));
+    CHECK(HAS(g_run.out, "the rest: hemalith --list\n"));
     for (int i = 0; i < options_count(); i++) {
         char want[48] = {0};
         snprintf(want, sizeof want, "  %s", options_name(i));
@@ -356,7 +359,7 @@ static void test_help(void)
                                          "\nMultiplayer\n", "\nAutomation\n",          "\nInformation\n"};
     for (size_t k = 0; k < sizeof GROUPS / sizeof GROUPS[0]; k++) CHECK(HAS(g_run.out, GROUPS[k]));
     CHECK(HAS(g_run.out, "(default: 1280x720)"));
-    CHECK(HAS(g_run.out, "/home/x/.config/blockclonia/blockclonia.cfg"));
+    CHECK(HAS(g_run.out, "/home/x/.config/hemalith/hemalith.cfg"));
     CHECK(HAS(g_run.out, "see --list items") && HAS(g_run.out, "e.g. log:8,sand:4"));
     CHECK(HAS(g_run.out, "2-32"));
     CHECK(!HAS(g_run.out, "\033[")); /* not a terminal */
@@ -379,14 +382,14 @@ static void test_help(void)
     CHECK(run_tty(1, &none, (const char *const[]){"--play", NULL}) == OPTIONS_RUN && g_run.o.log_color == 1);
     CHECK(run_tty(0, &none, (const char *const[]){"--play", NULL}) == OPTIONS_RUN && g_run.o.log_color == 0);
 
-    CHECK(RUN("--version") == OPTIONS_DONE && HAS(g_run.out, "blockclonia ") && HAS(g_run.out, "Vulkan 1.2"));
+    CHECK(RUN("--version") == OPTIONS_DONE && HAS(g_run.out, "hemalith ") && HAS(g_run.out, "Vulkan 1.2"));
 }
 
 static void test_completions(void)
 {
     static const char *const SHELL[] = {"bash", "zsh", "fish"};
-    static const char *const MARK[] = {"complete -F _blockclonia blockclonia", "#compdef blockclonia",
-                                       "complete -c blockclonia -l seed"};
+    static const char *const MARK[] = {"complete -F _hemalith hemalith", "#compdef hemalith",
+                                       "complete -c hemalith -l seed"};
     for (int s = 0; s < 3; s++) {
         CHECK(RUN("--completions", SHELL[s]) == OPTIONS_DONE && HAS(g_run.out, MARK[s]));
         for (int i = 0; i < options_count(); i++) {
@@ -525,7 +528,7 @@ static const opt_case CASES[] = {
     {{"--hurt", "bleed,fracture,vest"}, OPTIONS_RUN, NULL},
     {{"--hurt", "vest,cpr"}, OPTIONS_RUN, NULL},
     {{"--hurt", "bleeding"}, OPTIONS_BAD, "--hurt: no injury called 'bleeding'"},
-    {{"--hurt", "bleeding"}, OPTIONS_BAD, "blockclonia --list injuries shows all"},
+    {{"--hurt", "bleeding"}, OPTIONS_BAD, "hemalith --list injuries shows all"},
     {{"--health-panel"}, OPTIONS_RUN, NULL},
     {{"--demo"}, OPTIONS_RUN, NULL},
     /* Multiplayer */
@@ -659,7 +662,7 @@ static void test_help_widths(void)
         io.width = WIDTHS[w];
         io.world = "/w";
         io.config = "/c";
-        char a0[] = "blockclonia", a1[] = "--help";
+        char a0[] = "hemalith", a1[] = "--help";
         char *argv[] = {a0, a1, NULL};
         CHECK(options_parse(&g_run.o, 2, argv, &io) == OPTIONS_DONE);
         slurp(io.out, g_run.out, sizeof g_run.out);
@@ -706,12 +709,12 @@ static void test_log_errno(void)
  * wording is a deliberate one. Lines that count items are left out: they
  * change whenever an item is added. */
 static const char *const HELP_LINES[] = {
-    "Usage: blockclonia [OPTION]...\n",
-    "       blockclonia --play --seed 1337 --give log:8,stone:32\n",
+    "Usage: hemalith [OPTION]...\n",
+    "       hemalith --play --seed 1337 --give log:8,stone:32\n",
     "\nWorld\n",
     "  --seed N                world seed (default: random, or the saved world's)\n",
     "  --world DIR             save directory (default:\n"
-    "                          /home/x/.local/share/blockclonia/worlds/world)\n",
+    "                          /home/x/.local/share/hemalith/worlds/world)\n",
     "  --no-save               do not load or save the world\n",
     "  --time HH               start at this hour of the day, 0-23\n",
     "  --mode NAME             play this session in this mode; the world keeps its\n"
@@ -758,7 +761,7 @@ static const char *const HELP_LINES[] = {
     "\nEnvironment\n",
     "  MC_VK_API=1.2           cap the Vulkan version the renderer asks for (1.2-1.4)\n",
     "  NO_COLOR                no colour unless --color always\n",
-    "Valid names for --give, --hurt, --screen and the rest: blockclonia --list\n",
+    "Valid names for --give, --hurt, --screen and the rest: hemalith --list\n",
 };
 
 static void test_help_lines(void)
@@ -788,8 +791,8 @@ typedef struct {
 } err_case;
 
 static const err_case ERRORS[] = {
-    {{"--sed", "1"}, "error: unknown option --sed; did you mean --seed?\nblockclonia --help lists every option.\n"},
-    {{"--zzzzzz"}, "error: unknown option --zzzzzz\nblockclonia --help lists every option.\n"},
+    {{"--sed", "1"}, "error: unknown option --sed; did you mean --seed?\nhemalith --help lists every option.\n"},
+    {{"--zzzzzz"}, "error: unknown option --zzzzzz\nhemalith --help lists every option.\n"},
     {{"--radius", "99"}, "error: --radius 99: must be a whole number from 2 to 32\n"},
     {{"--frames", "0"}, "error: --frames 0: must be a whole number from 1\n"},
     {{"--seed"}, "error: --seed needs a value: --seed N\n"},
@@ -808,12 +811,12 @@ static const err_case ERRORS[] = {
     {{"--color", "on"}, "error: --color: no colour setting called 'on'\nIt takes auto, always, never.\n"},
     {{"--list", "item"},
      "error: --list: no list called 'item'; did you mean items?\n"
-     "blockclonia --list shows the lists there are.\n"},
+     "hemalith --list shows the lists there are.\n"},
     {{"--completions"}, "error: --completions needs a shell: bash, zsh or fish\n"},
-    {{"-help"}, "error: unknown option -help; did you mean --help?\nblockclonia --help lists every option.\n"},
+    {{"-help"}, "error: unknown option -help; did you mean --help?\nhemalith --help lists every option.\n"},
     {{"seed"},
      "error: unexpected argument 'seed'; every option starts with --\n"
-     "blockclonia --help lists every option.\n"},
+     "hemalith --help lists every option.\n"},
 };
 
 static void test_error_text(void)
@@ -830,7 +833,7 @@ static void test_error_text(void)
     CHECK(run_tty(1, &none, (const char *const[]){"--radius", "1", NULL}) == OPTIONS_BAD);
     CHECK(strstr(g_run.err, "\033[1m\033[31merror:\033[0m --radius 1:") == g_run.err);
     CHECK(run_tty(1, &none, (const char *const[]){"--sed", NULL}) == OPTIONS_BAD);
-    CHECK(HAS(g_run.err, "\033[2mblockclonia --help lists every option.\033[0m\n"));
+    CHECK(HAS(g_run.err, "\033[2mhemalith --help lists every option.\033[0m\n"));
 }
 
 /* --list on a terminal: a heading with the count, then the names. */
@@ -891,10 +894,10 @@ static void test_completion_entries(void)
     CHECK(HAS(g_run.out, "'--figures[stand players figures 4 m in front of you"));
 
     CHECK(RUN("--completions", "fish") == OPTIONS_DONE);
-    CHECK(HAS(g_run.out, "complete -c blockclonia -l world -rF -d 'save directory'\n"));
-    CHECK(HAS(g_run.out, "complete -c blockclonia -l seed -x -d 'world seed'\n"));
-    CHECK(HAS(g_run.out, "complete -c blockclonia -l mode -xa 'survival creative hardcore spectator'"));
-    CHECK(HAS(g_run.out, "complete -c blockclonia -l play -d 'skip the menus"));
+    CHECK(HAS(g_run.out, "complete -c hemalith -l world -rF -d 'save directory'\n"));
+    CHECK(HAS(g_run.out, "complete -c hemalith -l seed -x -d 'world seed'\n"));
+    CHECK(HAS(g_run.out, "complete -c hemalith -l mode -xa 'survival creative hardcore spectator'"));
+    CHECK(HAS(g_run.out, "complete -c hemalith -l play -d 'skip the menus"));
     CHECK(HAS(g_run.out, "-l figures -xa 'stand walk jog run sneak crouch dead' -d 'stand players figures"));
 }
 
@@ -935,13 +938,13 @@ static void test_list_piped(void)
 static void test_version_lines(void)
 {
     CHECK(RUN("--version") == OPTIONS_DONE);
-    CHECK(strncmp(g_run.out, "blockclonia ", 12) == 0);
+    CHECK(strncmp(g_run.out, "hemalith ", 9) == 0);
     CHECK(HAS(g_run.out, "\n  built     ") && HAS(g_run.out, ", clang "));
     CHECK(HAS(g_run.out, "\n  needs     Vulkan 1.2 or newer\n"));
     CHECK(!HAS(g_run.out, " \n")); /* no trailing spaces */
     cli_env none = {0};
     CHECK(run_tty(1, &none, (const char *const[]){"--version", NULL}) == OPTIONS_DONE);
-    CHECK(strncmp(g_run.out, "\033[1mblockclonia\033[0m ", 20) == 0);
+    CHECK(strncmp(g_run.out, "\033[1mhemalith\033[0m ", 17) == 0);
 }
 
 void test_options_all(void)
