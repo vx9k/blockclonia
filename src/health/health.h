@@ -535,6 +535,14 @@ void health_fall(health *h, double dv, double cushion);
  * velocity change of that part. */
 void health_blunt(health *h, int part, double dv);
 
+/* Commotio cordis: an object hitting the chest at speed m/s, hardness 0
+ * (soft) to 1 (wood, stone), can stop a beating heart in VF if it lands
+ * over the heart in the vulnerable moment before the T wave's peak.
+ * health_commotio_risk is the chance it does when it lands there then;
+ * health_chest_blow rolls it against the beat, returns 1 if it did. */
+double health_commotio_risk(double speed, double hardness);
+int health_chest_blow(health *h, double speed, double hardness);
+
 /* A mass (kg) moving at speed (m/s) relative to the player hits it at a
  * height 0 (feet) .. 1 (top of head). softness 0..1 lowers the energy
  * delivered (leaves are mostly air). */

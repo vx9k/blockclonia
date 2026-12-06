@@ -7,6 +7,9 @@
 #include <string.h>
 
 #define BULLET_DAMAGE 14.0f
+#define PUNCH_V 9.14       /* m/s, mean punch speed (Walilko et al. 2005) */
+#define PUNCH_SD 2.06      /* m/s, its spread between punches */
+#define FIST_HARDNESS 0.5  /* a fist against a wooden ball's 1: bone under soft tissue */
 #define BULLET_JOULES 2100.0 /* the energy BULLET_DAMAGE stands for: the black-powder rifle's at the muzzle */
 /* Only a backstop: a shot ends where it lands, hits or leaves the loaded
  * world, so its range comes from the flight. The longest any round flies
@@ -134,6 +137,14 @@ static void push(const combat_targets *t, int pl, int part, vec3 dir, float ns)
 static void injure(combat *c, health *h, int part, float damage, int edged)
 {
     if (!edged) {
+        /* What lands is a fist (or a butt, a tool's head) at the speed an
+         * arm throws it: Olympic boxers' punches arrive at 9.1 +- 2.1 m/s
+         * (Walilko et al. 2005, CREDITS.md), drawn here with that spread.
+         * A fist is softer than the wood or iron of the rest. */
+        if (part == BP_CHEST) {
+            double speed = PUNCH_V + PUNCH_SD * 1.7320508 * (2.0 * (double)frand(c) - 1.0);
+            health_chest_blow(h, speed, damage <= 1.0f ? FIST_HARDNESS : 1.0);
+        }
         health_blunt(h, part, 1.5 + 0.8 * (double)damage);
         return;
     }
