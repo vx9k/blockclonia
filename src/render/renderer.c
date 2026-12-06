@@ -251,7 +251,8 @@ struct renderer {
     VkPhysicalDeviceProperties props;
     VkPhysicalDeviceMemoryProperties memprops;
     uint32_t instance_api;        /* the apiVersion the instance was created with */
-    int khr_props2;               /* VK_KHR_get_physical_device_properties2 is enabled (1.0 instance) */
+    int khr_props2; /* VK_KHR_get_physical_device_properties2 is enabled on the instance */
+    uint32_t api_cap; /* HM_VK_API, 0 for none */
     gpu_choice caps;              /* the version in use and the optional features enabled */
     char api[256];                /* gpucaps_summary(caps), for F3 */
     VkDevice dev;
@@ -420,6 +421,7 @@ struct renderer {
     uint32_t light_texel;         /* bytes per texel */
     int light_n[3];               /* slots per axis */
     uint32_t light_slots;
+    VkDeviceSize light_bytes;
     uint32_t light_stack_count;
     int light_free_count, light_free_cap;
     uint32_t light_peak;
@@ -646,17 +648,20 @@ static int has_layer(const char *name)
     return found;
 }
 
-static int has_instance_ext(const char *name)
+/* Whether the loader and drivers (layer NULL) or that layer list it. */
+static int has_instance_ext_in(const char *layer, const char *name)
 {
     uint32_t n = 0;
-    vkEnumerateInstanceExtensionProperties(NULL, &n, NULL);
+    vkEnumerateInstanceExtensionProperties(layer, &n, NULL);
     VkExtensionProperties *e = mem_alloc(mem_array_size(n ? n : 1, sizeof *e));
-    vkEnumerateInstanceExtensionProperties(NULL, &n, e);
+    vkEnumerateInstanceExtensionProperties(layer, &n, e);
     int found = 0;
     for (uint32_t i = 0; i < n && !found; i++) found = strcmp(e[i].extensionName, name) == 0;
     mem_free(e);
     return found;
 }
+
+static int has_instance_ext(const char *name) { return has_instance_ext_in(NULL, name); }
 
 /* The loader's version, or 0 (read as 1.0) without vkEnumerateInstanceVersion:
  * that is a 1.0 loader, which fails vkCreateInstance for any apiVersion above
@@ -670,12 +675,12 @@ static uint32_t loader_api(void)
     return v;
 }
 
-/* HM_VK_API=1.2 .. 1.4 caps the version to test the fallbacks; 0 is no cap. */
+/* HM_VK_API=1.0 .. 1.4 caps the version to test the fallbacks; 0 is no cap. */
 static uint32_t api_cap(void)
 {
     uint32_t cap = 0;
     const char *s = getenv("HM_VK_API");
-    if (s && s[0] && !gpucaps_parse_api(s, &cap)) log_warn("HM_VK_API=%s ignored: use 1.2 to 1.4", s);
+    if (s && s[0] && !gpucaps_parse_api(s, &cap)) log_warn("HM_VK_API=%s ignored: use 1.0 to 1.4", s);
     return cap;
 }
 
@@ -697,9 +702,12 @@ static void create_instance(renderer *r, int validate)
         flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
     }
     /* The headers cap it too: the renderer cannot use what they don't define. */
-    r->instance_api = gpucaps_instance_api(loader_api(), VK_HEADER_VERSION_COMPLETE, api_cap());
-    /* A 1.0 instance asks for newer features through this extension. */
-    if (r->instance_api < GPU_API(1, 1) && has_instance_ext("VK_KHR_get_physical_device_properties2")) {
+    r->api_cap = api_cap();
+    r->instance_api = gpucaps_instance_api(loader_api(), VK_HEADER_VERSION_COMPLETE, r->api_cap);
+    /* A 1.0 instance, or any instance about a 1.0 device, asks for newer
+     * features through this extension: the core vkGetPhysicalDevice*2
+     * calls are only valid for a 1.1 device. */
+    if (has_instance_ext("VK_KHR_get_physical_device_properties2")) {
         exts[n++] = "VK_KHR_get_physical_device_properties2";
         r->khr_props2 = 1;
     }
@@ -708,17 +716,19 @@ static void create_instance(renderer *r, int validate)
     if (validate) {
         if (has_layer("VK_LAYER_KHRONOS_validation")) {
             layers[nl++] = "VK_LAYER_KHRONOS_validation";
-            exts[n++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
+            /* Messages come through debug utils, from the loader or the
+             * layer; very old ones have neither and the layer prints
+             * its own. */
+            if (has_instance_ext(VK_EXT_DEBUG_UTILS_EXTENSION_NAME) ||
+                has_instance_ext_in("VK_LAYER_KHRONOS_validation", VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
+                exts[n++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
+            else log_warn("validation: no VK_EXT_debug_utils, so the layer's messages are not logged");
         } else {
             log_warn("validation requested but VK_LAYER_KHRONOS_validation is not installed");
             validate = 0;
         }
     }
 
-    if (r->instance_api < GPU_API_MIN)
-        log_fatal("hemalith needs Vulkan 1.2, and this system's Vulkan loader offers %u.%u: update the "
-                  "Vulkan loader and the GPU driver",
-                  GPU_API_MAJOR(r->instance_api), GPU_API_MINOR(r->instance_api));
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                              .pApplicationName = "hemalith",
                              .applicationVersion = 1,
@@ -851,13 +861,17 @@ static void query_offer(const renderer *r, const render_opts *o, gpu_offer *off)
     VkFormatProperties lfp = {0};
     vkGetPhysicalDeviceFormatProperties(r->pd, VK_FORMAT_B4G4R4A4_UNORM_PACK16, &lfp);
     VkFormatFeatureFlags lneed = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
-                                 VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+                                 VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if (gpucaps_transfer_bits(gpucaps_device_api(r->props.apiVersion, r->instance_api),
+                              has_device_ext(r->pd, "VK_KHR_maintenance1")))
+        lneed |= VK_FORMAT_FEATURE_TRANSFER_DST_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
     VkImageFormatProperties lip = {0};
     off->light_4bit = (lfp.optimalTilingFeatures & lneed) == lneed &&
                       vkGetPhysicalDeviceImageFormatProperties(r->pd, VK_FORMAT_B4G4R4A4_UNORM_PACK16, VK_IMAGE_TYPE_3D,
                                                                VK_IMAGE_TILING_OPTIMAL,
                                                                VK_IMAGE_USAGE_SAMPLED_BIT |
-                                                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                                                   VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                                                                0, &lip) == VK_SUCCESS &&
                       lip.maxExtent.depth >= LIGHT_TEX;
     off->pipeline_cache = !o->pipeline_cache || o->pipeline_cache[0];
@@ -925,8 +939,9 @@ static void pick_device(renderer *r, const render_opts *o)
         vkGetPhysicalDeviceProperties(pds[i], &p);
         uint32_t fam = 0;
         if (!gpucaps_usable(p.apiVersion, r->instance_api)) {
-            log_info("GPU %s skipped: Vulkan %u.%u, and hemalith needs 1.2", p.deviceName, GPU_API_MAJOR(p.apiVersion),
-                     GPU_API_MINOR(p.apiVersion));
+            log_info("GPU %s skipped: Vulkan %u.%u, and hemalith needs %u.%u", p.deviceName,
+                     GPU_API_MAJOR(p.apiVersion), GPU_API_MINOR(p.apiVersion), GPU_API_MAJOR(GPU_API_MIN),
+                     GPU_API_MINOR(GPU_API_MIN));
             too_old++;
             continue;
         }
@@ -938,8 +953,10 @@ static void pick_device(renderer *r, const render_opts *o)
             best_score = score;
         }
     }
-    if (best < 0 && too_old == (int)n) log_fatal("no GPU offers Vulkan 1.2: update the GPU driver");
-    if (best < 0) log_fatal("no Vulkan 1.2 device can present to this window");
+    if (best < 0 && too_old == (int)n)
+        log_fatal("no GPU offers Vulkan %u.%u: update the GPU driver", GPU_API_MAJOR(GPU_API_MIN),
+                  GPU_API_MINOR(GPU_API_MIN));
+    if (best < 0) log_fatal("no Vulkan device can present to this window");
     r->pd = pds[best];
     mem_free(pds);
     find_queue(r, r->pd, &r->qfam);
@@ -955,6 +972,9 @@ static void pick_device(renderer *r, const render_opts *o)
     log_info("GPU: %s (%s; device %u.%u, instance %u.%u)", r->props.deviceName, r->api,
              GPU_API_MAJOR(r->props.apiVersion), GPU_API_MINOR(r->props.apiVersion), GPU_API_MAJOR(r->instance_api),
              GPU_API_MINOR(r->instance_api));
+    if (gpucaps_cap_clamped(r->api_cap, r->caps.device_api))
+        log_info("HM_VK_API=%u.%u is newer than this GPU and driver offer: using %u.%u", GPU_API_MAJOR(r->api_cap),
+                 GPU_API_MINOR(r->api_cap), GPU_API_MAJOR(r->caps.device_api), GPU_API_MINOR(r->caps.device_api));
     if (r->caps.disabled) {
         char off[160] = "";
         for (uint32_t b = 1; b & GPUCAP_ALL; b <<= 1) {
@@ -1860,16 +1880,12 @@ static void destroy_shadow(renderer *r)
     vkDestroyImageView(r->dev, r->shadow_view, r->ac);
     vkDestroyImage(r->dev, r->shadow_img, r->ac);
     vkFreeMemory(r->dev, r->shadow_mem, r->ac);
-    vkDestroyPipeline(r->dev, r->p_shadow, r->ac);
-    vkDestroyPipeline(r->dev, r->p_opaque_sh, r->ac);
-    vkDestroyPipeline(r->dev, r->p_cut_sh, r->ac);
-    vkDestroyPipeline(r->dev, r->p_trans_sh, r->ac);
     vkDestroyPipelineLayout(r->dev, r->sh_layout, r->ac);
     vkDestroyDescriptorSetLayout(r->dev, r->shadow_dsl, r->ac);
     vkDestroyRenderPass(r->dev, r->shadow_pass, r->ac);
 }
 
-static void create_pipelines(renderer *r)
+static void create_layouts(renderer *r)
 {
     /* 0: the block textures, 1: the light atlas. */
     VkDescriptorSetLayoutBinding b[2] = {{.binding = 0,
@@ -1893,7 +1909,12 @@ static void create_pipelines(renderer *r)
                                      .pPushConstantRanges = pcr};
     VK_CHECK(vkCreatePipelineLayout(r->dev, &pl, r->ac, &r->layout));
     create_shadow_layout(r);
+}
 
+/* The world pipelines: rebuilt when the light atlas changes size, since
+ * its size is a constant in them. */
+static void create_pipelines(renderer *r)
+{
     VkShaderModule bvs = make_module(r, SPV_BLOCK_VERT, sizeof SPV_BLOCK_VERT);
     VkShaderModule bfs = make_module(r, SPV_BLOCK_FRAG, sizeof SPV_BLOCK_FRAG);
     VkShaderModule evs = make_module(r, SPV_ENTITY_VERT, sizeof SPV_ENTITY_VERT);
@@ -2369,6 +2390,8 @@ static void create_font(renderer *r)
     vkUpdateDescriptorSets(r->dev, 1, &w, 0, NULL);
 }
 
+static void write_sets(renderer *r);
+
 static void create_texture(renderer *r)
 {
     VkFormat fmt = r->swap_srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
@@ -2446,6 +2469,12 @@ static void create_texture(renderer *r)
                                        .descriptorSetCount = 4,
                                        .pSetLayouts = layouts};
     VK_CHECK(vkAllocateDescriptorSets(r->dev, &dai, r->dsets));
+    write_sets(r);
+}
+
+/* Points the four sets at the block texture and the light atlas. */
+static void write_sets(renderer *r)
+{
     VkDescriptorImageInfo dii[4] = {{r->sampler, r->tex_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                                     {r->sampler_filtered, r->tex_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                                     {r->light_sampler, r->light_view, VK_IMAGE_LAYOUT_GENERAL},
@@ -2463,6 +2492,17 @@ static void create_texture(renderer *r)
                                       .pImageInfo = binding ? &dii[2 + (set >> 1)] : &dii[set & 1]};
     }
     vkUpdateDescriptorSets(r->dev, 8, w, 0, NULL);
+}
+
+static void destroy_pipelines(renderer *r)
+{
+    VkPipeline *all[] = {&r->p_opaque,      &r->p_cut,        &r->p_trans,       &r->p_glow,   &r->p_opaque_sh,
+                         &r->p_cut_sh,      &r->p_trans_sh,   &r->p_shadow,      &r->p_entity, &r->p_entity_trans,
+                         &r->p_entity_glow, &r->p_line_world, &r->p_line_screen, &r->p_star,   &r->p_sky};
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++) {
+        vkDestroyPipeline(r->dev, *all[i], r->ac);
+        *all[i] = VK_NULL_HANDLE;
+    }
 }
 
 /* ------------------------------------------------------------------ light */
@@ -2514,7 +2554,8 @@ static VkBufferImageCopy light_region_of(const renderer *r, uint32_t slot, VkDev
 
 /* The atlas, its reserved slots filled, and the free list. Image axes are
  * the texels' x, z, y: mesh_pidx's order, so a section copies as one box. */
-static void create_light(renderer *r)
+/* The atlas image for the current plan, its reserved slots filled. */
+static void create_light_image(renderer *r)
 {
     VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                             .imageType = VK_IMAGE_TYPE_3D,
@@ -2525,7 +2566,8 @@ static void create_light(renderer *r)
                             .arrayLayers = 1,
                             .samples = VK_SAMPLE_COUNT_1_BIT,
                             .tiling = VK_IMAGE_TILING_OPTIMAL,
-                            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                     VK_IMAGE_USAGE_SAMPLED_BIT, /* source: moved into a re-laid atlas */
                             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
     VK_CHECK(vkCreateImage(r->dev, &ii, r->ac, &r->light_img));
     VkMemoryRequirements req = {0};
@@ -2542,20 +2584,7 @@ static void create_light(renderer *r)
                                 .format = r->light_fmt,
                                 .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
     VK_CHECK(vkCreateImageView(r->dev, &vi, r->ac, &r->light_view));
-    /* Linear: light blends smoothly across a face, from the cell in front
-     * of each corner. Slots never bleed: coordinates stay inside them. */
-    VkSamplerCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-                              .magFilter = VK_FILTER_LINEAR,
-                              .minFilter = VK_FILTER_LINEAR,
-                              .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
-                              .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-                              .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-                              .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
-    VK_CHECK(vkCreateSampler(r->dev, &si, r->ac, &r->light_sampler));
-    /* Nearest: a face's corners sit on its front cell's edges, so every
-     * fragment inside it reads that one cell. */
-    si.magFilter = si.minFilter = VK_FILTER_NEAREST;
-    VK_CHECK(vkCreateSampler(r->dev, &si, r->ac, &r->light_sampler_flat));
+    r->light_bytes = req.size;
 
     VkDeviceSize slot_bytes = LIGHT_SLOT_BYTES(r->light_texel);
     gbuf st = {0};
@@ -2576,11 +2605,37 @@ static void create_light(renderer *r)
                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     one_shot_end(r, cmd);
     buffer_destroy(r, &st);
+}
+
+static void destroy_light_image(renderer *r)
+{
+    vkDestroyImageView(r->dev, r->light_view, r->ac);
+    vkDestroyImage(r->dev, r->light_img, r->ac);
+    vkFreeMemory(r->dev, r->light_mem, r->ac);
+}
+
+static void create_light(renderer *r)
+{
+    create_light_image(r);
+    /* Linear: light blends smoothly across a face, from the cell in front
+     * of each corner. Slots never bleed: coordinates stay inside them. */
+    VkSamplerCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+                              .magFilter = VK_FILTER_LINEAR,
+                              .minFilter = VK_FILTER_LINEAR,
+                              .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+                              .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                              .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                              .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
+    VK_CHECK(vkCreateSampler(r->dev, &si, r->ac, &r->light_sampler));
+    /* Nearest: a face's corners sit on its front cell's edges, so every
+     * fragment inside it reads that one cell. */
+    si.magFilter = si.minFilter = VK_FILTER_NEAREST;
+    VK_CHECK(vkCreateSampler(r->dev, &si, r->ac, &r->light_sampler_flat));
 
     /* Lowest slots on top, so the atlas fills from one corner. */
     r->light_stack = mem_alloc(mem_array_size(r->light_slots, sizeof *r->light_stack));
     for (uint32_t s = r->light_slots; s-- > LIGHT_SLOT_FIRST;) r->light_stack[r->light_stack_count++] = s;
-    uint32_t per_frame = (uint32_t)(LIGHT_STAGING / slot_bytes);
+    uint32_t per_frame = (uint32_t)(LIGHT_STAGING / LIGHT_SLOT_BYTES(r->light_texel));
     for (int i = 0; i < FRAMES; i++) {
         frame *f = &r->frames[i];
         buffer_create(r, &f->lstage, LIGHT_STAGING, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -2589,7 +2644,7 @@ static void create_light(renderer *r)
     }
     r->torch_insts = mem_alloc(mem_array_size(MAX_PROPS * TORCH_PARTS, sizeof *r->torch_insts));
     log_info("light atlas: %d x %d x %d slots, %.1f MB (%s)", r->light_n[0], r->light_n[1], r->light_n[2],
-             (double)req.size / (1024.0 * 1024.0), r->light_texel == 2 ? "4-bit" : "8-bit");
+             (double)r->light_bytes / (1024.0 * 1024.0), r->light_texel == 2 ? "4-bit" : "8-bit");
 }
 
 static uint32_t pack_cube_vertex(const int p[3], int face)
@@ -2988,7 +3043,94 @@ void renderer_bind_world(renderer *r, world *w)
     w->render_user = r;
     w->on_mesh_ready = on_mesh_ready;
     w->on_mesh_free = on_mesh_free;
+    /* A new world, maybe in mid-frame: light queued for the old one's
+     * sections, all freed, would land in a re-laid atlas's live slots. */
+    if (r->frame_active) r->frames[r->frame_index].lcopy_count = 0;
+    renderer_set_radius(r, w);
+}
+
+static VkOffset3D light_offset(uint32_t base)
+{
+    return (VkOffset3D){(int32_t)(base & 2047u), (int32_t)(base >> 11 & 2047u), (int32_t)(base >> 22)};
+}
+
+/* Moves every section's light into the atlas the new plan laid out,
+ * renumbered from the bottom so a smaller atlas still holds them. The
+ * device is idle, so the free list's pending slots are free already.
+ * Returns how many no longer fit and are lit as open sky. */
+static uint32_t light_relayout(renderer *r, const world *w, const int old_n[3])
+{
+    VkImage old_img = r->light_img;
+    VkImageView old_view = r->light_view;
+    VkDeviceMemory old_mem = r->light_mem;
+    create_light_image(r);
+    uint32_t next = LIGHT_SLOT_FIRST, lost = 0, n = 0, cap = 0;
+    VkImageCopy *cp = NULL;
+    /* Nearest first, so what a full atlas cannot hold is far away. Only
+     * the ring is meshed (world_set_radius dropped the rest). */
+    for (int i = 0; i < w->spiral_count; i++) {
+        column *c = world_column(w, w->center_cx + w->spiral[i][0], w->center_cz + w->spiral[i][1]);
+        for (int s = 0; c && s < SECTIONS; s++) {
+            section_mesh *m = &c->mesh[s];
+            if (m->light_slot < LIGHT_SLOT_FIRST) continue;
+            if (next == r->light_slots) {
+                m->light_slot = LIGHT_SLOT_SKY;
+                lost++;
+                continue;
+            }
+            if (n == cap) {
+                cap = cap ? cap * 2 : 256;
+                cp = mem_realloc(cp, mem_array_size(cap, sizeof *cp));
+            }
+            cp[n++] = (VkImageCopy){.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                    .srcOffset = light_offset(light_slot_base((int)m->light_slot, old_n)),
+                                    .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                    .dstOffset = light_offset(light_slot_base((int)next, r->light_n)),
+                                    .extent = {LIGHT_TEX, LIGHT_TEX, LIGHT_TEX}};
+            m->light_slot = next++;
+        }
+    }
+    if (n) {
+        VkCommandBuffer cmd = one_shot_begin(r);
+        memory_barrier(r, cmd, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        vkCmdCopyImage(cmd, old_img, VK_IMAGE_LAYOUT_GENERAL, r->light_img, VK_IMAGE_LAYOUT_GENERAL, n, cp);
+        memory_barrier(r, cmd, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        one_shot_end(r, cmd);
+    }
+    mem_free(cp);
+    vkDestroyImageView(r->dev, old_view, r->ac);
+    vkDestroyImage(r->dev, old_img, r->ac);
+    vkFreeMemory(r->dev, old_mem, r->ac);
+    r->light_stack = mem_realloc(r->light_stack, mem_array_size(r->light_slots, sizeof *r->light_stack));
+    r->light_stack_count = 0;
+    for (uint32_t s = r->light_slots; s-- > next;) r->light_stack[r->light_stack_count++] = s;
+    r->light_free_count = 0;
+    r->light_full_warned = 0;
+    r->light_peak = next;
+    return lost;
+}
+
+void renderer_set_radius(renderer *r, const world *w)
+{
+    if (w->radius == r->radius) return;
     r->radius = w->radius;
+    int old_n[3] = {r->light_n[0], r->light_n[1], r->light_n[2]};
+    light_plan(r);
+    if (!memcmp(old_n, r->light_n, sizeof old_n)) return;
+    /* The atlas's size is in the pipelines, and frames in flight read
+     * it: one stall, only when the size steps. */
+    double t0 = os_now();
+    VK_CHECK(vkDeviceWaitIdle(r->dev));
+    uint32_t lost = light_relayout(r, w, old_n);
+    write_sets(r);
+    destroy_pipelines(r);
+    create_pipelines(r);
+    log_info("render distance %d: light atlas %d x %d x %d slots, %.1f MB, rebuilt in %.1f ms", r->radius,
+             r->light_n[0], r->light_n[1], r->light_n[2], (double)r->light_bytes / (1024.0 * 1024.0),
+             (os_now() - t0) * 1000.0);
+    if (lost) log_warn("light atlas: %u sections did not fit the smaller atlas and are lit as open sky", lost);
 }
 
 /* ----------------------------------------------------------------- public */
@@ -3030,6 +3172,7 @@ renderer *renderer_create(SDL_Window *win, const render_opts *o)
     void *cache = create_pipeline_cache(r, o, &cache_size);
     double t0 = os_now();
     light_plan(r);
+    create_layouts(r);
     create_pipelines(r);
     create_ui_pipeline(r);
     log_info("pipelines built in %.1f ms (%s)", (os_now() - t0) * 1000.0,
@@ -3078,9 +3221,7 @@ void renderer_destroy(renderer *r)
     log_info("light atlas: %u of %u slots used at most", r->light_peak, r->light_slots);
     vkDestroySampler(r->dev, r->light_sampler, r->ac);
     vkDestroySampler(r->dev, r->light_sampler_flat, r->ac);
-    vkDestroyImageView(r->dev, r->light_view, r->ac);
-    vkDestroyImage(r->dev, r->light_img, r->ac);
-    vkFreeMemory(r->dev, r->light_mem, r->ac);
+    destroy_light_image(r);
     mem_free(r->light_stack);
     mem_free(r->light_frees);
     mem_free(r->torch_insts);
@@ -3111,18 +3252,8 @@ void renderer_destroy(renderer *r)
     vkDestroyDescriptorSetLayout(r->dev, r->post_dsl, r->ac);
     vkDestroySampler(r->dev, r->sampler_linear, r->ac);
     vkDestroyDescriptorSetLayout(r->dev, r->ui_dsl, r->ac);
-    vkDestroyPipeline(r->dev, r->p_opaque, r->ac);
-    vkDestroyPipeline(r->dev, r->p_cut, r->ac);
-    vkDestroyPipeline(r->dev, r->p_trans, r->ac);
-    vkDestroyPipeline(r->dev, r->p_entity, r->ac);
-    vkDestroyPipeline(r->dev, r->p_entity_trans, r->ac);
-    vkDestroyPipeline(r->dev, r->p_glow, r->ac);
-    vkDestroyPipeline(r->dev, r->p_entity_glow, r->ac);
-    vkDestroyPipeline(r->dev, r->p_line_world, r->ac);
-    vkDestroyPipeline(r->dev, r->p_star, r->ac);
-    vkDestroyPipeline(r->dev, r->p_sky, r->ac);
+    destroy_pipelines(r);
     buffer_destroy(r, &r->stars);
-    vkDestroyPipeline(r->dev, r->p_line_screen, r->ac);
     destroy_shadow(r);
     vkDestroyPipelineLayout(r->dev, r->layout, r->ac);
     vkDestroyDescriptorSetLayout(r->dev, r->dsl, r->ac);

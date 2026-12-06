@@ -465,10 +465,10 @@ static void unload_column(world *w, column *c)
     column_free(c);
 }
 
-/* A column leaving the ring that an anchor still needs moves to the far
- * table: its meshes go back to the renderer, and mesh jobs still out for
- * it are dropped as stale when they finish. */
-static void move_far(world *w, column *c)
+/* Gives a column's meshes back to the renderer; mesh jobs still out for
+ * it are dropped as stale when they finish, and it meshes again once in
+ * range. */
+static void drop_meshes(world *w, column *c)
 {
     for (int s = 0; s < SECTIONS; s++) {
         if (mesh_held(&c->mesh[s]) && w->on_mesh_free) w->on_mesh_free(w->render_user, &c->mesh[s]);
@@ -476,6 +476,13 @@ static void move_far(world *w, column *c)
         c->meshing[s] = 0;
         c->dirty[s] = 1;
     }
+}
+
+/* A column leaving the ring that an anchor still needs moves to the far
+ * table, without its meshes. */
+static void move_far(world *w, column *c)
+{
+    drop_meshes(w, c);
     w->grid[slot_of(w, c->cx, c->cz)] = NULL;
     far_insert(w, c);
 }
@@ -893,25 +900,20 @@ static int cmp_dist(const void *a, const void *b)
     return (da > db) - (da < db);
 }
 
-void world_init(world *w, uint32_t seed, int radius, jobs *js, struct save_db *db)
+/* The ring grid's side for a radius: kept columns reach radius + 2 each
+ * way, and a power of two makes the slot lookup a mask. */
+static int grid_side(int radius)
 {
-    memset(w, 0, sizeof *w);
-    w->seed = seed;
-    w->radius = clampi(radius, 2, 32);
-    /* Kept columns reach radius + 2 each way; a power-of-two ring makes the
-     * slot lookup a mask. */
-    w->grid_w = 1;
-    while (w->grid_w < 2 * (w->radius + 2) + 1) w->grid_w <<= 1;
-    w->grid_mask = w->grid_w - 1;
-    w->grid = mem_calloc((size_t)w->grid_w * (size_t)w->grid_w, sizeof(column *));
-    w->jobs = js;
-    int workers = jobs_worker_count(js);
-    w->max_gen_in_flight = workers ? 8 * workers : 1;
-    w->max_mesh_in_flight = workers ? 16 * workers : 1;
-    w->eye_sy = SEA_LEVEL / SECTION_H;
-    w->db = db;
+    int n = 1;
+    while (n < 2 * (radius + 2) + 1) n <<= 1;
+    return n;
+}
 
+/* The load ring's offsets, nearest first. */
+static void build_spiral(world *w)
+{
     int r = w->radius + 1;
+    mem_free(w->spiral);
     w->spiral = mem_alloc(mem_array_size((size_t)(2 * r + 1) * (size_t)(2 * r + 1), sizeof *w->spiral));
     w->spiral_count = 0;
     for (int dz = -r; dz <= r; dz++)
@@ -922,6 +924,23 @@ void world_init(world *w, uint32_t seed, int radius, jobs *js, struct save_db *d
                 w->spiral_count++;
             }
     qsort(w->spiral, (size_t)w->spiral_count, sizeof *w->spiral, cmp_dist);
+}
+
+void world_init(world *w, uint32_t seed, int radius, jobs *js, struct save_db *db)
+{
+    memset(w, 0, sizeof *w);
+    w->seed = seed;
+    w->radius = clampi(radius, 2, 32);
+    w->grid_w = grid_side(w->radius);
+    w->grid_mask = w->grid_w - 1;
+    w->grid = mem_calloc((size_t)w->grid_w * (size_t)w->grid_w, sizeof(column *));
+    w->jobs = js;
+    int workers = jobs_worker_count(js);
+    w->max_gen_in_flight = workers ? 8 * workers : 1;
+    w->max_mesh_in_flight = workers ? 16 * workers : 1;
+    w->eye_sy = SEA_LEVEL / SECTION_H;
+    w->db = db;
+    build_spiral(w);
 }
 
 /* Moves the streaming centre and unloads columns that fell out of range. */
@@ -973,6 +992,53 @@ static void stream_far(world *w)
                     far_insert(w, c);
                     start_load(w, c);
                 }
+}
+
+void world_set_radius(world *w, int radius)
+{
+    radius = clampi(radius, 2, 32);
+    if (radius == w->radius) return;
+    w->radius = radius;
+    build_spiral(w);
+    w->gen_cursor = 0;
+    w->sched_pending = 1;
+    /* Columns past the new ring go as they would when walking away; those
+     * kept past the mesh radius give their meshes back, which are no
+     * longer drawn, and mesh again when they come into range. */
+    if (w->have_center)
+        for (int i = 0; i < w->grid_w * w->grid_w; i++) {
+            column *c = w->grid[i];
+            if (!c) continue;
+            int dx = c->cx - w->center_cx, dz = c->cz - w->center_cz;
+            if (in_ring(dx, dz, w->radius, 1)) {
+                if (dx * dx + dz * dz > radius * radius) drop_meshes(w, c);
+                continue;
+            }
+            if (anchor_wants(w, c->cx, c->cz, 0)) move_far(w, c);
+            else unload_column(w, c);
+        }
+    int side = grid_side(radius);
+    if (side == w->grid_w) return;
+    column **old = w->grid;
+    int old_n = w->grid_w * w->grid_w;
+    w->grid_w = side;
+    w->grid_mask = side - 1;
+    w->grid = mem_calloc((size_t)side * (size_t)side, sizeof(column *));
+    for (int i = 0; i < old_n; i++) {
+        column *c = old[i];
+        if (!c) continue;
+        /* Everything kept is within radius + 2 and gets a slot of its own;
+         * only a load still running for a column already let go can
+         * collide, and the far table holds it until gen_done frees it. */
+        column **slot = &w->grid[slot_of(w, c->cx, c->cz)];
+        if (!*slot) *slot = c;
+        else if (c->want_unload) far_insert(w, c);
+        else {
+            far_insert(w, *slot);
+            *slot = c;
+        }
+    }
+    mem_free(old);
 }
 
 void world_update(world *w, double px, double py, double pz)

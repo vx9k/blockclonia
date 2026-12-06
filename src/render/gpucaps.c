@@ -55,12 +55,19 @@ int gpucaps_parse_api(const char *s, uint32_t *out)
 {
     if (!s) return 0;
     while (isspace((unsigned char)*s)) s++;
-    if (s[0] != '1' || s[1] != '.' || s[2] < '2' || s[2] > '4') return 0;
+    if (s[0] != '1' || s[1] != '.' || s[2] < '0' || s[2] > '4') return 0;
     const char *e = s + 3;
     while (isspace((unsigned char)*e)) e++;
     if (*e) return 0;
     *out = GPU_API(1, s[2] - '0');
     return 1;
+}
+
+int gpucaps_cap_clamped(uint32_t cap, uint32_t device_api) { return cap && strip_patch(cap) > strip_patch(device_api); }
+
+int gpucaps_transfer_bits(uint32_t device_api, int khr_maintenance1)
+{
+    return strip_patch(device_api) >= GPU_API(1, 1) || khr_maintenance1;
 }
 
 const char *gpucaps_name(uint32_t bit)
@@ -174,8 +181,10 @@ static uint32_t offered(const gpu_offer *o, uint32_t api, gpu_choice *c)
     if (o->present_relaxed) m |= GPUCAP_RELAXED;
     if (o->light_4bit) m |= GPUCAP_LIGHT4;
     /* The shadow sampler is written into its descriptor set, which a
-     * portability driver may only allow for immutable samplers. */
-    if (o->shadow_depth && (!q.portability || o->mutable_comparison_samplers)) m |= GPUCAP_SHADOW;
+     * portability driver may only allow for immutable samplers; one whose
+     * features could not be asked is taken not to. */
+    if (o->shadow_depth && (!o->portability_subset || (q.portability && o->mutable_comparison_samplers)))
+        m |= GPUCAP_SHADOW;
     return m;
 }
 

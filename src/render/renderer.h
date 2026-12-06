@@ -3,12 +3,13 @@
  * constants instead of uniform buffers, reversed-Z depth, no discard, CPU
  * frustum culling, fog.
  *
- * The baseline is Vulkan 1.2 with no optional features, whose timeline
- * semaphore paces the frames. Where the device offers more, it is used
- * (gpucaps.h decides): multi-draw indirect (all terrain in one call per
- * pool block and pass), 1.3 dynamic rendering and synchronization2, a
- * pipeline cache kept on disk, anisotropic filtering, 1.4 host image
- * copies, VK_EXT_memory_budget and GPU timestamps. HM_VK_API and
+ * The baseline is Vulkan 1.0 with no optional features: render passes, a
+ * fence per frame slot and 1.0 barriers. Where the device offers more, it
+ * is used (gpucaps.h decides): multi-draw indirect (all terrain in one
+ * call per pool block and pass), timeline semaphores, dynamic rendering
+ * and synchronization2, a pipeline cache kept on disk, anisotropic
+ * filtering, 1.4 host image copies, VK_EXT_memory_budget and GPU
+ * timestamps. HM_VK_API and
  * HM_VK_DISABLE turn them off for testing the fallbacks. */
 #ifndef HM_RENDERER_H
 #define HM_RENDERER_H
@@ -109,6 +110,10 @@ void renderer_destroy(renderer *r);
 
 /* Installs the mesh upload/free hooks on the world. */
 void renderer_bind_world(renderer *r, world *w);
+/* Follows a world_set_radius between frames: fog, culling and, when its
+ * size steps, the light atlas (moved over with every section's light)
+ * and the pipelines built around it. */
+void renderer_set_radius(renderer *r, const world *w);
 
 /* Waits for the frame slot and acquires an image. Returns 0 when the frame
  * should be skipped (minimised window, swapchain rebuilt). Mesh uploads

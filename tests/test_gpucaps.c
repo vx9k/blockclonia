@@ -47,20 +47,29 @@ static void test_versions(void)
     /* Device: min(device, instance). */
     CHECK(gpucaps_device_api(GPU_API(1, 4) | 363u, GPU_API(1, 2)) == GPU_API(1, 2));
     CHECK(gpucaps_device_api(GPU_API(1, 2) | 255u, GPU_API(1, 4)) == GPU_API(1, 2));
-    /* The floor: 1.2 on both sides, whatever the patch level. */
-    CHECK(gpucaps_usable(GPU_API(1, 2), GPU_API(1, 2)));
+    /* The floor is 1.0: old drivers and loaders run too. */
+    CHECK(GPU_API_MIN == GPU_API(1, 0));
     CHECK(gpucaps_usable(GPU_API(1, 4) | 363u, GPU_API(1, 3) | 275u));
-    CHECK(gpucaps_usable(GPU_API(1, 2) | 255u, GPU_API(1, 4)));
-    CHECK(!gpucaps_usable(GPU_API(1, 1) | 128u, GPU_API(1, 4))); /* an old driver */
-    CHECK(!gpucaps_usable(GPU_API(1, 4), GPU_API(1, 1) | 121u)); /* an old loader */
-    CHECK(!gpucaps_usable(GPU_API(1, 4), gpucaps_instance_api(0, GPU_API(1, 4), 0))); /* a 1.0 loader */
-    CHECK(!gpucaps_usable(GPU_API(1, 0), GPU_API(1, 0)));
+    CHECK(gpucaps_usable(GPU_API(1, 1) | 128u, GPU_API(1, 4))); /* an old driver */
+    CHECK(gpucaps_usable(GPU_API(1, 4), GPU_API(1, 1) | 121u)); /* an old loader */
+    CHECK(gpucaps_usable(GPU_API(1, 4), gpucaps_instance_api(0, GPU_API(1, 4), 0))); /* a 1.0 loader */
+    CHECK(gpucaps_usable(GPU_API(1, 0) | 68u, GPU_API(1, 0))); /* Android 2021 */
+
+    /* A cap above the device is clamped to it, and said so. */
+    CHECK(gpucaps_cap_clamped(GPU_API(1, 4), GPU_API(1, 3) | 275u));
+    CHECK(!gpucaps_cap_clamped(GPU_API(1, 3), GPU_API(1, 3) | 275u));
+    CHECK(!gpucaps_cap_clamped(GPU_API(1, 1), GPU_API(1, 4)) && !gpucaps_cap_clamped(0, GPU_API(1, 0)));
+
+    /* Format transfer bits: reported from 1.1 or with maintenance1, implied
+     * on a bare 1.0 driver. */
+    CHECK(gpucaps_transfer_bits(GPU_API(1, 1), 0) && gpucaps_transfer_bits(GPU_API(1, 4) | 363u, 0));
+    CHECK(gpucaps_transfer_bits(GPU_API(1, 0), 1) && !gpucaps_transfer_bits(GPU_API(1, 0) | 68u, 0));
     CHECK(GPU_API_MAJOR(GPU_API(1, 3) | 275u) == 1 && GPU_API_MINOR(GPU_API(1, 3) | 275u) == 3);
 }
 
 /* The renderer's sequence: instance from the loader, the headers and
  * HM_VK_API, then the device's offer, here one with no optional features.
- * Returns 0 where the renderer refuses the device as older than 1.2. */
+ * Returns 0 where the renderer would refuse the device. */
 static uint32_t renderer_api(uint32_t loader, uint32_t headers, const char *env, uint32_t device, char *s, size_t n)
 {
     uint32_t cap = 0;
@@ -89,12 +98,13 @@ static void test_renderer_versions(void)
     CHECK(strcmp(s, "Vulkan 1.2") == 0);
     CHECK(renderer_api(v14, v14, "1.2", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 2));
     CHECK(strcmp(s, "Vulkan 1.2") == 0);
-    /* Refused: a 1.0 loader (no vkEnumerateInstanceVersion), a 1.1 driver. */
-    CHECK(renderer_api(0, v14, NULL, GPU_API(1, 4), s, sizeof s) == 0);
-    CHECK(renderer_api(v14, v14, NULL, GPU_API(1, 1) | 128u, s, sizeof s) == 0);
-    /* HM_VK_API below the floor, or malformed, caps nothing. */
-    CHECK(renderer_api(v14, v14, "1.0", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 4));
-    CHECK(renderer_api(v14, v14, "1.1", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 4));
+    /* Run since the 1.0 floor: a 1.0 loader (no vkEnumerateInstanceVersion), a 1.1 driver. */
+    CHECK(renderer_api(0, v14, NULL, GPU_API(1, 4), s, sizeof s) == GPU_API(1, 0));
+    CHECK(strcmp(s, "Vulkan 1.0") == 0);
+    CHECK(renderer_api(v14, v14, NULL, GPU_API(1, 1) | 128u, s, sizeof s) == GPU_API(1, 1));
+    /* HM_VK_API caps down to 1.0; malformed, it caps nothing. */
+    CHECK(renderer_api(v14, v14, "1.0", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 0));
+    CHECK(renderer_api(v14, v14, "1.1", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 1));
     CHECK(renderer_api(v14, v14, "1.5", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 4));
     CHECK(renderer_api(v14, v14, "", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 4));
 }
@@ -108,7 +118,10 @@ static void test_parse_api(void)
     v = 7;
     CHECK(!gpucaps_parse_api("1.5", &v) && v == 7);
     CHECK(!gpucaps_parse_api("2.0", &v));
-    CHECK(!gpucaps_parse_api("1.0", &v) && !gpucaps_parse_api("1.1", &v) && v == 7); /* below the floor */
+    CHECK(!gpucaps_parse_api("0.9", &v) && !gpucaps_parse_api("1.10", &v) && v == 7);
+    CHECK(gpucaps_parse_api("1.0", &v) && v == GPU_API(1, 0));
+    CHECK(gpucaps_parse_api("1.1", &v) && v == GPU_API(1, 1));
+    v = 7;
     CHECK(!gpucaps_parse_api("1.", &v));
     CHECK(!gpucaps_parse_api("1.2x", &v));
     CHECK(!gpucaps_parse_api("", &v));
@@ -175,10 +188,31 @@ static void test_choose_versions(void)
     uint32_t always = GPUCAP_MDI | GPUCAP_ANISO | GPUCAP_TIMESTAMPS | GPUCAP_PCACHE | GPUCAP_RELAXED | GPUCAP_BUDGET |
                       GPUCAP_LIGHT4 | GPUCAP_SHADOW | GPUCAP_TIMELINE | GPUCAP_HOSTRESET;
 
-    /* Below the floor nothing is offered (the renderer refuses it). */
+    uint32_t base = GPUCAP_MDI | GPUCAP_ANISO | GPUCAP_TIMESTAMPS | GPUCAP_PCACHE | GPUCAP_RELAXED | GPUCAP_BUDGET |
+                    GPUCAP_LIGHT4 | GPUCAP_SHADOW;
+
+    /* 1.1: synchronization2 through its extension; dynamic rendering only
+     * with its two dependencies listed, and the fence and command-buffer
+     * reset paths unless timeline and host reset have their extensions. */
     o.instance_api = GPU_API(1, 1);
     gpucaps_choose(&o, 0, &c);
-    CHECK(c.device_api == GPU_API(1, 1) && c.enabled == 0);
+    CHECK(c.device_api == GPU_API(1, 1) && c.enabled == (base | GPUCAP_SYNC2) && c.sync2_khr && !c.props2_khr);
+    o.khr_create_renderpass2 = o.khr_depth_stencil_resolve = 1;
+    o.khr_timeline_semaphore = o.ext_host_query_reset = 1;
+    gpucaps_choose(&o, 0, &c);
+    CHECK(c.enabled == (always | GPUCAP_SYNC2 | GPUCAP_DYNREND));
+    CHECK(c.dynrend_khr && c.dynrend_deps && c.timeline_khr && c.hostreset_ext);
+
+    /* 1.0 with properties2: the same through extensions, never dynamic
+     * rendering; a bare 1.0 instance gets only the 1.0 features, and no
+     * budget, which is read through properties2. */
+    o.instance_api = GPU_API(1, 0);
+    o.khr_props2 = 1;
+    gpucaps_choose(&o, 0, &c);
+    CHECK(c.enabled == (always | GPUCAP_SYNC2) && c.props2_khr && c.timeline_khr && !c.dynrend_khr);
+    o.khr_props2 = 0;
+    gpucaps_choose(&o, 0, &c);
+    CHECK(c.enabled == (base & ~GPUCAP_BUDGET) && !c.sync2_khr && !c.timeline_khr);
 
     /* 1.2: sync2 and dynamic rendering through the KHR extensions. */
     o.instance_api = GPU_API(1, 2);
@@ -293,6 +327,42 @@ static void test_portability(void)
     o.portability_subset = 0;
     gpucaps_choose(&o, 0, &c);
     CHECK(c.enabled & GPUCAP_SHADOW);
+}
+
+/* A portability driver whose features could not be asked (a 1.0 device
+ * without properties2) may forbid mutable comparison samplers: no sun
+ * shadows, rather than a spec violation (Android 2021 profile, #140). */
+static void test_portability_unqueried(void)
+{
+    gpu_offer o = full_offer();
+    o.instance_api = GPU_API(1, 4);
+    o.device_api = GPU_API(1, 0) | 68u;
+    o.portability_subset = 1;
+    o.mutable_comparison_samplers = 0;
+    gpu_choice c = {0};
+    gpucaps_choose(&o, 0, &c);
+    CHECK(!(c.enabled & GPUCAP_SHADOW) && (c.enabled & GPUCAP_LIGHT4));
+    /* Asked through properties2 and allowed: shadows again. */
+    o.khr_props2 = 1;
+    o.mutable_comparison_samplers = 1;
+    gpucaps_choose(&o, 0, &c);
+    CHECK(c.enabled & GPUCAP_SHADOW);
+}
+
+/* A 1.0 device under a newer instance is asked through properties2 (the
+ * renderer enables it wherever listed): the core
+ * vkGetPhysicalDeviceFeatures2 is not valid for a 1.0 device. */
+static void test_props2_instance(void)
+{
+    gpu_offer o = full_offer();
+    o.device_api = GPU_API(1, 0) | 68u; /* a 1.4 instance */
+    o.khr_props2 = 1;
+    gpu_query q = {0};
+    gpucaps_query_plan(&o, &q);
+    CHECK(q.features2 == GPU_QUERY_KHR);
+    gpu_choice c = {0};
+    gpucaps_choose(&o, 0, &c);
+    CHECK(c.props2_khr && (c.enabled & GPUCAP_BUDGET));
 }
 
 /* Which feature structures may be chained, per version and extension. */
@@ -563,6 +633,8 @@ void test_gpucaps_all(void)
     test_dependencies();
     test_portability();
     test_query_plan();
+    test_portability_unqueried();
+    test_props2_instance();
     test_choose_core_names();
     test_timeline_hostreset();
     test_overrides();
