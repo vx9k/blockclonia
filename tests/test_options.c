@@ -200,7 +200,8 @@ static void test_values_stored(void)
 
     CHECK(RUN("--no-save", "--no-vsync", "--play", "--debug") == OPTIONS_RUN);
     CHECK(g_run.o.world_dir == NULL && g_run.o.world_given);
-    CHECK(g_run.o.vsync == 0 && g_run.o.no_vsync && g_run.o.play && g_run.o.debug);
+    CHECK(g_run.o.vsync == 0 && g_run.o.no_vsync && g_run.o.play && g_run.o.debug && !g_run.o.muscles);
+    CHECK(RUN("--play", "--muscles") == OPTIONS_RUN && g_run.o.muscles);
 
     CHECK(RUN("--world", "/tmp/w", "--screen", "settings", "--name", "Alice") == OPTIONS_RUN);
     CHECK(strcmp(g_run.o.world_dir, "/tmp/w") == 0 && g_run.o.world_given);

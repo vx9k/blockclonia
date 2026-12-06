@@ -155,6 +155,7 @@ texture and sound is generated at start-up, and all memory comes from
 | F2 | Screenshot (`screenshot.png`) |
 | F11 | Fullscreen on or off |
 | F3 | Debug overlay |
+| F4 | Muscle view: every figure drawn as its muscles, green to red by the strength each has left; again for how hard each is working; again to turn it off |
 | F5 | Camera: first person, behind, in front (and, with F3 on, a free camera: WASD, Space/Shift, Ctrl for speed) |
 | V | Look over the other shoulder (camera behind) |
 | K (with F3 on) | Debug health menu: trigger any injury, or heal; on the nearest NPC within 5 m, if there is one |
@@ -650,7 +651,7 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
             [--threads N] [--pool-mb N] [--gpu N] [--world DIR | --no-save]
             [--config FILE] [--validate] [--no-sound]
             [--play] [--screen title|worlds|backups|create|multiplayer|pause|settings|controls|debug-health|inventory]
-            [--debug] [--camera first|back|front|free] [--pose stand|crouch|sit|back|side|front|kneel|crawl|prone] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--npcs LIST] [--figures LIST] [--hurt LIST]
+            [--debug] [--muscles] [--camera first|back|front|free] [--pose stand|crouch|sit|back|side|front|kneel|crawl|prone] [--time HH] [--mode NAME] [--give LIST] [--mobs LIST] [--npcs LIST] [--figures LIST] [--hurt LIST]
             [--frames N] [--screenshot F] [--look YAW,PITCH] [--spawn X,Z]
             [--demo] [--health-panel] [--bench] [--sound-render DIR] [--mem-stats]
             [--host [--port N] [--client-server] | --join ADDR[:PORT]] [--name NAME]
@@ -658,7 +659,7 @@ blockclonia [--seed N] [--radius 2-32] [--size WxH] [--no-vsync]
 ```
 
 - `--play` skips the menus and plays the default world; `--screen` opens a menu at start and
-  `--debug` turns F3 on. `--camera back` (or `front`, or `free`) starts in
+  `--debug` turns F3 on, `--muscles` the F4 muscle view. `--camera back` (or `front`, or `free`) starts in
   that view, as if F5 had been pressed. `--pose sit` starts you sitting
   down (as if C had been pressed), `--pose kneel`, `crawl` or `prone`
   starts you that far down (as if X had been pressed), and `--pose crouch`

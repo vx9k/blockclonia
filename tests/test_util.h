@@ -144,6 +144,7 @@ void test_npc_all(void);
 void test_skeleton_all(void);
 void test_ragdoll_all(void);
 void test_muscle_all(void);
+void test_muscle_view_all(void);
 void test_limp_all(void);
 void test_avatar_all(void);
 void test_blood_all(void);
