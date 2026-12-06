@@ -326,7 +326,7 @@ static void test_give_up_line(void)
     ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 4096);
     ui u;
     float lo = 0.0f, hi = 0.0f;
-    const uint32_t hint = ui_rgba(120, 120, 135, 150), count = ui_rgba(200, 120, 120, 220);
+    const uint32_t hint = ui_rgba(130, 124, 124, 150), count = ui_rgba(200, 120, 120, 220);
 
     ui_begin(&u, mem, 4096, 1280, 720);
     hud_draw(&u, h, &s); /* not marked dying by the game: no line */
@@ -496,8 +496,8 @@ static int panel_click(ui *u, ui_vertex *mem, int max_quads, const health *h, fl
 
 /* The device's colours, as hud.c draws them. */
 #define T_PHOS ui_rgba(109, 255, 155, 255)
-#define T_PLATE ui_rgba(53, 59, 42, 255)
-#define T_BONE ui_rgba(236, 228, 200, 255)
+#define T_PLATE ui_rgba(56, 52, 51, 255)
+#define T_BONE ui_rgba(236, 231, 227, 255)
 #define T_CHARGE ui_rgba(227, 178, 60, 255)
 
 /* Fills (not glyphs) of colour c, whatever their alpha. */

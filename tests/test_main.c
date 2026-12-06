@@ -2229,10 +2229,44 @@ static void test_menu_backups(void)
 
 /* The world screens: choosing, scrolling, typing a name and confirming a
  * delete, all from the keyboard. */
-/* The title's logo spells HEMALITH in two colours, split where the name
- * is: HEMA (blood) and LITH (stone). */
-static void test_menu_logo(void)
+/* WCAG 2.2 relative luminance of a packed colour, its alpha ignored. */
+static double luminance(uint32_t c)
 {
+    double l = 0.0;
+    static const double W[3] = {0.2126, 0.7152, 0.0722};
+    for (int i = 0; i < 3; i++) {
+        double v = (double)((c >> (8 * i)) & 255u) / 255.0;
+        l += W[i] * (v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4));
+    }
+    return l;
+}
+
+static double contrast(uint32_t a, uint32_t b)
+{
+    double la = luminance(a), lb = luminance(b);
+    return (fmax(la, lb) + 0.05) / (fmin(la, lb) + 0.05);
+}
+
+/* The quads drawn in colour c, whatever their alpha. */
+static int quads_rgb(const ui *u, uint32_t c)
+{
+    int n = 0;
+    for (int q = 0; q < u->quads; q++) n += ((u->v[(size_t)q * 4].rgba ^ c) & 0xFFFFFFu) == 0;
+    return n;
+}
+
+/* The red and grey palette: every colour text is drawn in reads at WCAG
+ * AA (4.5:1) on the panels and fills it sits on, and the title's logo is
+ * HEMA in the accent red and LITH in stone grey, split where the name is:
+ * hema, blood; lith, stone. */
+static void test_menu_palette(void)
+{
+    const uint32_t text[4] = {C_TEXT, C_DIM, C_ACCENT, C_STONE};
+    const uint32_t under[4] = {C_PANEL, C_FILL, C_FILL_HOT, C_FILL_RED};
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) CHECK(contrast(text[i], under[j]) >= 4.5);
+    CHECK(contrast(C_ACCENT, C_ART) < 1.5); /* the accent is a red, a shade off the alarm red */
+
     ui_vertex *mem = mem_alloc(sizeof(ui_vertex) * 4 * 8192);
     ui u = {0};
     settings s = {0};
@@ -2242,20 +2276,42 @@ static void test_menu_logo(void)
     menu_open(&m, SCREEN_TITLE);
     menu_input idle = {.mx = -1, .my = -1, .dt = 1.0f / 60.0f};
     menu_run(&m, &u, mem, &s, &idle, 120);
-    float split = 0.0f, last = 0.0f;
-    int first = 0, second = 0;
+    int red = 0, stone = 0;
+    float red_right = 0.0f, stone_left = 1e9f;
     for (int q = 0; q < u.quads; q++) {
         const ui_vertex *v = u.v + (size_t)q * 4;
-        if (v[0].u == v[1].u || v[2].y - v[0].y < 30.0f || (v[0].rgba >> 24) < 250u) continue; /* logo glyphs */
-        if (v[0].rgba == C_HEAD) {
-            first++;
-            split = fmaxf(split, v[0].x);
-        } else {
-            second++;
-            last = fmaxf(last, v[0].x);
+        if (v[0].u == v[1].u || v[2].y - v[0].y < 30.0f) continue; /* not a logo-sized glyph */
+        if (v[0].rgba == C_ACCENT) {
+            red++;
+            red_right = fmaxf(red_right, v[0].x);
+        } else if (v[0].rgba == C_STONE) {
+            stone++;
+            stone_left = fminf(stone_left, v[0].x);
         }
     }
-    CHECK(first == 4 && second == 4 && split < last);
+    CHECK(red == 4 && stone == 4 && red_right < stone_left); /* HEMA, then LITH */
+
+    /* Red marks what is under the mouse or selected, and nothing on the
+     * title is drawn in the monitor green the interface used before. */
+    CHECK(quads_rgb(&u, C_ECG) == 0 && quads_rgb(&u, C_ACCENT) > 4);
+    menu_input over = idle;
+    over.mx = 80.0f; /* over the first button, Play */
+    for (int y = 0; y < 720 && quads_rgb(&u, C_FILL_RED) == 0; y += 4) {
+        over.my = (float)y / 2.0f;
+        menu_run(&m, &u, mem, &s, &over, 40);
+    }
+    CHECK(quads_rgb(&u, C_FILL_RED) > 0);
+    menu_open(&m, SCREEN_SETTINGS);
+    menu_run(&m, &u, mem, &s, &idle, 40);
+    CHECK(quads_rgb(&u, C_FILL_RED) > 0 && quads_rgb(&u, C_ECG) == 0);
+    /* The key caps on the controls screen and the focused field on the
+     * Multiplayer screen are red too. */
+    static const int SCREENS[2] = {SCREEN_CONTROLS, SCREEN_MULTIPLAYER};
+    for (int i = 0; i < 2; i++) {
+        menu_open(&m, SCREENS[i]);
+        menu_run(&m, &u, mem, &s, &idle, 40);
+        CHECK(quads_rgb(&u, C_ACCENT) > 0 && quads_rgb(&u, C_ECG) == 0);
+    }
     mem_free(mem);
 }
 
@@ -2592,7 +2648,7 @@ static const test_suite SUITES[] = {
     SUITE(test_survival),
     SUITE(test_ui),
     SUITE(test_settings),
-    SUITE(test_menu_logo),
+    SUITE(test_menu_palette),
     SUITE(test_menu_worlds),
     SUITE(test_menu_backups),
     SUITE(test_mem),
