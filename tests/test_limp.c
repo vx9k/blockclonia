@@ -501,6 +501,142 @@ static void test_limp_rhythm(void)
     CHECK(down < 0.0f && down >= lo[2] - 0.01f && down < -40.0f);
 }
 
+/* Where every bone is relative to the pelvis, from the ragdoll. */
+static void bones_of(const limp *l, double out[SK_BONES][3])
+{
+    float rot[SK_BONES][4] = {{0}};
+    ragdoll_bones(l->rd, out, rot);
+    for (int b = SK_BONES - 1; b >= 0; b--)
+        for (int k = 0; k < 3; k++) out[b][k] -= out[SK_PELVIS][k];
+}
+
+/* A blow lands on the part it struck: the head, either arm or either leg
+ * moves furthest the way it was pushed of all five. */
+static void test_limp_blow_parts(void)
+{
+    static const struct {
+        int part, bone;
+    } at[] = {{BP_HEAD, SK_HEAD}, {BP_RARM, SK_SHOULDER_R + 1}, {BP_LARM, SK_SHOULDER_L + 1},
+              {BP_RLEG, SK_HIP_R + 1}, {BP_LLEG, SK_HIP_L + 1}};
+    test_world t = {0};
+    tw_init(&t);
+    for (unsigned k = 0; k < sizeof at / sizeof at[0]; k++) {
+        player p = {0};
+        health *h = NULL;
+        walker(&t, &p, &h, 0.0);
+        limp l = {0};
+        fall(&t, &p, h, &l, 10);
+        const float j[3] = {0.0f, 0.0f, 20.0f};
+        limp_push(&l, at[k].part, j);
+        double first[SK_BONES][3] = {{0}}, now[SK_BONES][3] = {{0}};
+        for (int i = 0; i < 8; i++) {
+            player_input in = {0};
+            in.limp = limp_step(&l, &p, h, &t.w);
+            if (i == 0) bones_of(&l, first);
+            run_steps(&t, &p, &in, 1);
+        }
+        CHECK(l.on);
+        bones_of(&l, now);
+        int most = -1;
+        double far = -1.0;
+        for (unsigned b = 0; b < sizeof at / sizeof at[0]; b++) {
+            double d = now[at[b].bone][2] - first[at[b].bone][2];
+            if (d > far) {
+                far = d;
+                most = (int)b;
+            }
+        }
+        if (most != (int)k) printf("  limp: a blow on part %d moved bone %d most\n", at[k].part, at[most].bone);
+        CHECK(most == (int)k && far > 0.005);
+        limp_free(&l);
+        mem_free(h);
+    }
+    tw_free(&t);
+}
+
+/* A body that isn't simulated (creative) or is flying takes a blow
+ * without its figure moving, and the blow isn't kept for later. */
+static void test_limp_blow_unsimulated(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    for (int k = 0; k < 2; k++) {
+        player p = {0};
+        health *h = NULL;
+        walker(&t, &p, &h, 0.0);
+        if (k == 0) p.mode = MODE_CREATIVE;
+        else p.flying = 1;
+        limp l = {0};
+        const float j[3] = {0.0f, 0.0f, 20.0f};
+        limp_push(&l, BP_CHEST, j);
+        CHECK(limp_step(&l, &p, h, &t.w) == 0);
+        CHECK(!l.on && l.react == 0.0f && l.push[2] == 0.0f && l.rd == NULL);
+        limp_free(&l);
+        mem_free(h);
+    }
+    tw_free(&t);
+}
+
+/* A second blow while the body still reacts to the first holds the
+ * figure physical for LIMP_REACT_S from then; blows add up. */
+static void test_limp_blow_again(void)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 0.0);
+    limp l = {0};
+    const float j[3] = {0.0f, 0.0f, 5.0f};
+    limp_push(&l, BP_CHEST, j);
+    limp_push(&l, BP_CHEST, j);
+    CHECK(l.push[2] == 10.0f && l.push_part == BP_CHEST);
+    int steps = 0;
+    for (int i = 0; i < 120; i++) {
+        player_input in = {0};
+        if (i == 20) limp_push(&l, BP_HEAD, j);
+        in.limp = limp_step(&l, &p, h, &t.w);
+        steps += l.on;
+        CHECK(in.limp == 0);
+        run_steps(&t, &p, &in, 1);
+    }
+    int once = (int)lroundf(LIMP_REACT_S * (float)PHYS_HZ);
+    CHECK(abs(steps - (20 + once)) <= 1 && !l.on);
+    limp_free(&l);
+    mem_free(h);
+    tw_free(&t);
+}
+
+/* A blow on a body already falling limp shoves the falling body: it lands
+ * further the way it was pushed than one left alone. */
+static double shoved(float ns)
+{
+    test_world t = {0};
+    tw_init(&t);
+    player p = {0};
+    health *h = NULL;
+    walker(&t, &p, &h, 0.0);
+    h->conscious = CONS_UNCONSCIOUS;
+    limp l = {0};
+    fall(&t, &p, h, &l, 3);
+    CHECK(l.on);
+    const float j[3] = {ns, 0.0f, 0.0f};
+    limp_push(&l, BP_CHEST, j);
+    fall(&t, &p, h, &l, 60 * 3);
+    double x = p.pos.x;
+    CHECK(l.react == 0.0f && l.push[0] == 0.0f && l.rd->kp[0] == 0.0 && l.rd->pin_k == 0.0);
+    limp_free(&l);
+    mem_free(h);
+    tw_free(&t);
+    return x;
+}
+
+static void test_limp_blow_falling(void)
+{
+    double still = shoved(0.0f), pushed = shoved(60.0f);
+    CHECK(pushed > still + 0.1);
+}
+
 void test_limp_all(void)
 {
     test_limp_wanted();
@@ -519,4 +655,8 @@ void test_limp_all(void)
     test_limp_blow();
     test_limp_blow_not();
     test_limp_rhythm();
+    test_limp_blow_parts();
+    test_limp_blow_unsimulated();
+    test_limp_blow_again();
+    test_limp_blow_falling();
 }
