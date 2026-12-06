@@ -72,14 +72,25 @@ typedef struct {
     int timestamp_compute_and_graphics;
     uint32_t timestamp_valid_bits; /* of the queue family the renderer uses */
     float timestamp_period;        /* ns per tick */
-    /* 1.3 features, or on a 1.2 device the features of the KHR extensions */
+    /* VK_KHR_get_physical_device_properties2 is enabled on the instance:
+     * how a 1.0 instance asks for anything past the 1.0 features. */
+    int khr_props2;
+    /* 1.2 features, or below 1.2 the features of their extensions */
+    int timeline_semaphore, host_query_reset;
+    int khr_timeline_semaphore, ext_host_query_reset; /* the extensions are listed */
+    /* 1.3 features, or below 1.3 the features of the KHR extensions */
     int dynamic_rendering, synchronization2;
     int khr_dynamic_rendering, khr_synchronization2; /* the extensions are listed */
+    /* what VK_KHR_dynamic_rendering needs on a 1.1 device (core in 1.2) */
+    int khr_create_renderpass2, khr_depth_stencil_resolve;
     /* 1.4 */
     int host_image_copy;
     /* extensions and surface */
     int ext_memory_budget;
     int portability_subset; /* VK_KHR_portability_subset is listed: MoltenVK */
+    /* Its mutableComparisonSamplers: a descriptor may be updated with a
+     * comparison sampler, as the sun shadow's is. */
+    int mutable_comparison_samplers;
     int present_relaxed; /* the surface offers VK_PRESENT_MODE_FIFO_RELAXED_KHR */
     int pipeline_cache;  /* a cache file path is configured */
     /* B4G4R4A4_UNORM_PACK16 with optimal tiling can be a sampled, linearly
@@ -98,7 +109,9 @@ typedef struct {
     uint32_t instance_api, device_api; /* device_api = min(device, instance) */
     uint32_t enabled;                  /* GPUCAP_* bits in use */
     uint32_t disabled;                 /* bits the overrides turned off (for the log) */
-    int dynrend_khr, sync2_khr;        /* enabled through the KHR extension (1.2), not core */
+    int dynrend_khr, sync2_khr;        /* enabled through the KHR extension, not core */
+    int dynrend_deps;                  /* also enable create_renderpass2 and depth_stencil_resolve (1.1) */
+    int props2_khr;                    /* properties2 calls by their KHR names (1.0 instance) */
     float anisotropy;                  /* max anisotropy for the filtered sampler: 1 when off */
     uint32_t max_draw_indirect_count;  /* draws per vkCmdDrawIndexedIndirect */
     double timestamp_ms_per_tick;      /* timestampPeriod in ms */
@@ -125,6 +138,25 @@ uint32_t gpucaps_parse_disable(const char *s, char *unknown, size_t unknown_len)
 /* Short name of one GPUCAP_* bit ("mdi"), as HM_VK_DISABLE spells it; NULL
  * for anything else. */
 const char *gpucaps_name(uint32_t bit);
+
+/* How to ask the device for its features: which entry point, and which
+ * structures may be chained to it. A structure is only valid at the
+ * version that made it core or with its extension listed, and
+ * vkGetPhysicalDeviceFeatures2 only on a 1.1 instance and device (or by
+ * its KHR name with the extension enabled), so a non-NULL function
+ * pointer alone proves nothing. */
+#define GPU_QUERY_NONE 0 /* vkGetPhysicalDeviceFeatures only */
+#define GPU_QUERY_CORE 1 /* vkGetPhysicalDeviceFeatures2 (1.1) */
+#define GPU_QUERY_KHR 2  /* vkGetPhysicalDeviceFeatures2KHR */
+typedef struct {
+    int features2;          /* GPU_QUERY_* */
+    int v12, v13, v14;      /* VkPhysicalDeviceVulkan1xFeatures */
+    int dynrend, sync2;     /* the KHR extensions' own structures (below 1.3) */
+    int timeline, hostreset; /* the extensions' own structures (below 1.2) */
+    int portability;        /* VkPhysicalDevicePortabilitySubsetFeaturesKHR */
+} gpu_query;
+/* Reads o's versions and listed extensions only. */
+void gpucaps_query_plan(const gpu_offer *o, gpu_query *q);
 
 /* Decides what to enable: what the device offers at the negotiated
  * version, minus `disable`, with dependencies resolved. */

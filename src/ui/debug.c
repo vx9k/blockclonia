@@ -137,7 +137,7 @@ void debug_draw(ui *u, const debug_info *d)
     gap(&lc);
     if (d->has_target) {
         const block_def *b = block_get(d->target_id);
-        line(&lc, C_ECG, "Target %s at %d %d %d", b->name, d->tx, d->ty, d->tz);
+        line(&lc, C_ACCENT, "Target %s at %d %d %d", b->name, d->tx, d->ty, d->tz);
         line(&lc, C_TEXT, "  density %.0f kg/m3  friction %.2f  span %d", (double)b->density, (double)b->friction,
              (int)b->span);
         line(&lc, C_TEXT, "  restitution %.2f  hardness %.1f s  c %.0f J/kgK  k %.2f W/mK", (double)b->restitution,
