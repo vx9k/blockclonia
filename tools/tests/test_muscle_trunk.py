@@ -3,6 +3,7 @@ files, so the conversion is tested without downloading the real one."""
 import contextlib
 import io
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -272,6 +273,29 @@ class Run(unittest.TestCase):
         self.data.write_text(DATA.replace(mt.BEGIN, ''))
         with self.assertRaises(SystemExit):
             self.run_tool()
+
+
+
+class CheckedIn(unittest.TestCase):
+    """The table in the tree is one the tool can rewrite: two marked
+    regions, and counts in muscle.h that match what the file holds."""
+
+    def test_counts_match(self):
+        data = (ROOT / 'src/sim/muscle_data.c').read_text()
+        header = (ROOT / 'src/sim/muscle.h').read_text()
+        self.assertEqual(data.count(mt.BEGIN), 2)
+        self.assertEqual(data.count(mt.END), 2)
+        points = len(re.findall(r'\{\d+, -?[\d.]+f, -?[\d.]+f, -?[\d.]+f\}', data))
+        side = len(re.findall(r'\{"[^"]+", [\d.]+f, [\d.]+f, MU_\w+, \d+, \d+\}', data))
+        self.assertRegex(header, rf'#define MU_POINTS {points}\b')
+        self.assertRegex(header, rf'#define MU_SIDE {side}\b')
+
+    def test_every_back_muscle_is_generated(self):
+        data = (ROOT / 'src/sim/muscle_data.c').read_text()
+        marked = data.split(mt.BEGIN)[2].split(mt.END)[0]
+        names = re.findall(r'\{"((?:IL|LTp|MF|QL)_[^"]*)"', data)
+        self.assertTrue(names)
+        self.assertTrue(all(f'"{n}"' in marked for n in names))
 
 
 if __name__ == '__main__':
