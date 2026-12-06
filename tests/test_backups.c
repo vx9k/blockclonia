@@ -217,8 +217,8 @@ static void test_foreign_copy(void)
     CHECK(take_at(dir, T0) == 1);
     static const char *const SQL[] = {
         "PRAGMA application_id = 1; CREATE TABLE t(x);",
-        "PRAGMA application_id = 1296258892; PRAGMA user_version = 3; CREATE TABLE t(x);",
-        "PRAGMA application_id = 1296258892; PRAGMA user_version = 99; CREATE TABLE t(x);",
+        "PRAGMA application_id = 1213028172; PRAGMA user_version = 3; CREATE TABLE t(x);",
+        "PRAGMA application_id = 1213028172; PRAGMA user_version = 99; CREATE TABLE t(x);",
     };
     for (size_t i = 0; i < sizeof SQL / sizeof SQL[0]; i++) {
         char name[32] = {0};
@@ -305,7 +305,7 @@ static void remove_world(const char *name)
 
 void test_backups_all(void)
 {
-    int made = tmp_dir_make(g_root, sizeof g_root, "mc_backups_");
+    int made = tmp_dir_make(g_root, sizeof g_root, "hm_backups_");
     CHECK(made);
     if (!made) return;
     test_names_and_ages();

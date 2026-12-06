@@ -6,8 +6,8 @@
  * and sinks when sprinting. Picks, axes, shovels and the rifle take both
  * hands, each arm reaching its grip by two-bone IK; the rifle comes up to
  * the eye, its sights on the crosshair, as `aim` rises. No window or GPU. */
-#ifndef MC_VIEWMODEL_H
-#define MC_VIEWMODEL_H
+#ifndef HM_VIEWMODEL_H
+#define HM_VIEWMODEL_H
 
 #include "entity.h"
 #include "item.h"

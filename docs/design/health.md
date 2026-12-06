@@ -349,7 +349,7 @@ By running the game:
 - the F3 health panel with the new values and a left ventricular
   pressure–volume loop;
 - screenshots of rest, a sprint and a head rush;
-- `--validate` at the default API and `MC_VK_API=1.2` for the post-pass
+- `--validate` at the default API and `HM_VK_API=1.2` for the post-pass
   change.
 
 ## Credit

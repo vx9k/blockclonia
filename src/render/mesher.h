@@ -10,8 +10,8 @@
  *   bits 28-31 vertical drop in 1/8 block (water surfaces, and the foot of
  *              the side face on a step down to lower water)
  * Quads are 4 consecutive vertices, drawn with a shared index buffer. */
-#ifndef MC_MESHER_H
-#define MC_MESHER_H
+#ifndef HM_MESHER_H
+#define HM_MESHER_H
 
 #include <stdint.h>
 

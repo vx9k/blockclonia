@@ -7,8 +7,8 @@
  *
  * It only draws: the pose comes from avatar.c, the state from the body's
  * muscles, and it changes neither. */
-#ifndef MC_MUSCLE_VIEW_H
-#define MC_MUSCLE_VIEW_H
+#ifndef HM_MUSCLE_VIEW_H
+#define HM_MUSCLE_VIEW_H
 
 #include "avatar.h"
 #include "entity.h"

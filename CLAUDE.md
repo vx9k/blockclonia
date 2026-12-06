@@ -17,7 +17,7 @@
   display, use `xvfb-run -a` with the lavapipe ICD (see AGENTS.md) and
   `--no-sound`.
 - Before a renderer change is finished, run it with `--validate` at the
-  default API version and at `MC_VK_API=1.2`, and read the log for
+  default API version and at `HM_VK_API=1.2`, and read the log for
   `[warn] vulkan:` lines. The unit tests cannot see these.
 - Prefer the smallest diff that fits the surrounding code. Match its
   comment density and naming, and don't reformat lines you didn't change.

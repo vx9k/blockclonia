@@ -198,7 +198,7 @@ static const tag_field PLAYER_F[] = {
 static const tag_table PLAYER_TAGS = TAG_TABLE(PLAYER_F);
 _Static_assert(sizeof(player) == 176, "a field changed in player: update PLAYER_F (survival.c)");
 
-static const uint8_t PLAYER_MAGIC[4] = {'M', 'C', 'P', 'R'};
+static const uint8_t PLAYER_MAGIC[4] = {'H', 'M', 'P', 'R'};
 
 static void sections(tag_section sec[3], const player *p, const inventory *inv, const health *h, player *pd,
                      inventory *invd, health *hd)
@@ -291,7 +291,7 @@ void survival_drop_all(physics *ph, inventory *inv, const player *p, uint32_t *r
         item_stack *st = &inv->slot[i];
         if (!st->count) continue;
         *rng = *rng * 1664525u + 1013904223u;
-        double a = (double)(*rng >> 8) / 16777216.0 * 2.0 * MC_PI;
+        double a = (double)(*rng >> 8) / 16777216.0 * 2.0 * HM_PI;
         if (physics_drop_stack(ph, dv3(p->pos.x, p->pos.y + 1.0, p->pos.z), dv3(cos(a) * 2.0, 3.0, sin(a) * 2.0), *st,
                                1.0f))
             *st = (item_stack){0, 0, 0};

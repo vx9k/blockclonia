@@ -1,4 +1,4 @@
-/* Builds without sound (MC_SOUND=OFF): no device. */
+/* Builds without sound (HM_SOUND=OFF): no device. */
 #include "audio_device.h"
 
 #include <stddef.h>

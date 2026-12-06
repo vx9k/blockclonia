@@ -6,8 +6,8 @@
  * scale the font is one texel per logical pixel and stays crisp. Every
  * quad is textured from a small R8 atlas: solid fills sample its white
  * corner. No Vulkan here, so layout code is testable. */
-#ifndef MC_UI_H
-#define MC_UI_H
+#ifndef HM_UI_H
+#define HM_UI_H
 
 #include <stdint.h>
 

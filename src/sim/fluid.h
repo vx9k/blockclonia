@@ -13,8 +13,8 @@
  *
  * Deliberately not here: buoyancy, swimming and drag (physics), heat,
  * freezing and boiling (thermo), drinking (survival). No window or GPU. */
-#ifndef MC_FLUID_H
-#define MC_FLUID_H
+#ifndef HM_FLUID_H
+#define HM_FLUID_H
 
 #include "world.h"
 #include <stdint.h>

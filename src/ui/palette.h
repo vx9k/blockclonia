@@ -1,8 +1,8 @@
 /* The interface palette: dark translucent panels with thin slate borders,
  * light grey text and the bedside-monitor trace colours as accents. Shared
  * by the HUD, the health panel, the menus, the inventory and the F3 view. */
-#ifndef MC_PALETTE_H
-#define MC_PALETTE_H
+#ifndef HM_PALETTE_H
+#define HM_PALETTE_H
 
 #include "ui.h"
 

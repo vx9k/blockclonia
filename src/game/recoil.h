@@ -5,8 +5,8 @@
  * down, never quite to where they were. Works in view angles (radians)
  * the caller adds to the player's look; frame-rate independent. It does
  * not draw anything (viewmodel.c shows the kick) or move bullets. */
-#ifndef MC_RECOIL_H
-#define MC_RECOIL_H
+#ifndef HM_RECOIL_H
+#define HM_RECOIL_H
 #include "ballistics.h"
 
 #include <stdint.h>

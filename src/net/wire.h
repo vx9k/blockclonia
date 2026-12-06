@@ -8,8 +8,8 @@
  * control character marks the reader bad, and every later read returns
  * 0, so a decoder checks `bad` once at the end. Decoders fill a scratch
  * copy and the caller keeps it only when nothing went bad. */
-#ifndef MC_WIRE_H
-#define MC_WIRE_H
+#ifndef HM_WIRE_H
+#define HM_WIRE_H
 
 #include <stddef.h>
 #include <stdint.h>

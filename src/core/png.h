@@ -3,8 +3,8 @@
  * deflated by zlib-ng (or the stock zlib, where only that is packaged).
  * It does not decode, write palettes, alpha or
  * interlacing, or split the image over several IDAT chunks. */
-#ifndef MC_PNG_H
-#define MC_PNG_H
+#ifndef HM_PNG_H
+#define HM_PNG_H
 
 #include <stddef.h>
 #include <stdint.h>

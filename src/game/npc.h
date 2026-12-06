@@ -5,8 +5,8 @@
  * that acts on a player acts on it too. They don't walk, talk or decide
  * anything yet. Saved with the world as player records (survival.h).
  * No window or GPU. */
-#ifndef MC_NPC_H
-#define MC_NPC_H
+#ifndef HM_NPC_H
+#define HM_NPC_H
 
 #include "health.h"
 #include "limp.h"

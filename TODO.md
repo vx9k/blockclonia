@@ -317,7 +317,7 @@ the clickable panel are merged.
 **Status:** not started.
 **Design:** [docs/design/android.md](docs/design/android.md)
 
-- [ ] Toolchain file and `android` preset; core and `mc_tests` under
+- [ ] Toolchain file and `android` preset; core and `hm_tests` under
       qemu
 - [ ] A platform layer behind `main.c` and `renderer.c`
 - [ ] Touch controls

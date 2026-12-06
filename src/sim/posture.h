@@ -9,8 +9,8 @@
  * circulation needs. It does not move the body (physics.c), draw it
  * (avatar.c) or decide whether the body may move at all (health.c).
  * Deterministic: it steps with the physics at the fixed 60 Hz. */
-#ifndef MC_POSTURE_H
-#define MC_POSTURE_H
+#ifndef HM_POSTURE_H
+#define HM_POSTURE_H
 
 /* What the body is doing. Crouching is a depth within STAND, not a kind:
  * it is a continuous bend of the legs, eased at the speed legs move. */

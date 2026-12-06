@@ -592,7 +592,7 @@ static int place_figures(figure *f, const player *p, const char *list)
         double aside = 1.2 * (i - (n - 1) * 0.5);
         f[i].x = p->pos.x + sy * 4.0 + cy * aside;
         f[i].z = p->pos.z - cy * 4.0 + sy * aside;
-        f[i].yaw = p->yaw + (f[i].speed > 0.0f ? 0.5f : 1.0f) * (float)MC_PI;
+        f[i].yaw = p->yaw + (f[i].speed > 0.0f ? 0.5f : 1.0f) * (float)HM_PI;
     }
     return n;
 }
@@ -602,7 +602,7 @@ static void find_spawn(uint32_t seed, double *sx, double *sz)
     /* Walk outwards until we find dry land. */
     for (int r = 0; r < 4096; r += 16)
         for (int a = 0; a < 16; a++) {
-            double ang = a * (2 * MC_PI / 16);
+            double ang = a * (2 * HM_PI / 16);
             int x = (int)(cos(ang) * r), z = (int)(sin(ang) * r);
             worldgen_point p = worldgen_sample(seed, x, z);
             if (p.height > SEA_LEVEL + 2 && !p.level) {
@@ -942,7 +942,7 @@ static void sound_body(game *g, double dt)
     const player *pl = &g->pl;
     const health *h = &g->hl;
     dvec3 feet = pl->pos;
-    int step = (int)floorf(g->cam.stride / (float)MC_PI);
+    int step = (int)floorf(g->cam.stride / (float)HM_PI);
     /* A limp body tumbling along the ground takes no steps. */
     if (step != g->last_step && pl->on_ground && !pl->flying && !g->lp.on && g->cam.bob > 0.2f) {
         float pace = (float)hypot(pl->vel.x, pl->vel.z) / (float)SPRINT_SPEED;
@@ -1279,8 +1279,8 @@ static void open_world(game *g, const char *dir, int backdrop)
     world_load_blocking(&g->w, g->sx, g->sz, 1);
     player_spawn(&g->pl, &g->w, g->sx, g->sz);
     if (o->have_look && !backdrop) {
-        g->pl.yaw = o->look_yaw * (float)(MC_PI / 180.0);
-        g->pl.pitch = clampf(o->look_pitch, -89.0f, 89.0f) * (float)(MC_PI / 180.0);
+        g->pl.yaw = o->look_yaw * (float)(HM_PI / 180.0);
+        g->pl.pitch = clampf(o->look_pitch, -89.0f, 89.0f) * (float)(HM_PI / 180.0);
     }
     inv_starting_kit(&g->inv);
     /* A fresh body, which a saved one replaces. */
@@ -1648,15 +1648,15 @@ static void game_init(game *g)
     snprintf(g->mn.footer, sizeof g->mn.footer, "%s", g->versions);
 }
 
-#ifndef MC_DISCORD_APP_ID
-#define MC_DISCORD_APP_ID "" /* CMake sets it from -DMC_DISCORD_APP_ID */
+#ifndef HM_DISCORD_APP_ID
+#define HM_DISCORD_APP_ID "" /* CMake sets it from -DHM_DISCORD_APP_ID */
 #endif
 
 /* Starts or stops the Discord status to match the setting. Builds without
  * an application ID never connect. */
 static void apply_discord(game *g)
 {
-    if (g->st.discord && !g->dc) g->dc = discord_create(MC_DISCORD_APP_ID);
+    if (g->st.discord && !g->dc) g->dc = discord_create(HM_DISCORD_APP_ID);
     else if (!g->st.discord && g->dc) {
         discord_destroy(g->dc);
         g->dc = NULL;
@@ -1917,7 +1917,7 @@ static player_input frame_input(game *g, double now, double dt)
         float up = (float)(g_in.keys[SDL_SCANCODE_SPACE] - g_in.keys[SDL_SCANCODE_LSHIFT]);
         g->free_at = camera_fly(g->free_at, g->free_yaw, g->free_pitch, in.forward, in.right, up,
                                 in.sprint ? 24.0f : 8.0f, (float)dt);
-        g->free_yaw = fmodf(g->free_yaw + g->look_dx, (float)(2 * MC_PI));
+        g->free_yaw = fmodf(g->free_yaw + g->look_dx, (float)(2 * HM_PI));
         g->free_pitch = clampf(g->free_pitch - g->look_dy * (st->invert_y ? -1.0f : 1.0f), -1.55f, 1.55f);
         g->look_dx = g->look_dy = 0.0f;
         memset(&in, 0, sizeof in);
@@ -1943,7 +1943,7 @@ static player_input frame_input(game *g, double now, double dt)
     pl->yaw += g->look_dx;
     pl->pitch -= g->look_dy * (st->invert_y ? -1.0f : 1.0f);
     pl->pitch = clampf(pl->pitch, -1.55f, 1.55f);
-    pl->yaw = fmodf(pl->yaw, (float)(2 * MC_PI));
+    pl->yaw = fmodf(pl->yaw, (float)(2 * HM_PI));
     return in;
 }
 
@@ -2538,7 +2538,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
     render_view v = {.eye = dv3(ip.x, ip.y + PLAYER_EYE, ip.z),
                      .yaw = pl->yaw,
                      .pitch = pl->pitch,
-                     .fov = (float)g->st.fov * (float)(MC_PI / 180.0),
+                     .fov = (float)g->st.fov * (float)(HM_PI / 180.0),
                      .has_selection = g->hit.hit && !g->in_menu,
                      .selection = g->hit.block};
     int on_title = g->backdrop;
@@ -2555,7 +2555,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         int gy = world_surface_y(&g->w, (int)floor(cx), (int)floor(cz));
         double h = (gy > 0 ? gy : SEA_LEVEL) + 22.0;
         v.eye = dv3(cx + cos(t) * 28.0, h, cz + sin(t) * 28.0);
-        v.yaw = (float)(t - MC_PI * 0.5);
+        v.yaw = (float)(t - HM_PI * 0.5);
         v.pitch = -0.32f;
         v.roll = 0.0f;
     }
@@ -2573,7 +2573,7 @@ static render_view build_view(game *g, double now, double dt, double alpha)
         /* A body on the ground is seen from its side, where its length
          * shows; lying by choice, the look turns and tips the view. */
         int lying = !pl->flying && posture_get_shape(&pl->posture).lie > 0.5f, low = body_down(g) || lying;
-        if (lying) yaw += 0.5f * (float)MC_PI;
+        if (lying) yaw += 0.5f * (float)HM_PI;
         if (body_down(g)) {
             /* Around the head, wherever the fall put it: the ragdoll's, then
              * the posture's as the figure eases back to it. */
@@ -3421,7 +3421,7 @@ int main(int argc, char **argv)
     g->session_start = (int64_t)time(NULL);
     game_init(g);
     set_fullscreen(g, g->st.fullscreen);
-    g->mn.discord_ok = MC_DISCORD_APP_ID[0] != '\0';
+    g->mn.discord_ok = HM_DISCORD_APP_ID[0] != '\0';
     apply_discord(g);
     update_discord(g);
     double prev = clock_s();

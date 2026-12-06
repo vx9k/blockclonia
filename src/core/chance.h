@@ -7,8 +7,8 @@
  * several steps and hands out runs of near-zero draws, and a roll against
  * a small hazard comes up in each of them.
  * Not for anything that has to stay secret. */
-#ifndef MC_CHANCE_H
-#define MC_CHANCE_H
+#ifndef HM_CHANCE_H
+#define HM_CHANCE_H
 
 #include <stdint.h>
 

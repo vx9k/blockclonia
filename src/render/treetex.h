@@ -7,8 +7,8 @@
  * The patterns follow each kind's real bark: an oak's deep furrows, a
  * birch's dark lenticels, a Scots pine's orange plates. It does not draw
  * the ground plants or anything else (texgen.c). */
-#ifndef MC_TREETEX_H
-#define MC_TREETEX_H
+#ifndef HM_TREETEX_H
+#define HM_TREETEX_H
 
 #include <stdint.h>
 

@@ -28,7 +28,7 @@ detail for its module; this page is the map.
 - **`audio_device.c`** is the only file that opens SDL3 audio.
   `audio_null.c` replaces it in silent builds.
 - Everything else is plain C with no window, GPU or audio device. It goes
-  into the `mccore` library that both the game and `mc_tests` link against.
+  into the `hmcore` library that both the game and `hm_tests` link against.
 
 ## One frame
 
@@ -144,7 +144,7 @@ spawn. Depth is reversed-Z. Constants go in push constants, so there is
 one descriptor set for the whole frame. `gpucaps.h` lists the optional
 Vulkan features and their fallbacks; each one is used only where the
 device offers it at the API version in use. The Vulkan allocation
-callbacks, used only with `MC_VK_ALLOC=1`, are defined in `renderer.c`,
+callbacks, used only with `HM_VK_ALLOC=1`, are defined in `renderer.c`,
 and `mem.c` supplies the aligned allocations they call.
 
 ## Sound

@@ -9,7 +9,7 @@
 #include <string.h>
 
 /* File layout (little endian):
- *   0  "MCCL"        magic
+ *   0  "HMCL"        magic
  *   4  u8  version   (2)
  *   5  u8  flags     bit 0: meta present
  *   6  u16 height    layers stored, a multiple of SECTION_H up to WORLD_H
@@ -23,7 +23,7 @@
 #define HEADER_SIZE 24
 #define SAVE_V2 2
 
-static const uint8_t MAGIC[4] = {'M', 'C', 'C', 'L'};
+static const uint8_t MAGIC[4] = {'H', 'M', 'C', 'L'};
 
 static void put_u32(uint8_t *p, uint32_t v)
 {

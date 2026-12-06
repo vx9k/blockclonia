@@ -256,11 +256,11 @@ int64_t thermo_days(const thermo *t) { return t->days; }
 
 void thermo_set_days(thermo *t, int64_t days) { t->days = days > 0 ? days : 0; }
 
-static double sun_sin(const thermo *t) { return SUN_LAT_COS * cos(2.0 * MC_PI * (t->day - 0.5)); }
+static double sun_sin(const thermo *t) { return SUN_LAT_COS * cos(2.0 * HM_PI * (t->day - 0.5)); }
 
 void thermo_sun(const thermo *t, float dir[3])
 {
-    double h = 2.0 * MC_PI * (t->day - 0.5);
+    double h = 2.0 * HM_PI * (t->day - 0.5);
     dir[0] = (float)-sin(h);
     dir[1] = (float)(SUN_LAT_COS * cos(h));
     dir[2] = (float)(sqrt(1.0 - SUN_LAT_COS * SUN_LAT_COS) * cos(h));
@@ -285,7 +285,7 @@ void thermo_sky(const thermo *t, float rgb[3])
 
 /* ---- ambient air */
 
-static double diurnal(const thermo *t) { return DIURNAL_K * cos(2.0 * MC_PI * (t->day - PEAK_DAY)); }
+static double diurnal(const thermo *t) { return DIURNAL_K * cos(2.0 * HM_PI * (t->day - PEAK_DAY)); }
 
 static int sheltered(const world *w, int x, int y, int z)
 {
@@ -993,7 +993,7 @@ static double lava_radiant(const thermo *t, const world *w, dvec3 p)
         uint8_t above = world_get(w, c->x, c->y + 1, c->z);
         if (block_opaque(above) || block_fluid(above)) continue;
         if (!visible(w, p, s, c->x, c->y, c->z, 0.25)) continue;
-        q += m * (v.y / d) / (MC_PI * d * d);
+        q += m * (v.y / d) / (HM_PI * d * d);
     }
     return q;
 }
@@ -1001,7 +1001,7 @@ static double lava_radiant(const thermo *t, const world *w, dvec3 p)
 double thermo_radiant(const thermo *t, const world *w, dvec3 p)
 {
     if (!isfinite(p.x) || !isfinite(p.y) || !isfinite(p.z)) return 0.0;
-    double emit = radiated_w() / (4.0 * MC_PI), q = 0.0;
+    double emit = radiated_w() / (4.0 * HM_PI), q = 0.0;
     for (int i = 0; i < t->fire_count; i++) {
         const fire *f = &t->fires[i];
         double d = flame_dist(f, p);

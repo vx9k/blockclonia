@@ -509,7 +509,7 @@ void test_mp_all(void)
     if (!hn) return;
     /* The host has seen a "Client" with another key before. */
     char dir[256] = {0}, known[300] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_mp_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_mp_"));
     snprintf(known, sizeof known, "%s/known_players", dir);
     nc_keypair other = {0};
     nc_keypair_new(&other);

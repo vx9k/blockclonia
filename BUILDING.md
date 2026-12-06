@@ -150,19 +150,19 @@ working or not. A native Metal renderer is deferred;
 
 Options you can add when configuring, with `-D`:
 
-- `MC_CPU=native|x86-64-v3` picks the CPU to tune for. Empty (the default)
+- `HM_CPU=native|x86-64-v3` picks the CPU to tune for. Empty (the default)
   means x86-64-v3 on x86-64, the lowest x86 CPU the game supports.
-- `MC_SOUND=OFF` builds without sound output (SDL3 then only opens the window).
-- `MC_WERROR=ON` turns compiler warnings into errors.
-- `MC_CCACHE=ON|OFF` compiles through `ccache` when it is installed.
-  `dev` turns it on; `-DMC_CCACHE=OFF` turns it back off if the cache
+- `HM_SOUND=OFF` builds without sound output (SDL3 then only opens the window).
+- `HM_WERROR=ON` turns compiler warnings into errors.
+- `HM_CCACHE=ON|OFF` compiles through `ccache` when it is installed.
+  `dev` turns it on; `-DHM_CCACHE=OFF` turns it back off if the cache
   ever gets in the way (`ccache -C` empties it).
-- `MC_PGO=AUTO|ON|OFF` compiles the game from a `--bench` profile
-  (see [Toolchain](#toolchain)), in the same way as `MC_BOLT`.
-- `MC_BOLT=AUTO|ON|OFF` optimises the game with BOLT after linking
+- `HM_PGO=AUTO|ON|OFF` compiles the game from a `--bench` profile
+  (see [Toolchain](#toolchain)), in the same way as `HM_BOLT`.
+- `HM_BOLT=AUTO|ON|OFF` optimises the game with BOLT after linking
   (see [Toolchain](#toolchain)). `release` and `native` use `AUTO`;
   `ON` makes a missing or unusable `llvm-bolt` an error.
-- `MC_DISCORD_APP_ID=<digits>` builds in the Discord status the player
+- `HM_DISCORD_APP_ID=<digits>` builds in the Discord status the player
   can turn on in the settings, under the Discord application with that
   ID (discord.com/developers, "New Application"). Without it (the
   default) the setting is not offered and the game never contacts
@@ -201,7 +201,7 @@ BOLT, which has no 32-bit ARM support.
 
 ## Dependencies
 
-`MC_DEPS` decides where SDL3, mimalloc, SQLite, ENet, miniupnpc and zlib-ng come from:
+`HM_DEPS` decides where SDL3, mimalloc, SQLite, ENet, miniupnpc and zlib-ng come from:
 
 - `AUTO` (the default) uses the system's copy when it is new enough and
   downloads the pinned release otherwise. On macOS it always builds the
@@ -212,11 +212,11 @@ BOLT, which has no 32-bit ARM support.
   two or three times slower) when zlib-ng is.
 - `FETCH` always uses the pinned releases.
 
-For a reproducible build, set `MC_MIMALLOC_SHA256`, `MC_SQLITE_SHA256`
-and `MC_ENET_SHA256` (`MC_SDL3_SHA256` and `MC_ZLIBNG_SHA256` are set
+For a reproducible build, set `HM_MIMALLOC_SHA256`, `HM_SQLITE_SHA256`
+and `HM_ENET_SHA256` (`HM_SDL3_SHA256` and `HM_ZLIBNG_SHA256` are set
 already); see
-[SECURITY.md](SECURITY.md#supply-chain). `MC_SQLITE_VERSION` and
-`MC_SQLITE_YEAR` select a different pinned SQLite release.
+[SECURITY.md](SECURITY.md#supply-chain). `HM_SQLITE_VERSION` and
+`HM_SQLITE_YEAR` select a different pinned SQLite release.
 
 **Offline:** point `FETCHCONTENT_SOURCE_DIR_MIMALLOC`, `..._SDL3`,
 `..._SQLITE` and `..._ZLIBNG` at the `_deps/*-src` folders of an
@@ -261,7 +261,7 @@ xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
 ```sh
 cmake --preset dev && cmake --build --preset dev
 ctest --preset dev               # unit tests, benchmarks, and a render test when lavapipe and xvfb are installed
-./build/dev/mc_tests             # just the unit tests, spread over the CPU's cores
+./build/dev/hm_tests             # just the unit tests, spread over the CPU's cores
 tools/lint.sh                    # the lint checks CI runs (-Werror build, clang-tidy, cppcheck, clang-format)
 ```
 
@@ -279,8 +279,8 @@ picks X11).
 **Graphical glitches or crashes.** Run with `--validate` (needs the
 Khronos validation layers: `vulkan-validationlayers` on Debian,
 `vulkan-validation-layers` on Arch) and include the `[warn] vulkan:`
-lines when you report it. `MC_VK_DISABLE=all` turns off every optional
-Vulkan feature, and `MC_VK_API=1.2` caps the API version. If either one
+lines when you report it. `HM_VK_DISABLE=all` turns off every optional
+Vulkan feature, and `HM_VK_API=1.2` caps the API version. If either one
 fixes the problem, say so in the report: it narrows the bug down to one
 feature.
 

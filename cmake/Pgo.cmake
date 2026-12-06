@@ -1,4 +1,4 @@
-# Profile-guided optimisation for the game and its core library (MC_PGO).
+# Profile-guided optimisation for the game and its core library (HM_PGO).
 #
 # PGO tells the compiler how the code really runs, so it can inline the hot
 # calls, unroll the hot loops, lay out each function's likely branches first
@@ -10,7 +10,7 @@
 # It takes two compiles of the same sources. An instrumented copy of the
 # core library and the game (pgo/hemalith_pgogen, built with
 # -fprofile-generate) runs `--bench`, llvm-profdata merges what it wrote,
-# and the real mccore and hemalith compile with -fprofile-use from that
+# and the real hmcore and hemalith compile with -fprofile-use from that
 # profile. The profile is built before them, so an edited file is always
 # compiled against a fresh one; unedited files keep their objects, which
 # were made with an older profile of the same code and stay correct.
@@ -22,8 +22,8 @@
 
 include(CheckCSourceCompiles)
 
-function(mc_pgo core game)
-  if(MC_PGO STREQUAL "OFF")
+function(hm_pgo core game)
+  if(HM_PGO STREQUAL "OFF")
     return()
   endif()
   set(_why "")
@@ -33,7 +33,7 @@ function(mc_pgo core game)
     set(_why "a cross build cannot run the instrumented game")
   elseif(NOT CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel)$")
     set(_why "PGO is for release builds (this is ${CMAKE_BUILD_TYPE})")
-  elseif(MC_SANITIZE)
+  elseif(HM_SANITIZE)
     set(_why "sanitizer builds are not optimised")
   endif()
 
@@ -42,31 +42,31 @@ function(mc_pgo core game)
     get_filename_component(_cc_name "${CMAKE_C_COMPILER}" NAME)
     string(REGEX MATCH "-[0-9]+$" _sfx "${_cc_name}")
     get_filename_component(_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
-    find_program(MC_LLVM_PROFDATA NAMES llvm-profdata${_sfx} llvm-profdata HINTS "${_cc_dir}")
-    if(NOT MC_LLVM_PROFDATA)
+    find_program(HM_LLVM_PROFDATA NAMES llvm-profdata${_sfx} llvm-profdata HINTS "${_cc_dir}")
+    if(NOT HM_LLVM_PROFDATA)
       set(_why "llvm-profdata not found (the llvm package)")
     else()
       set(CMAKE_REQUIRED_FLAGS -fprofile-generate)
       set(CMAKE_REQUIRED_LINK_OPTIONS -fprofile-generate)
-      check_c_source_compiles("int main(void) { return 0; }" MC_HAVE_PROFILE_RUNTIME)
-      if(NOT MC_HAVE_PROFILE_RUNTIME)
+      check_c_source_compiles("int main(void) { return 0; }" HM_HAVE_PROFILE_RUNTIME)
+      if(NOT HM_HAVE_PROFILE_RUNTIME)
         set(_why "clang's profile runtime is missing (Debian/Ubuntu: libclang-rt-<version>-dev)")
       endif()
     endif()
   endif()
 
   if(_why)
-    if(MC_PGO STREQUAL "ON")
-      message(FATAL_ERROR "MC_PGO=ON, but ${_why}")
+    if(HM_PGO STREQUAL "ON")
+      message(FATAL_ERROR "HM_PGO=ON, but ${_why}")
     endif()
     message(STATUS "hemalith: PGO off: ${_why}")
     return()
   endif()
-  message(STATUS "hemalith: PGO on (${MC_LLVM_PROFDATA}), trained on --bench")
+  message(STATUS "hemalith: PGO on (${HM_LLVM_PROFDATA}), trained on --bench")
 
   # The instrumented copies: the same sources, definitions and libraries,
   # with the core swapped for its instrumented twin.
-  mc_add_core(${core}_pgogen)
+  hm_add_core(${core}_pgogen)
   target_compile_options(${core}_pgogen PUBLIC -fprofile-generate)
   target_link_options(${core}_pgogen PUBLIC -fprofile-generate)
   get_target_property(_srcs ${game} SOURCES)
@@ -86,7 +86,7 @@ function(mc_pgo core game)
   set(_work "${CMAKE_CURRENT_BINARY_DIR}/pgo")
   set(_profdata "${_work}/bench.profdata")
   add_custom_command(OUTPUT "${_profdata}"
-    COMMAND "${CMAKE_COMMAND}" "-DPROFDATA_TOOL=${MC_LLVM_PROFDATA}" "-DEXE=$<TARGET_FILE:${game}_pgogen>"
+    COMMAND "${CMAKE_COMMAND}" "-DPROFDATA_TOOL=${HM_LLVM_PROFDATA}" "-DEXE=$<TARGET_FILE:${game}_pgogen>"
             "-DWORK=${_work}" "-DOUT=${_profdata}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PgoRun.cmake"
     DEPENDS ${game}_pgogen "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PgoRun.cmake"
     COMMENT "PGO: profiling ${game} on --bench"

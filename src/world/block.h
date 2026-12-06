@@ -1,6 +1,6 @@
 /* Block types and their physical properties. 1 block = 1 m^3. */
-#ifndef MC_BLOCK_H
-#define MC_BLOCK_H
+#ifndef HM_BLOCK_H
+#define HM_BLOCK_H
 
 #include <stdint.h>
 

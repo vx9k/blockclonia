@@ -1,7 +1,7 @@
 /* libFuzzer target for a world database from a shared folder: the input
  * becomes world.db, which is opened (header, schema and format checks),
  * then its seed, the columns around the origin and the player are read
- * and decoded as the game would. Build with -DMC_BUILD_FUZZ=ON (clang). */
+ * and decoded as the game would. Build with -DHM_BUILD_FUZZ=ON (clang). */
 #include "mem.h"
 #include "save.h"
 #include "save_db.h"
@@ -24,7 +24,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     static column *c;
     if (!c) {
         const char *tmp = getenv("TMPDIR");
-        snprintf(dir, sizeof dir, "%s/mc_fuzz_db_XXXXXX", tmp && tmp[0] && strlen(tmp) < 200 ? tmp : "/tmp");
+        snprintf(dir, sizeof dir, "%s/hm_fuzz_db_XXXXXX", tmp && tmp[0] && strlen(tmp) < 200 ? tmp : "/tmp");
         if (!mkdtemp(dir)) abort();
         snprintf(path, sizeof path, "%s/world.db", dir);
         c = column_alloc(0, 0);

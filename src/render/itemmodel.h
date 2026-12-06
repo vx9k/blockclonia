@@ -8,8 +8,8 @@
  * The models are data built on demand; this module doesn't draw. It turns
  * a model into entity instances (the renderer's cubes) and into an icon's
  * flat-shaded quads (invui draws them), and it never allocates. */
-#ifndef MC_ITEMMODEL_H
-#define MC_ITEMMODEL_H
+#ifndef HM_ITEMMODEL_H
+#define HM_ITEMMODEL_H
 
 #include "entity.h"
 #include "item.h"

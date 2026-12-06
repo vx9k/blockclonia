@@ -4,8 +4,8 @@
  * stays the same, so grep '\[warn\]' works on a log file. log_fatal runs the
  * fatal hook (saving the world) and aborts; it is for states the game
  * cannot continue from, such as a lost GPU device, never for bad input. */
-#ifndef MC_LOG_H
-#define MC_LOG_H
+#ifndef HM_LOG_H
+#define HM_LOG_H
 
 #include <errno.h>
 #include <stdio.h>
@@ -20,25 +20,25 @@ void log_set_color(int on);
 
 /* flockfile keeps the message and its newline together when worker threads
  * log at the same time as the main thread. */
-#define MC_LOCK_FILE flockfile
-#define MC_UNLOCK_FILE funlockfile
+#define HM_LOCK_FILE flockfile
+#define HM_UNLOCK_FILE funlockfile
 /* clang-format off */
 /* errno is kept across the tag so a message's strerror(errno), evaluated
  * after it, still reports the caller's error. */
-#define MC_LOG_LINE(level, ...)                 \
+#define HM_LOG_LINE(level, ...)                 \
     do {                                        \
-        int mc_log_errno_ = errno;              \
-        MC_LOCK_FILE(stderr);                   \
+        int hm_log_errno_ = errno;              \
+        HM_LOCK_FILE(stderr);                   \
         (void)fputs(log_tag(level), stderr);    \
-        errno = mc_log_errno_;                  \
+        errno = hm_log_errno_;                  \
         (void)fprintf(stderr, __VA_ARGS__);     \
         (void)fputc('\n', stderr);              \
-        MC_UNLOCK_FILE(stderr);                 \
+        HM_UNLOCK_FILE(stderr);                 \
     } while (0)
-#define log_info(...)  MC_LOG_LINE(LOG_INFO, __VA_ARGS__)
-#define log_warn(...)  MC_LOG_LINE(LOG_WARN, __VA_ARGS__)
-#define log_error(...) MC_LOG_LINE(LOG_ERROR, __VA_ARGS__)
-#define log_fatal(...) do { MC_LOG_LINE(LOG_FATAL, __VA_ARGS__); log_run_fatal_hook(); abort(); } while (0)
+#define log_info(...)  HM_LOG_LINE(LOG_INFO, __VA_ARGS__)
+#define log_warn(...)  HM_LOG_LINE(LOG_WARN, __VA_ARGS__)
+#define log_error(...) HM_LOG_LINE(LOG_ERROR, __VA_ARGS__)
+#define log_fatal(...) do { HM_LOG_LINE(LOG_FATAL, __VA_ARGS__); log_run_fatal_hook(); abort(); } while (0)
 /* clang-format on */
 
 /* Registers a function to run before a fatal error aborts, such as saving

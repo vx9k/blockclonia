@@ -11,8 +11,8 @@
  * are about a bone's own x, y and z, in degrees, given for the right side
  * and the midline; the left side mirrors y and z (skel_limits). It holds
  * no state and moves nothing: no solver, no posing, no drawing. */
-#ifndef MC_SKELETON_H
-#define MC_SKELETON_H
+#ifndef HM_SKELETON_H
+#define HM_SKELETON_H
 
 /* Heights and lengths in metres (Drillis & Contini 1966, as tabulated in
  * Winter, Biomechanics and Motor Control of Human Movement; CREDITS.md). */

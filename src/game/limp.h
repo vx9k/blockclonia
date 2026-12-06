@@ -15,8 +15,8 @@
  * It decides nothing about consciousness (health.c) and draws nothing
  * (avatar_anim_limp takes limp.rot). Deterministic: the start pose comes
  * from the posture, not from the drawn figure's frame-rate animation. */
-#ifndef MC_LIMP_H
-#define MC_LIMP_H
+#ifndef HM_LIMP_H
+#define HM_LIMP_H
 
 #include "health.h"
 #include "muscle.h"

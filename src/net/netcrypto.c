@@ -6,7 +6,7 @@
 
 /* Bumped with any change to the handshake or the packet layout, so two
  * builds that disagree fail the handshake instead of misreading. */
-static const uint8_t HELLO_MAGIC[4] = {'B', 'C', 'N', '1'};
+static const uint8_t HELLO_MAGIC[4] = {'H', 'M', 'N', '1'};
 static const char KDF_LABEL[] = "hemalith net v1 session keys";
 static const char SAFETY_LABEL[] = "hemalith safety number v1";
 #define HEAD_BYTES 9 /* channel, then the counter, little-endian */

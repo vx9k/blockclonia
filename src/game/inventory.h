@@ -1,8 +1,8 @@
 /* The player's inventory: a 9-slot hotbar and 27 more slots, a stack held
  * by the mouse while the inventory screen is open, and crafting. Pure
  * data, so it is unit-tested and saved as a few bytes. */
-#ifndef MC_INVENTORY_H
-#define MC_INVENTORY_H
+#ifndef HM_INVENTORY_H
+#define HM_INVENTORY_H
 
 #include "item.h"
 #include <stddef.h>

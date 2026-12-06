@@ -554,7 +554,7 @@ starts with the defaults and doesn't save changes over it.
 | Controls | Invert Y, sprint toggle, key hints | on/off |
 | Controls | Inner voice | on (default)/off: thoughts and body sensations above the hotbar |
 | Controls | Camera on collapse | Stay in head (default): glimpses through the eyes while unresponsive; Behind the body: the camera leaves the head and watches the body while it is down or dead; Look around: the same, and the mouse turns the camera around the body. Watched from outside, the world is greyer and dimmer instead of dark |
-| Controls | Discord status | off (default)/on: shows Discord friends how the body is doing ("Badly hurt (Bleeding 40 mL/min)", "Dead man walking"), the world's name and the time played, or "In the menus". Only in builds made with `MC_DISCORD_APP_ID` (see BUILDING.md); needs the Discord app running on the same machine |
+| Controls | Discord status | off (default)/on: shows Discord friends how the body is doing ("Badly hurt (Bleeding 40 mL/min)", "Dead man walking"), the world's name and the time played, or "In the menus". Only in builds made with `HM_DISCORD_APP_ID` (see BUILDING.md); needs the Discord app running on the same machine |
 | Audio | Master, effects, ambience volume | 0–100% |
 | Audio | Interface, body (heartbeat, breathing) volume | 0–100%, on top of effects |
 | Audio | Mute in background | on (default)/off: silent while the window is not focused |
@@ -616,17 +616,17 @@ like the real thing. The plan is in
 
 By default the renderer negotiates the highest API version the loader,
 the Vulkan headers it was built against and the renderer itself (1.4)
-all support, and refuses anything below 1.2. `MC_VK_API=1.2|1.3|1.4`
+all support, and refuses anything below 1.2. `HM_VK_API=1.2|1.3|1.4`
 caps that, to test the fallbacks on a newer machine; an unrecognized value logs a warning and is
 ignored, leaving the version uncapped. The negotiated version shows up in
 the startup GPU log line and in the F3 overlay.
 
 Optional features the device offers at that version are enabled when the
-device is created, and listed next to the version. `MC_VK_DISABLE` turns
+device is created, and listed next to the version. `HM_VK_DISABLE` turns
 them off for testing, as a comma list of `mdi`, `dynrend`, `sync2`,
 `aniso`, `hostcopy`, `budget`, `timestamps`, `pcache`, `relaxed`, `light4` and `shadow`, or
-`all`; unknown names are logged and ignored. `MC_VK_API=1.2
-MC_VK_DISABLE=all` is the plainest path, the one a bare 1.2 driver takes.
+`all`; unknown names are logged and ignored. `HM_VK_API=1.2
+HM_VK_DISABLE=all` is the plainest path, the one a bare 1.2 driver takes.
 
 <p align="center"><img src="docs/debug.jpg" alt="the F3 debug overlay" width="80%"></p>
 
@@ -833,7 +833,7 @@ and aborts cleanly on out-of-memory. mimalloc is linked first, so on Linux
 its shared library also overrides `malloc` for SDL3, the Vulkan loader and
 the GPU driver (`LD_DEBUG=bindings` confirms they bind to
 `libmimalloc.so`). Explicit `VkAllocationCallbacks` backed by mimalloc are
-available with `MC_VK_ALLOC=1` for platforms without the override. They
+available with `HM_VK_ALLOC=1` for platforms without the override. They
 are off by default because some drivers (Mesa lavapipe) free memory they
 did not allocate through the callbacks.
 

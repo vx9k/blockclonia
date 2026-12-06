@@ -1,7 +1,7 @@
 /* libFuzzer target for the decoders of saved data: the player record
  * (player, inventory and whole body), the world's state record, a bare
  * inventory, and the settings file. Whatever a decoder accepts must
- * encode and decode back to the same values. Build with -DMC_BUILD_FUZZ=ON
+ * encode and decode back to the same values. Build with -DHM_BUILD_FUZZ=ON
  * (clang). */
 #include "inventory.h"
 #include "settings.h"

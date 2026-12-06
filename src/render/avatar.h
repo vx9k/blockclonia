@@ -6,8 +6,8 @@
  * lowest point. The player sees their own figure from its eyes, without
  * the head. Clothing, held items and the first-person arm are not here;
  * this only draws the body. No window or GPU. */
-#ifndef MC_AVATAR_H
-#define MC_AVATAR_H
+#ifndef HM_AVATAR_H
+#define HM_AVATAR_H
 
 #include "entity.h"
 #include "posture.h"

@@ -1,8 +1,8 @@
 /* The renderer's instanced-cube format, shared by everything that draws
  * entities (dropped items, particles, overlays, the view model), and the
  * quaternion helpers that orient them. */
-#ifndef MC_ENTITY_H
-#define MC_ENTITY_H
+#ifndef HM_ENTITY_H
+#define HM_ENTITY_H
 
 #include <math.h>
 #include <stdint.h>

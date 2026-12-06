@@ -4,8 +4,8 @@
  * only applies them to one frame's controls at a time, by elapsed time,
  * so it acts the same at any frame rate. It does not decide how impaired
  * the body is, and it does not touch the world. */
-#ifndef MC_IMPAIR_H
-#define MC_IMPAIR_H
+#ifndef HM_IMPAIR_H
+#define HM_IMPAIR_H
 
 #include "physics.h"
 

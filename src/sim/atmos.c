@@ -33,7 +33,7 @@ static double noise1(uint32_t seed, double x)
 
 dvec3 atmos_wind(uint32_t seed, double t)
 {
-    double dir = 4.0 * MC_PI * noise1(seed ^ 0x51A7u, t / 7200.0);
+    double dir = 4.0 * HM_PI * noise1(seed ^ 0x51A7u, t / 7200.0);
     double speed = 9.0 * noise1(seed ^ 0x3E11u, t / 1800.0);
     double gust = 1.0 + 0.35 * (2.0 * noise1(seed ^ 0x6057u, t / 6.0) - 1.0);
     return dv3(cos(dir) * speed * gust, 0.0, sin(dir) * speed * gust);

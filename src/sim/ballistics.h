@@ -6,8 +6,8 @@
  * It doesn't decide what a bullet hits or what that does (combat.c), and
  * it has no spin drift or Coriolis effect, which are centimetres at the
  * ranges a player can see. No window or GPU. */
-#ifndef MC_BALLISTICS_H
-#define MC_BALLISTICS_H
+#ifndef HM_BALLISTICS_H
+#define HM_BALLISTICS_H
 
 #include "atmos.h"
 

@@ -28,8 +28,8 @@
  * Slow thermal processes (conduction through solids, melting, fuel) run on
  * the survival clock like healing and thirst; radiant heat on the body is
  * immediate. No window or GPU. */
-#ifndef MC_THERMO_H
-#define MC_THERMO_H
+#ifndef HM_THERMO_H
+#define HM_THERMO_H
 
 #include "mathlib.h"
 #include "world.h"

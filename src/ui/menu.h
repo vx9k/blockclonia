@@ -5,8 +5,8 @@
  *
  * Mouse and keyboard both work: arrows move the focus, Enter activates,
  * Left/Right change a setting and Esc goes back. */
-#ifndef MC_MENU_H
-#define MC_MENU_H
+#ifndef HM_MENU_H
+#define HM_MENU_H
 
 #include "settings.h"
 #include "ui.h"

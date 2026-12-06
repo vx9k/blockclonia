@@ -5,8 +5,8 @@
  * (save_db.c imports them; save_db.h stores worlds now). Saved data is
  * untrusted input: the decoder validates every field and rejects
  * anything malformed. */
-#ifndef MC_SAVE_H
-#define MC_SAVE_H
+#ifndef HM_SAVE_H
+#define HM_SAVE_H
 
 #include "world.h"
 #include <stddef.h>

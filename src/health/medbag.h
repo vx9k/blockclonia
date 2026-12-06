@@ -3,8 +3,8 @@
  * slots. Unlimited for now (resuscitation.md): it only counts what was
  * taken, for the crafting that will one day stock it. It knows nothing of
  * bodies; health.c takes from it. */
-#ifndef MC_MEDBAG_H
-#define MC_MEDBAG_H
+#ifndef HM_MEDBAG_H
+#define HM_MEDBAG_H
 
 #include <stdint.h>
 

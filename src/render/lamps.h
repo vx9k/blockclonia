@@ -11,8 +11,8 @@
  * lights from the eye every frame without waiting for a light job, and
  * anything faster than a light job (a frame or two): a flash is held for
  * LAMPS_FLASH_S so the job can catch it. */
-#ifndef MC_LAMPS_H
-#define MC_LAMPS_H
+#ifndef HM_LAMPS_H
+#define HM_LAMPS_H
 
 #include "light.h"
 #include "mathlib.h"

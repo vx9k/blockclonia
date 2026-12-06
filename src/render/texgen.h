@@ -1,7 +1,7 @@
 /* Procedural 16x16 block textures, generated at startup so the game ships
  * no image files (nothing to parse, nothing to load from disk). */
-#ifndef MC_TEXGEN_H
-#define MC_TEXGEN_H
+#ifndef HM_TEXGEN_H
+#define HM_TEXGEN_H
 
 #include <stdint.h>
 

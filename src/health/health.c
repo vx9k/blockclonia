@@ -95,8 +95,8 @@ static const float PAIN_SCALE = 10.0f;
 #define BURN_G 250.0f        /* W/m^2K: conduction and skin blood flow into the shell */
 /* Henriques-Moritz (1947): dOmega/dt = P exp(-E/RT) above 44 C at the basal
  * layer; Omega 0.53 is a first-degree burn, 1 second degree, 10^4 third. */
-#define HM_LN_P 226.785      /* ln(3.1e98 1/s) */
-#define HM_E_R 75000.0       /* K */
+#define BURN_LN_P 226.785      /* ln(3.1e98 1/s) */
+#define BURN_E_R 75000.0       /* K */
 #define FLAME_C 800.0        /* degrees C of the gas in a wood fire */
 
 /* Per part: rule-of-nines share of the body surface (Wallace), clothing
@@ -1885,7 +1885,7 @@ static void step_burn_layer(health *h, int i, const health_env *e, float fdt, fl
     bp->surface = (BURN_C * bp->surface + fdt * (q + gt - g * ts)) / (BURN_C + fdt * (BURN_G + g));
     td = ts + bp->surface;
     if (td > 44.0f) {
-        double rate = exp(fmin(HM_LN_P - HM_E_R / ((double)td + 273.15), 30.0));
+        double rate = exp(fmin(BURN_LN_P - BURN_E_R / ((double)td + 273.15), 30.0));
         bp->burn_omega = (float)fmin((double)bp->burn_omega + rate * (double)fdt, 1e6);
         if (td > 46.0f && area > bp->burn_area) bp->burn_area = area;
         burn_degree(h, i);

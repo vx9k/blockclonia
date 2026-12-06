@@ -11,8 +11,8 @@
  * (physics.c): every block must be held by the trunk within its span, as
  * when a player digs nearby, and what would fall is left out. Where trees
  * grow and of what kind is the generator's business (worldgen.c). */
-#ifndef MC_TREES_H
-#define MC_TREES_H
+#ifndef HM_TREES_H
+#define HM_TREES_H
 
 #include "block.h"
 #include "world.h"

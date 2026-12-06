@@ -4,8 +4,8 @@
  * $XDG_CACHE_HOME/hemalith, each defaulting to its place under $HOME.
  * It only builds paths and creates directories; save.c and settings.c
  * read and write the files. */
-#ifndef MC_PATHS_H
-#define MC_PATHS_H
+#ifndef HM_PATHS_H
+#define HM_PATHS_H
 
 #include <stddef.h>
 

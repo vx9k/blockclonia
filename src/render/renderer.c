@@ -568,7 +568,7 @@ static float srgb_to_linear(float c) { return c <= 0.04045f ? c / 12.92f : powf(
 
 /* -------------------------------------------------------- host allocation */
 
-#ifdef MC_VK_MIMALLOC
+#ifdef HM_VK_MIMALLOC
 static VKAPI_ATTR void *VKAPI_CALL vk_alloc(void *user, size_t size, size_t align, VkSystemAllocationScope scope)
 {
     (void)user;
@@ -601,7 +601,7 @@ static const VkAllocationCallbacks VK_ALLOC = {
 };
 #endif
 
-/* The driver's host allocations through mem.h, opt-in (MC_VK_ALLOC=1). Some
+/* The driver's host allocations through mem.h, opt-in (HM_VK_ALLOC=1). Some
  * drivers mishandle custom allocators: Mesa's lavapipe frees a stack
  * address through pfnFree while recording a pipeline barrier. Where
  * mimalloc is linked as the shared, overriding build (the Linux default),
@@ -609,8 +609,8 @@ static const VkAllocationCallbacks VK_ALLOC = {
  * there. NULL: the driver's own allocator. */
 static const VkAllocationCallbacks *vk_callbacks(void)
 {
-#ifdef MC_VK_MIMALLOC
-    const char *e = getenv("MC_VK_ALLOC");
+#ifdef HM_VK_MIMALLOC
+    const char *e = getenv("HM_VK_ALLOC");
     if (e && e[0] == '1') return &VK_ALLOC;
 #endif
     return NULL;
@@ -665,12 +665,12 @@ static uint32_t loader_api(void)
     return v;
 }
 
-/* MC_VK_API=1.2 .. 1.4 caps the version to test the fallbacks; 0 is no cap. */
+/* HM_VK_API=1.2 .. 1.4 caps the version to test the fallbacks; 0 is no cap. */
 static uint32_t api_cap(void)
 {
     uint32_t cap = 0;
-    const char *s = getenv("MC_VK_API");
-    if (s && s[0] && !gpucaps_parse_api(s, &cap)) log_warn("MC_VK_API=%s ignored: use 1.2 to 1.4", s);
+    const char *s = getenv("HM_VK_API");
+    if (s && s[0] && !gpucaps_parse_api(s, &cap)) log_warn("HM_VK_API=%s ignored: use 1.2 to 1.4", s);
     return cap;
 }
 
@@ -939,8 +939,8 @@ static void pick_device(renderer *r, const render_opts *o)
     gpu_offer offer = {0};
     query_offer(r, o, &offer);
     char unknown[64] = {0};
-    uint32_t disable = gpucaps_parse_disable(getenv("MC_VK_DISABLE"), unknown, sizeof unknown);
-    if (unknown[0]) log_warn("MC_VK_DISABLE: unknown feature names ignored: %s", unknown);
+    uint32_t disable = gpucaps_parse_disable(getenv("HM_VK_DISABLE"), unknown, sizeof unknown);
+    if (unknown[0]) log_warn("HM_VK_DISABLE: unknown feature names ignored: %s", unknown);
     gpucaps_choose(&offer, disable, &r->caps);
     gpucaps_summary(&r->caps, r->api, sizeof r->api);
     log_info("GPU: %s (%s; device %u.%u, instance %u.%u)", r->props.deviceName, r->api,
@@ -953,7 +953,7 @@ static void pick_device(renderer *r, const render_opts *o)
             if (r->caps.disabled & b)
                 (void)snprintf(off + used, sizeof off - used, "%s%s", used ? "," : "", gpucaps_name(b));
         }
-        log_info("turned off by MC_VK_DISABLE: %s", off);
+        log_info("turned off by HM_VK_DISABLE: %s", off);
     }
 }
 
@@ -2796,7 +2796,7 @@ static void create_frames(renderer *r, uint32_t pool_mb)
     r->pool_host_visible = r->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ||
                            r->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
     /* Developer switch: exercise the discrete-GPU staging path anywhere. */
-    const char *staging = getenv("MC_POOL_STAGING");
+    const char *staging = getenv("HM_POOL_STAGING");
     if (staging && staging[0] == '1') r->pool_host_visible = 0;
     if (!pool_add_block(r, (VkDeviceSize)pool_mb << 20)) log_fatal("cannot allocate a %u MB vertex pool", pool_mb);
 
@@ -4053,7 +4053,7 @@ void renderer_end_frame(renderer *r, const world *w, const physics *ph, const re
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->layout, 0, 1,
                                 &r->dsets[r->filtering | (!r->smooth_light) << 1], 0, NULL);
         push_vert mp = pv;
-        mat4 proj = m4_perspective_revz(70.0f * (float)(MC_PI / 180.0), aspect, 0.02f);
+        mat4 proj = m4_perspective_revz(70.0f * (float)(HM_PI / 180.0), aspect, 0.02f);
         memcpy(mp.view_proj, proj.m, sizeof mp.view_proj);
         mp.fog[0] = 1e6f; /* no fog on the hands; fog.y = 0 also tells entity.vert */
         mp.fog[1] = 0.0f;

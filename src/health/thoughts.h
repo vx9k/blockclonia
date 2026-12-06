@@ -14,8 +14,8 @@
  * of the deterministic simulation and runs on the frame's dt. A
  * multiplayer client runs it on the body the host sends. It does not draw
  * (hud.c does), and an unconscious or dead body thinks nothing. */
-#ifndef MC_THOUGHTS_H
-#define MC_THOUGHTS_H
+#ifndef HM_THOUGHTS_H
+#define HM_THOUGHTS_H
 
 #include "health.h"
 

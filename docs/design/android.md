@@ -17,13 +17,13 @@ with touch controls in place of the keyboard and mouse.
   Ninja packages from the SDK manager. Target API 26 or newer for
   AAudio, which SDL3 uses for audio on Android.
 - SDL3 3.4.20 or newer, built for Android from the same pinned release
-  the desktop build fetches (`MC_SDL3_VERSION`), with its Java glue
+  the desktop build fetches (`HM_SDL3_VERSION`), with its Java glue
   (`SDLActivity`) in the APK.
 - A device with a Vulkan 1.2 driver, the renderer's minimum today.
   Older phones (1.0 and 1.1) are refused until #140 lowers the floor to
   1.0; Google's baseline profiles are 2021 = 1.0.68, 2022 = 1.1.106 and
   2025 = 1.1.128, so most phones need #140 first. Test the bare path
-  (`MC_VK_API=1.2 MC_VK_DISABLE=all`) on one before claiming it works.
+  (`HM_VK_API=1.2 HM_VK_DISABLE=all`) on one before claiming it works.
 - Gradle with the Android Gradle Plugin for the package, plus a signing
   key kept outside the repository.
 - A device or emulator for testing. The emulator's Vulkan goes through
@@ -71,7 +71,7 @@ with touch controls in place of the keyboard and mouse.
 
 5. **Discord status.** `discord.c` reads environment variables and loads
    the desktop client's IPC. Solution: compile it out on Android with
-   `MC_DISCORD_APP_ID` empty, which already disables it on builds
+   `HM_DISCORD_APP_ID` empty, which already disables it on builds
    without an application.
 
 6. **UPnP and the network.** miniupnpc builds, but a phone on mobile
@@ -115,7 +115,7 @@ with touch controls in place of the keyboard and mouse.
     Android GPU Inspector or the device's own profiler instead.
 
 11. **Dependencies on Android.** ENet, SQLite, mimalloc and libsodium
-    all build for Android, and `MC_DEPS=FETCH` already fetches the
+    all build for Android, and `HM_DEPS=FETCH` already fetches the
     pinned sources. libsodium needs its Android build (`libsodium` from
     the NDK-friendly release, or `ndk-build`), and that is the one that
     needs a new CMake toolchain path. Solution: a `cmake/android.cmake`
@@ -124,14 +124,14 @@ with touch controls in place of the keyboard and mouse.
 
 12. **Tests and CI.** The unit tests run on the host, and CI has no
     Android job. Solution: first, a cross build of the core library and
-    `mc_tests` for `arm64-v8a` run under `qemu` (the Pi jobs already do
+    `hm_tests` for `arm64-v8a` run under `qemu` (the Pi jobs already do
     this for ARM), then an APK build job, and an emulator run of the
     render smoke test with SwiftShader.
 
 **Steps** (tick as they land):
 
 - [ ] Toolchain file and an `android` CMake preset; the core library and
-      `mc_tests` build for `arm64-v8a` and run under qemu
+      `hm_tests` build for `arm64-v8a` and run under qemu
 - [x] Window, surface, input, text and audio output through SDL3, the
       same code on desktop and Android
 - [ ] `SDL_main` entry and the background/foreground events on Android

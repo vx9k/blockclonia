@@ -8,8 +8,8 @@
  * folder is left alone, a folder or copy that is a symlink is refused,
  * and a copy is checked like any world before it is restored. Headless:
  * the caller passes the time. Not here: what the world list shows. */
-#ifndef MC_BACKUPS_H
-#define MC_BACKUPS_H
+#ifndef HM_BACKUPS_H
+#define HM_BACKUPS_H
 
 #include "save_db.h"
 

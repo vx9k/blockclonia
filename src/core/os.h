@@ -2,8 +2,8 @@
  * the CPU count, threads, and the checked file access that save.c and
  * save_db.c build on, all on POSIX. It does not decide where files go
  * (paths.c) or what is in them (save.c). */
-#ifndef MC_OS_H
-#define MC_OS_H
+#ifndef HM_OS_H
+#define HM_OS_H
 
 #include <stddef.h>
 #include <stdint.h>

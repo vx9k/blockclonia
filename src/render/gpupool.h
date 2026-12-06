@@ -1,8 +1,8 @@
 /* First-fit range allocator for the single big vertex buffer that holds all
  * chunk meshes. One VkBuffer for every section means one bind per frame and
  * no risk of hitting maxMemoryAllocationCount (4096 on many drivers). */
-#ifndef MC_GPUPOOL_H
-#define MC_GPUPOOL_H
+#ifndef HM_GPUPOOL_H
+#define HM_GPUPOOL_H
 
 #include <stdint.h>
 

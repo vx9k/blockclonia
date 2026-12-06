@@ -7,8 +7,8 @@
  * Alerts animate when hud_update runs each frame: a new one slides in from
  * the left, one that clears fades out, and the rest glide to their new
  * rows. Without hud_update they are drawn statically. */
-#ifndef MC_HUD_H
-#define MC_HUD_H
+#ifndef HM_HUD_H
+#define HM_HUD_H
 
 #include "health.h"
 #include "thoughts.h"

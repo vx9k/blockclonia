@@ -184,7 +184,7 @@ static void get_intent(wire_r *r, intent *in)
     in->selected = wire_get_u8(r);
     wire_get_bytes(r, in->clicks, CLICKS);
     if (in->selected >= INV_HOTBAR || fabsf(in->yaw) > 1000.0f) r->bad = 1;
-    in->yaw = fmodf(in->yaw, (float)(2 * MC_PI));
+    in->yaw = fmodf(in->yaw, (float)(2 * HM_PI));
     in->pitch = fminf(fmaxf(in->pitch, -1.55f), 1.55f);
 }
 

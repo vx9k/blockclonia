@@ -11,8 +11,8 @@
  * the eye moves (no shimmering edges) and turns with the sun in steps;
  * which sections and face groups it draws; and the `shadows` setting. It
  * doesn't draw or read the clock; Auto reuses bloom's measurement. */
-#ifndef MC_SHADOW_H
-#define MC_SHADOW_H
+#ifndef HM_SHADOW_H
+#define HM_SHADOW_H
 
 #include "bloom.h"
 #include "mathlib.h"

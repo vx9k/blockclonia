@@ -17,7 +17,7 @@ static const tag_table PLANNED = {NULL, 0};
 static const char *const PLANNED_NAMES[] = {"vehicles", "machines", "weather", "animals"};
 #define NPLANNED (sizeof PLANNED_NAMES / sizeof PLANNED_NAMES[0])
 
-static const uint8_t MAGIC[4] = {'M', 'C', 'W', 'S'};
+static const uint8_t MAGIC[4] = {'H', 'M', 'W', 'S'};
 
 size_t world_state_encode(const thermo *th, uint8_t *out, size_t cap)
 {

@@ -15,8 +15,8 @@ set(CPACK_PACKAGE_NAME hemalith)
 # CI's nightly and pull request packages append "+git.<date>.<commit>", so
 # apt orders them after the release they were built on and never mistakes
 # one for that release.
-set(MC_PACKAGE_VERSION_SUFFIX "" CACHE STRING "Appended to the project version in package versions")
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}${MC_PACKAGE_VERSION_SUFFIX}")
+set(HM_PACKAGE_VERSION_SUFFIX "" CACHE STRING "Appended to the project version in package versions")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}${HM_PACKAGE_VERSION_SUFFIX}")
 set(CPACK_PACKAGE_VENDOR "hemalith")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
 set(CPACK_PACKAGE_CONTACT "hemalith developers" CACHE STRING "Package maintainer (Debian: 'Name <email>')")
@@ -29,7 +29,7 @@ set(CPACK_DEB_COMPONENT_INSTALL ON)
 
 # The package file names the target, not the build machine: Debian's
 # architecture names for the .deb, Alpine's (the kernel's) for its tarball.
-if(MC_ARM64)
+if(HM_ARM64)
   set(_arch arm64)
 else()
   set(_arch amd64)

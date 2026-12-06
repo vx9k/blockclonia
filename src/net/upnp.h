@@ -7,8 +7,8 @@
  * Everything the router says is untrusted (miniupnpc parses it, and only
  * the address is kept, as text for the chat). Not here: what to do when
  * the router refuses (net.c's hole punching), IPv6, NAT-PMP/PCP. */
-#ifndef MC_UPNP_H
-#define MC_UPNP_H
+#ifndef HM_UPNP_H
+#define HM_UPNP_H
 
 #include <stddef.h>
 #include <stdint.h>

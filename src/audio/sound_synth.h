@@ -1,8 +1,8 @@
 /* The synthesized sound bank behind sound.c: every effect is generated at
  * start-up from noise, filters, resonant modes and envelopes, and kept as
  * 16-bit mono clips at SYNTH_RATE. Internal to the sound module. */
-#ifndef MC_SOUND_SYNTH_H
-#define MC_SOUND_SYNTH_H
+#ifndef HM_SOUND_SYNTH_H
+#define HM_SOUND_SYNTH_H
 
 #include <stdint.h>
 

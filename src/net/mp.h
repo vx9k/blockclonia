@@ -24,8 +24,8 @@
  * Not here: window, input devices, drawing (main.c), sockets and crypto
  * (net.c). Known limit: joined players' health is not saved (nor is the
  * host's). */
-#ifndef MC_MP_H
-#define MC_MP_H
+#ifndef HM_MP_H
+#define HM_MP_H
 
 #include "combat.h"
 #include "health.h"

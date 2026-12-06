@@ -26,7 +26,7 @@ How to work:
 2. For a bug, reproduce it first (a unit test in `tests/` is best), find
    the root cause rather than the symptom, then fix it. The fix comes with
    a test that fails without it.
-3. Build and test: `cmake --build build/dev` and `./build/dev/mc_tests`.
+3. Build and test: `cmake --build build/dev` and `./build/dev/hm_tests`.
    Before you call anything done, run `tools/lint.sh` for non-trivial
    changes. For anything visible, render it:
    `./build/dev/hemalith --no-save --seed 1337 --play --frames 150 --screenshot build/shot.ppm`

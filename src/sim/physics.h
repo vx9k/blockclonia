@@ -17,8 +17,8 @@
  * - Water: volume-conserving cellular automaton with 8 levels per block.
  *
  * Units: metres, seconds, kilograms. 1 block = 1 m. */
-#ifndef MC_PHYSICS_H
-#define MC_PHYSICS_H
+#ifndef HM_PHYSICS_H
+#define HM_PHYSICS_H
 
 #include "fluid.h"
 #include "item.h"

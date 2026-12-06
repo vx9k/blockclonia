@@ -16,8 +16,8 @@
  *
  * Light is derived from blocks: never saved or sent, and recomputed on
  * every machine. No window, GPU or world access here. */
-#ifndef MC_LIGHT_H
-#define MC_LIGHT_H
+#ifndef HM_LIGHT_H
+#define HM_LIGHT_H
 
 #include "world.h"
 #include <stdint.h>

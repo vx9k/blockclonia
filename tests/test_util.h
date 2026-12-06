@@ -1,7 +1,7 @@
 /* Shared by the unit test files: the CHECK macro, a flat test world and
  * helpers for the body model. */
-#ifndef MC_TEST_UTIL_H
-#define MC_TEST_UTIL_H
+#ifndef HM_TEST_UTIL_H
+#define HM_TEST_UTIL_H
 
 #include "health.h"
 #include "jobs.h"
@@ -47,8 +47,8 @@ int test_run(const test_suite *suites, int n, int argc, char **argv);
 /* How many times slower this build runs than a plain one, for tests that
  * hold code to a time budget: ThreadSanitizer instruments every memory
  * access, and the mixer runs about 4 times slower under it. */
-#ifndef MC_TEST_SLOWDOWN
-#define MC_TEST_SLOWDOWN 1.0
+#ifndef HM_TEST_SLOWDOWN
+#define HM_TEST_SLOWDOWN 1.0
 #endif
 #define GAME_H (3600.0 / HEALTH_CLOCK) /* real seconds in an hour of the game clock */
 

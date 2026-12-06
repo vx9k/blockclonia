@@ -546,8 +546,8 @@ static void player_step(const physics *ph, player *p, const player_input *in)
          * or sitting up from the back, its feet. */
         const posture *po = &p->posture;
         if (!posture_settled(po) && posture_lying(po->from) && !posture_lying(po->kind)) {
-            double turn = po->kind == POSTURE_SIT && po->from == POSTURE_LIE_BACK ? MC_PI : 0.0;
-            p->yaw = (float)fmod((double)po->facing + turn, 2.0 * MC_PI);
+            double turn = po->kind == POSTURE_SIT && po->from == POSTURE_LIE_BACK ? HM_PI : 0.0;
+            p->yaw = (float)fmod((double)po->facing + turn, 2.0 * HM_PI);
         }
         held = po->kind != POSTURE_STAND || !posture_settled(po);
         crawl = posture_settled(po) ? posture_speed(po->kind) : 0.0f;
@@ -743,7 +743,7 @@ static void collapse_spin(body *b, int dx, int dz)
     uint32_t h = hash_u32(ipos_hash(c));
     double u = (double)hash_unit(h), dist = hypot(dx, dz);
     if (dist < 0.5) {
-        double a = u * 2.0 * MC_PI;
+        double a = u * 2.0 * HM_PI;
         add_roll(b, cos(a), sin(a), 0.3);
         return;
     }
@@ -759,7 +759,7 @@ static void bounce(const physics *ph, body *b, double impact, double e)
 {
     double up = impact * e;
     uint32_t h = body_hash(ph, b, b->bounces);
-    double ang = (double)hash_unit(h) * 2.0 * MC_PI;
+    double ang = (double)hash_unit(h) * 2.0 * HM_PI;
     double side = up * (0.05 + 0.15 * (double)hash_unit(hash_u32(h)));
     b->vel.y = up;
     b->vel.x += side * cos(ang);

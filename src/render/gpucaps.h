@@ -8,7 +8,7 @@
  * so it can be unit tested without a GPU (tests/test_gpucaps.c) and the
  * rules live in one place:
  *
- *   - API version: instance = min(loader, headers, 1.4, MC_VK_API);
+ *   - API version: instance = min(loader, headers, 1.4, HM_VK_API);
  *     device = min(device, instance). Either below 1.2 is refused
  *     (gpucaps_usable). A feature is only used when its core version (or,
  *     for dynamic rendering and synchronization2 on 1.2, its extension) is
@@ -20,14 +20,14 @@
  *     pacing) and host query reset (timestamps), which every 1.2 device
  *     supports.
  *   - Overrides for testing the fallbacks on a capable machine:
- *     MC_VK_API=1.2|1.3|1.4 caps the version and MC_VK_DISABLE is a
+ *     HM_VK_API=1.2|1.3|1.4 caps the version and HM_VK_DISABLE is a
  *     comma list of feature names (see gpucaps_name) or "all".
  *
  * No Vulkan headers here: versions use Vulkan's own packing
  * (major << 22 | minor << 12 | patch), so they compare directly with
  * VkPhysicalDeviceProperties::apiVersion. */
-#ifndef MC_GPUCAPS_H
-#define MC_GPUCAPS_H
+#ifndef HM_GPUCAPS_H
+#define HM_GPUCAPS_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -122,7 +122,7 @@ int gpucaps_parse_api(const char *s, uint32_t *out);
  * and blanks are ignored, "all" disables everything. Unknown names are
  * copied, comma separated, to `unknown` (may be NULL) so they can be logged. */
 uint32_t gpucaps_parse_disable(const char *s, char *unknown, size_t unknown_len);
-/* Short name of one GPUCAP_* bit ("mdi"), as MC_VK_DISABLE spells it; NULL
+/* Short name of one GPUCAP_* bit ("mdi"), as HM_VK_DISABLE spells it; NULL
  * for anything else. */
 const char *gpucaps_name(uint32_t bit);
 

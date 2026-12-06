@@ -17,8 +17,8 @@
  * Deterministic: fixed order, no randomness, no clock. It draws nothing
  * and decides nothing about health or posture; the game starts it from
  * the posed figure and reads the bones back. */
-#ifndef MC_RAGDOLL_H
-#define MC_RAGDOLL_H
+#ifndef HM_RAGDOLL_H
+#define HM_RAGDOLL_H
 
 #include "skeleton.h"
 #include "world.h"

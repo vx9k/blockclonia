@@ -190,7 +190,7 @@ static void test_session(void)
 static void test_keys(void)
 {
     char dir[256] = {0}, id[300] = {0}, hosts[300] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_keys_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_keys_"));
     snprintf(id, sizeof id, "%s/identity.key", dir);
     snprintf(hosts, sizeof hosts, "%s/known_hosts", dir);
 
@@ -406,7 +406,7 @@ static void test_nat(void)
             len = enet_socket_receive(s, &from, &rb, 1);
         }
     }
-    CHECK(len == 8 && memcmp(got, "BCPUNCH1", 8) == 0);
+    CHECK(len == 8 && memcmp(got, "HMPUNCH1", 8) == 0);
     enet_socket_destroy(s);
     p[1].n = net_join(&ka, "Alice", "127.0.0.1", hp, 0, NULL);
     CHECK(wait_for(p, 2, &p[1], NET_EV_JOINED, 1) != NULL);

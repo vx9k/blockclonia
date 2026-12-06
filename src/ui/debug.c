@@ -20,7 +20,7 @@ const char *debug_facing(float yaw)
 {
     static const char *const DIR[8] = {"north", "north-east", "east", "south-east",
                                        "south", "south-west", "west", "north-west"};
-    float t = yaw / (float)(MC_PI / 4.0);
+    float t = yaw / (float)(HM_PI / 4.0);
     int i = (int)lroundf(t);
     return DIR[((i % 8) + 8) % 8];
 }
@@ -125,7 +125,7 @@ void debug_draw(ui *u, const debug_info *d)
     int bx = (int)floor(d->x), by = (int)floor(d->y), bz = (int)floor(d->z);
     line(&lc, C_TEXT, "Block %d %d %d   chunk %d %d  in %d %d", bx, by, bz, bx >> 4, bz >> 4, bx & 15, bz & 15);
     line(&lc, C_TEXT, "Facing %s  (yaw %.1f" UI_CH_DEGREE ", pitch %.1f" UI_CH_DEGREE ")", debug_facing(d->yaw),
-         (double)d->yaw * 180.0 / MC_PI, (double)d->pitch * 180.0 / MC_PI);
+         (double)d->yaw * 180.0 / HM_PI, (double)d->pitch * 180.0 / HM_PI);
     double hs = sqrt(d->vx * d->vx + d->vz * d->vz);
     line(&lc, C_TEXT, "Velocity %.2f %.2f %.2f m/s  (%.2f horizontal)", d->vx, d->vy, d->vz, hs);
     line(&lc, C_TEXT, "%s%s%s  submerged %.0f%%", d->flying ? "flying" : (d->on_ground ? "on ground" : "airborne"),

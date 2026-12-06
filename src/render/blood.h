@@ -14,8 +14,8 @@
  * never feeds back into the deterministic simulation. The wounds and
  * their bleeding come from health.h; this does not decide how much a body
  * bleeds, only shows it. No window or GPU. */
-#ifndef MC_BLOOD_H
-#define MC_BLOOD_H
+#ifndef HM_BLOOD_H
+#define HM_BLOOD_H
 
 #include "avatar.h"
 #include "entity.h"

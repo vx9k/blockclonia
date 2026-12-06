@@ -31,8 +31,8 @@
  * last time (the caller pins it and passes it in), files, IPv6
  * (ENet 1.3 is IPv4 only) and handing the authority to another player
  * when the host leaves (the session ends). */
-#ifndef MC_NET_H
-#define MC_NET_H
+#ifndef HM_NET_H
+#define HM_NET_H
 
 #include "netcrypto.h"
 #include <stddef.h>

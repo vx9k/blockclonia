@@ -2,8 +2,8 @@
  * left; the engine (frame times, memory, renderer, physics) on the right;
  * a frame-time graph and an axis gizmo. The game fills a debug_info each
  * frame; drawing needs nothing else, so it runs in the unit tests. */
-#ifndef MC_DEBUG_H
-#define MC_DEBUG_H
+#ifndef HM_DEBUG_H
+#define HM_DEBUG_H
 
 #include "ui.h"
 #include <stddef.h>

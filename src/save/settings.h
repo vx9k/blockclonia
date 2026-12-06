@@ -1,8 +1,8 @@
 /* Player settings: view, controls and interface options, kept in a small
  * text file ("key value" per line). Unknown keys and out-of-range values
  * are ignored, so an old or hand-edited file never breaks the game. */
-#ifndef MC_SETTINGS_H
-#define MC_SETTINGS_H
+#ifndef HM_SETTINGS_H
+#define HM_SETTINGS_H
 
 typedef struct {
     int fov;              /* degrees, vertical */

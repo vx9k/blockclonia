@@ -111,7 +111,7 @@ static void test_save_heights(void)
      * runs (256 blocks per run, one layer), at column (2, -1). */
     uint8_t *buf = mem_alloc(SAVE_MAX_FILE);
     memset(buf, 0, 24);
-    memcpy(buf, "MCCL", 4);
+    memcpy(buf, "HMCL", 4);
     buf[4] = 1;
     buf[8] = 2;
     memset(buf + 12, 0xff, 4);
@@ -257,7 +257,7 @@ static int file_is(const char *path, const char *text)
 static void test_save_files(void)
 {
     char dir[256] = {0};
-    int made = tmp_dir_make(dir, sizeof dir, "mc_test_");
+    int made = tmp_dir_make(dir, sizeof dir, "hm_test_");
     CHECK(made);
     if (!made) return;
     char victim[300] = {0}, p[340] = {0};
@@ -772,8 +772,8 @@ static void test_camera_down(void)
     for (int x = -1; x <= 1; x++)
         for (int y = 0; y < 3; y++) world_set(&b.w, x, GROUND + y, 1, B_STONE, 0); /* a wall at +z, behind yaw 0 */
     float turned = camera_roomiest(&b.w, open, 0.0f, -0.6f, 0, 4.0f);
-    CHECK(fabsf(remainderf(turned, 0.5f * (float)MC_PI)) < 1e-5f &&
-          fabsf(remainderf(turned, 2.0f * (float)MC_PI)) > 0.1f);
+    CHECK(fabsf(remainderf(turned, 0.5f * (float)HM_PI)) < 1e-5f &&
+          fabsf(remainderf(turned, 2.0f * (float)HM_PI)) > 0.1f);
     float tarm = 0.0f;
     for (int i = 0; i < 120; i++) (void)camera_third(&b.w, &tarm, open, turned, -0.6f, 0, 4.0f, 1.0f / 60.0f);
     CHECK(tarm > 3.0f);
@@ -1698,7 +1698,7 @@ static void test_player_record(const inventory *kept)
     p.flying = 1;
     uint8_t pf[4096] = {0};
     size_t n = survival_encode_player(&p, &inv, NULL, pf, sizeof pf);
-    CHECK(n > 4 && memcmp(pf, "MCPR", 4) == 0);
+    CHECK(n > 4 && memcmp(pf, "HMPR", 4) == 0);
     player q = {0};
     inventory qi = {0};
     CHECK(survival_decode_player(&q, &qi, NULL, pf, n) == 0);
@@ -1977,7 +1977,7 @@ static void test_mem(void)
         mem_format_mimalloc_version(KNOWN[i].v, s, sizeof s);
         CHECK(strcmp(s, KNOWN[i].s) == 0);
     }
-#ifndef MC_MEM_LIBC
+#ifndef HM_MEM_LIBC
     /* 3.6 stopped over-allocating naturally aligned blocks; they must still
      * come back aligned, and keep their contents through a realloc. */
     for (size_t align = 16; align <= 4096; align *= 4) {
@@ -2120,7 +2120,7 @@ static void test_settings(void)
 static void test_settings_file(void)
 {
     char dir[256] = {0}, p[300] = {0}, q[300] = {0};
-    int made = tmp_dir_make(dir, sizeof dir, "mc_cfg_");
+    int made = tmp_dir_make(dir, sizeof dir, "hm_cfg_");
     CHECK(made);
     if (!made) return;
     size_t cap = SETTINGS_MAX_FILE + 2, len = 0;
@@ -2463,8 +2463,8 @@ static void test_menu(void)
     ui_begin(&u, mem, 8192, 1280, 720);
     debug_draw(&u, &d);
     CHECK(u.overflow == 0 && u.quads > 300);
-    CHECK(!strcmp(debug_facing(0.0f), "north") && !strcmp(debug_facing((float)MC_PI * 0.5f), "east") &&
-          !strcmp(debug_facing(-(float)MC_PI * 0.75f), "south-west"));
+    CHECK(!strcmp(debug_facing(0.0f), "north") && !strcmp(debug_facing((float)HM_PI * 0.5f), "east") &&
+          !strcmp(debug_facing(-(float)HM_PI * 0.75f), "south-west"));
     mem_free(mem);
 }
 

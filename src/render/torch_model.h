@@ -3,8 +3,8 @@
  * three layers that narrow upward, turn against each other and sway, and
  * two sparks rising off the tip. Only builds instances: drawing them is
  * the renderer's, lighting them the caller's. No GPU or world access. */
-#ifndef MC_TORCH_MODEL_H
-#define MC_TORCH_MODEL_H
+#ifndef HM_TORCH_MODEL_H
+#define HM_TORCH_MODEL_H
 
 #include "entity.h"
 #include <stdint.h>

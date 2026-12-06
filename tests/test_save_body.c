@@ -132,7 +132,7 @@ static void test_old_inventory_skipped(void)
     inv_init(&fresh);
     uint8_t buf[4096] = {0};
     wire_w w = wire_writer(buf, sizeof buf);
-    wire_bytes(&w, (const uint8_t *)"MCPR", 4);
+    wire_bytes(&w, (const uint8_t *)"HMPR", 4);
     const tag_section sec = {"inventory", &old, NULL, &g_inv_tags};
     tag_put_sections(&w, &sec, 1);
     player p = {0};
@@ -243,7 +243,7 @@ static void test_world_state(void)
     thermo_set_days(a, 5);
     uint8_t buf[WORLD_STATE_MAX] = {0};
     size_t n = world_state_encode(a, buf, sizeof buf);
-    CHECK(n > 4 && memcmp(buf, "MCWS", 4) == 0);
+    CHECK(n > 4 && memcmp(buf, "HMWS", 4) == 0);
     CHECK(world_state_decode(b, buf, n) == 0 && thermo_day_time(b) == 0.3 && thermo_days(b) == 5);
     /* The planned systems already have their (empty) sections. */
     wire_r r = wire_reader(buf + 4, n - 4);
@@ -255,7 +255,7 @@ static void test_world_state(void)
     CHECK(thermo_day_time(b) == 0.75 && thermo_days(b) == 5);
 
     /* A record without a clock (an older build's) leaves the clock alone. */
-    uint8_t none[6] = {'M', 'C', 'W', 'S', 0, 0};
+    uint8_t none[6] = {'H', 'M', 'W', 'S', 0, 0};
     CHECK(world_state_decode(b, none, sizeof none) == 0 && thermo_day_time(b) == 0.75);
 
     /* Midnight counts a day. */
@@ -274,7 +274,7 @@ static void test_world_state(void)
 static void test_rejoin_keeps_body(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_body_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_body_"));
     health *h = battered(9, 0, 2, 3.0);
     health *back = mem_alloc(sizeof *back);
     uint8_t *buf = mem_alloc(PLAYER_RECORD_MAX + 1);
@@ -461,7 +461,7 @@ static size_t clock_record(odd_clock c, int with_tides, uint8_t *out, size_t cap
     future_seat tides = {{0.5f, 0.0f, 0.0f}, 2};
     tag_section sec[] = {{"clock", &c, NULL, &ODD}, {"tides", &tides, NULL, &SEAT}};
     wire_w w = wire_writer(out, cap);
-    wire_bytes(&w, (const uint8_t *)"MCWS", 4);
+    wire_bytes(&w, (const uint8_t *)"HMWS", 4);
     tag_put_sections(&w, sec, with_tides ? 2 : 1);
     return w.bad ? 0 : w.len;
 }
@@ -491,7 +491,7 @@ static void test_world_state_fields(void)
 static void test_world_state_db(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_state_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_state_"));
     save_db *db = save_db_open(dir);
     CHECK(db != NULL);
     if (db) {
@@ -504,7 +504,7 @@ static void test_world_state_db(void)
         CHECK(world_state_save(&sb, a) == 0 && sb.n == 1);
         save_db_submit(db, &sb);
         CHECK(world_state_load(db, b) == 1 && thermo_day_time(b) == 0.125 && thermo_days(b) == 40);
-        CHECK(save_db_put_blob(db, "state", "MCWSjunk", 8) == 0);
+        CHECK(save_db_put_blob(db, "state", "HMWSjunk", 8) == 0);
         thermo_set_days(b, 7);
         CHECK(world_state_load(db, b) == -1 && thermo_days(b) == 7);
         thermo_destroy(a);

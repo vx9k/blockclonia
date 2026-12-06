@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 #define RUN_MAX_JOBS 256
-#define RUN_MARK "@@mc_tests"
+#define RUN_MARK "@@hm_tests"
 
 typedef struct {
     pid_t pid;
@@ -29,7 +29,7 @@ typedef struct {
     const char *name[RUN_MAX_JOBS];
 } run_opts;
 
-static void usage(void) { fprintf(stderr, "usage: mc_tests [-j N] [-v] [--list] [suite...]\n"); }
+static void usage(void) { fprintf(stderr, "usage: hm_tests [-j N] [-v] [--list] [suite...]\n"); }
 
 /* A whole number from s, or -1 when s is not one. */
 static int number(const char *s, const char **end)
@@ -80,7 +80,7 @@ static int unknown_names(const run_opts *o, const test_suite *s, int n)
         int found = 0;
         for (int k = 0; k < n && !found; k++) found = name_is(s[k].name, o->name[i]);
         if (!found) {
-            fprintf(stderr, "mc_tests: no suite named %s (--list shows them)\n", o->name[i]);
+            fprintf(stderr, "hm_tests: no suite named %s (--list shows them)\n", o->name[i]);
             bad = 1;
         }
     }
@@ -99,14 +99,14 @@ static run_slot start_suite(const test_suite *s, int idx, int part)
     r.start = os_now();
     r.out = tmpfile();
     if (!r.out) {
-        perror("mc_tests: tmpfile");
+        perror("hm_tests: tmpfile");
         exit(2);
     }
     /* Anything still buffered would be written again by the child. */
-    if (fflush(stdout) != 0 || fflush(stderr) != 0) perror("mc_tests: fflush");
+    if (fflush(stdout) != 0 || fflush(stderr) != 0) perror("hm_tests: fflush");
     r.pid = fork();
     if (r.pid < 0) {
-        perror("mc_tests: fork");
+        perror("hm_tests: fork");
         exit(2);
     }
     if (r.pid == 0) {
@@ -128,7 +128,7 @@ static void finish_suite(const test_suite *s, run_slot *r, int status, int verbo
 {
     int c = 0, f = 0, counted = 0;
     char line[2048] = {0};
-    if (fseek(r->out, 0, SEEK_SET) != 0) perror("mc_tests: fseek");
+    if (fseek(r->out, 0, SEEK_SET) != 0) perror("hm_tests: fseek");
     while (fgets(line, sizeof line, r->out)) {
         const char *e = NULL;
         if (strncmp(line, RUN_MARK " ", sizeof RUN_MARK) == 0) {
@@ -138,7 +138,7 @@ static void finish_suite(const test_suite *s, run_slot *r, int status, int verbo
             if (!counted) c = f = 0;
         } else fputs(line, strncmp(line, "FAIL ", 5) == 0 ? stderr : stdout);
     }
-    if (fclose(r->out) != 0) perror("mc_tests: fclose");
+    if (fclose(r->out) != 0) perror("hm_tests: fclose");
     *checks += c;
     *failed += f;
     char name[160] = {0};
@@ -180,9 +180,9 @@ static int run_forked(const run_opts *o, const test_suite *s, int n)
         pid_t p = waitpid(-1, &status, 0);
         if (p < 0 && errno == EINTR) continue;
         if (p < 0) {
-            perror("mc_tests: waitpid");
+            perror("hm_tests: waitpid");
             for (int i = 0; i < busy; i++)
-                if (fclose(slot[i].out) != 0) perror("mc_tests: fclose");
+                if (fclose(slot[i].out) != 0) perror("hm_tests: fclose");
             return 2;
         }
         for (int i = 0; i < busy; i++) {

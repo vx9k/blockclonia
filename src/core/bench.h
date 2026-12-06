@@ -1,6 +1,6 @@
 /* Headless CPU benchmarks (terrain generation, meshing, physics). */
-#ifndef MC_BENCH_H
-#define MC_BENCH_H
+#ifndef HM_BENCH_H
+#define HM_BENCH_H
 
 #include <stdint.h>
 

@@ -2,8 +2,8 @@
  * material's hardness in seconds, instant when flying), placing the held
  * block, buckets, picking a block into the hand, and dropping items. Also
  * drives the arm-swing animation state. No window or GPU. */
-#ifndef MC_INTERACT_H
-#define MC_INTERACT_H
+#ifndef HM_INTERACT_H
+#define HM_INTERACT_H
 
 #include "fx.h"
 #include "inventory.h"

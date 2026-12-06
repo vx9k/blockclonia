@@ -114,7 +114,7 @@ shadows, light shafts and the sky's gradient finished the series
   a frame. On an integrated GPU Auto is Off without a trial: on the Intel
   N-series the map costs 0.95 ms, and drawing it even for the trial's 61
   frames left every later frame 0.28 ms slower (driver state; recreating
-  the map didn't clear it). `MC_VK_DISABLE=shadow` turns it off; bare Vulkan 1.2 gets it
+  the map didn't clear it). `HM_VK_DISABLE=shadow` turns it off; bare Vulkan 1.2 gets it
   through the render-pass path.
 - **Light shafts:** the terrain shader takes eight taps along the line
   from the eye to the fragment in the shadow map. The lit fraction,
@@ -150,5 +150,5 @@ come from state the game already has.
 - Light across a column border matches on both sides.
 - Light never leaks through opaque blocks.
 - The renderer runs with `--validate` and zero messages at
-  `MC_VK_API=1.2` and on lavapipe, and the frame time on an integrated
+  `HM_VK_API=1.2` and on lavapipe, and the frame time on an integrated
   GPU stays within budget.

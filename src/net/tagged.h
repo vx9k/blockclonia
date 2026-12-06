@@ -23,8 +23,8 @@
  * range mark the reader bad, and the caller keeps nothing. Nothing here
  * allocates, and it only descends into tables the build has, so how deep
  * it goes is fixed by the code, not by the bytes. */
-#ifndef MC_TAGGED_H
-#define MC_TAGGED_H
+#ifndef HM_TAGGED_H
+#define HM_TAGGED_H
 
 #include "wire.h"
 

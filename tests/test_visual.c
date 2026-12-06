@@ -331,10 +331,10 @@ static void test_vm_motion(void)
      * bob is full, so the offsets are the bob's alone. */
     in.bob = 1.0f;
     float x0 = rest_out[HAND].pos[0];
-    in.stride = 0.25f * (float)MC_PI;
+    in.stride = 0.25f * (float)HM_PI;
     viewmodel_build(&vm, &in, out, VIEWMODEL_MAX);
     float xa = out[HAND].pos[0] - x0, ya = out[HAND].pos[1];
-    in.stride = 1.25f * (float)MC_PI;
+    in.stride = 1.25f * (float)HM_PI;
     viewmodel_build(&vm, &in, out, VIEWMODEL_MAX);
     float xb = out[HAND].pos[0] - x0, yb = out[HAND].pos[1];
     CHECK(xa > 0.015f && fabsf(xa + xb) < 0.004f);
@@ -342,7 +342,7 @@ static void test_vm_motion(void)
     int dips = 0;
     float yprev = 0.0f, dyprev = 0.0f;
     for (int i = 0; i <= 64; i++) {
-        in.stride = 2.0f * (float)MC_PI * (float)i / 64.0f;
+        in.stride = 2.0f * (float)HM_PI * (float)i / 64.0f;
         viewmodel_build(&vm, &in, out, VIEWMODEL_MAX);
         float dy = out[HAND].pos[1] - yprev;
         if (i > 1 && dyprev < 0.0f && dy >= 0.0f) dips++;
@@ -457,7 +457,7 @@ static void test_vm_robust(void)
             in.held_id = IDS[xs(&s) % 11u];
         }
         in.dt = 0.004f + 0.04f * frnd(&s);
-        in.stride = fmodf(in.stride + 6.0f * in.dt, 2.0f * (float)MC_PI);
+        in.stride = fmodf(in.stride + 6.0f * in.dt, 2.0f * (float)HM_PI);
         if (xs(&s) % 120u == 0u) in.bob = frnd(&s);
         if (xs(&s) % 120u == 0u) in.sprint = frnd(&s) < 0.5f ? 0.0f : 1.0f;
         in.swinging = (i / 200) % 3 == 1;

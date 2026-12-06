@@ -1,5 +1,5 @@
 /* libFuzzer target for the save-file decoder, the only code that parses
- * data from disk. Build with -DMC_BUILD_FUZZ=ON (clang). */
+ * data from disk. Build with -DHM_BUILD_FUZZ=ON (clang). */
 #include "save.h"
 #include "world.h"
 

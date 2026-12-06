@@ -58,7 +58,7 @@ static void test_versions(void)
 }
 
 /* The renderer's sequence: instance from the loader, the headers and
- * MC_VK_API, then the device's offer, here one with no optional features.
+ * HM_VK_API, then the device's offer, here one with no optional features.
  * Returns 0 where the renderer refuses the device as older than 1.2. */
 static uint32_t renderer_api(uint32_t loader, uint32_t headers, const char *env, uint32_t device, char *s, size_t n)
 {
@@ -91,7 +91,7 @@ static void test_renderer_versions(void)
     /* Refused: a 1.0 loader (no vkEnumerateInstanceVersion), a 1.1 driver. */
     CHECK(renderer_api(0, v14, NULL, GPU_API(1, 4), s, sizeof s) == 0);
     CHECK(renderer_api(v14, v14, NULL, GPU_API(1, 1) | 128u, s, sizeof s) == 0);
-    /* MC_VK_API below the floor, or malformed, caps nothing. */
+    /* HM_VK_API below the floor, or malformed, caps nothing. */
     CHECK(renderer_api(v14, v14, "1.0", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 4));
     CHECK(renderer_api(v14, v14, "1.1", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 4));
     CHECK(renderer_api(v14, v14, "1.5", GPU_API(1, 4), s, sizeof s) == GPU_API(1, 4));
@@ -279,7 +279,7 @@ static void test_portability(void)
     gpu_choice c = {0};
     gpucaps_choose(&o, 0, &c);
     CHECK(c.enabled == (GPUCAP_ALL & ~GPUCAP_HOSTCOPY));
-    gpucaps_choose(&o, GPUCAP_HOSTCOPY, &c); /* MC_VK_DISABLE=hostcopy: it was never on offer */
+    gpucaps_choose(&o, GPUCAP_HOSTCOPY, &c); /* HM_VK_DISABLE=hostcopy: it was never on offer */
     CHECK(!(c.disabled & GPUCAP_HOSTCOPY));
 }
 
@@ -320,7 +320,7 @@ static void test_overrides(void)
     gpucaps_choose(&o, 0, &c);
     gpucaps_summary(&c, sum, sizeof sum);
     CHECK(strstr(sum, "sun shadows") != NULL);
-    /* MC_VK_API=1.2 as the renderer applies it: the KHR paths, no 1.4. */
+    /* HM_VK_API=1.2 as the renderer applies it: the KHR paths, no 1.4. */
     uint32_t cap = 0;
     CHECK(gpucaps_parse_api("1.2", &cap));
     o = full_offer();
@@ -390,7 +390,7 @@ static void test_pipeline_cache_header(void)
 static void test_pipeline_cache_load(void)
 {
     char dir[256] = {0}, good[300] = {0}, other[300] = {0}, link[300] = {0}, sub[300] = {0};
-    if (!tmp_dir_make(dir, sizeof dir, "mc_pcache_")) {
+    if (!tmp_dir_make(dir, sizeof dir, "hm_pcache_")) {
         CHECK(0);
         return;
     }

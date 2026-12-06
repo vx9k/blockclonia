@@ -175,8 +175,8 @@ pinned, but the archive hash is only checked if you set it. libsodium is
 never downloaded: it comes from the system, like Vulkan. For a
 reproducible or packaged build, either:
 
-- build with `-DMC_DEPS=SYSTEM` against your distribution's packages; or
-- set `MC_MIMALLOC_SHA256` (`MC_SDL3_SHA256` is set already) to
+- build with `-DHM_DEPS=SYSTEM` against your distribution's packages; or
+- set `HM_MIMALLOC_SHA256` (`HM_SDL3_SHA256` is set already) to
   the archives' SHA-256 so a changed download fails the build.
 
 Shaders are compiled from `shaders/` at build time and embedded in the
