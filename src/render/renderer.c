@@ -251,7 +251,8 @@ struct renderer {
     VkPhysicalDeviceProperties props;
     VkPhysicalDeviceMemoryProperties memprops;
     uint32_t instance_api;        /* the apiVersion the instance was created with */
-    int khr_props2;               /* VK_KHR_get_physical_device_properties2 is enabled (1.0 instance) */
+    int khr_props2; /* VK_KHR_get_physical_device_properties2 is enabled on the instance */
+    uint32_t api_cap; /* HM_VK_API, 0 for none */
     gpu_choice caps;              /* the version in use and the optional features enabled */
     char api[256];                /* gpucaps_summary(caps), for F3 */
     VkDevice dev;
@@ -646,17 +647,20 @@ static int has_layer(const char *name)
     return found;
 }
 
-static int has_instance_ext(const char *name)
+/* Whether the loader and drivers (layer NULL) or that layer list it. */
+static int has_instance_ext_in(const char *layer, const char *name)
 {
     uint32_t n = 0;
-    vkEnumerateInstanceExtensionProperties(NULL, &n, NULL);
+    vkEnumerateInstanceExtensionProperties(layer, &n, NULL);
     VkExtensionProperties *e = mem_alloc(mem_array_size(n ? n : 1, sizeof *e));
-    vkEnumerateInstanceExtensionProperties(NULL, &n, e);
+    vkEnumerateInstanceExtensionProperties(layer, &n, e);
     int found = 0;
     for (uint32_t i = 0; i < n && !found; i++) found = strcmp(e[i].extensionName, name) == 0;
     mem_free(e);
     return found;
 }
+
+static int has_instance_ext(const char *name) { return has_instance_ext_in(NULL, name); }
 
 /* The loader's version, or 0 (read as 1.0) without vkEnumerateInstanceVersion:
  * that is a 1.0 loader, which fails vkCreateInstance for any apiVersion above
@@ -670,12 +674,12 @@ static uint32_t loader_api(void)
     return v;
 }
 
-/* HM_VK_API=1.2 .. 1.4 caps the version to test the fallbacks; 0 is no cap. */
+/* HM_VK_API=1.0 .. 1.4 caps the version to test the fallbacks; 0 is no cap. */
 static uint32_t api_cap(void)
 {
     uint32_t cap = 0;
     const char *s = getenv("HM_VK_API");
-    if (s && s[0] && !gpucaps_parse_api(s, &cap)) log_warn("HM_VK_API=%s ignored: use 1.2 to 1.4", s);
+    if (s && s[0] && !gpucaps_parse_api(s, &cap)) log_warn("HM_VK_API=%s ignored: use 1.0 to 1.4", s);
     return cap;
 }
 
@@ -697,9 +701,12 @@ static void create_instance(renderer *r, int validate)
         flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
     }
     /* The headers cap it too: the renderer cannot use what they don't define. */
-    r->instance_api = gpucaps_instance_api(loader_api(), VK_HEADER_VERSION_COMPLETE, api_cap());
-    /* A 1.0 instance asks for newer features through this extension. */
-    if (r->instance_api < GPU_API(1, 1) && has_instance_ext("VK_KHR_get_physical_device_properties2")) {
+    r->api_cap = api_cap();
+    r->instance_api = gpucaps_instance_api(loader_api(), VK_HEADER_VERSION_COMPLETE, r->api_cap);
+    /* A 1.0 instance, or any instance about a 1.0 device, asks for newer
+     * features through this extension: the core vkGetPhysicalDevice*2
+     * calls are only valid for a 1.1 device. */
+    if (has_instance_ext("VK_KHR_get_physical_device_properties2")) {
         exts[n++] = "VK_KHR_get_physical_device_properties2";
         r->khr_props2 = 1;
     }
@@ -708,17 +715,19 @@ static void create_instance(renderer *r, int validate)
     if (validate) {
         if (has_layer("VK_LAYER_KHRONOS_validation")) {
             layers[nl++] = "VK_LAYER_KHRONOS_validation";
-            exts[n++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
+            /* Messages come through debug utils, from the loader or the
+             * layer; very old ones have neither and the layer prints
+             * its own. */
+            if (has_instance_ext(VK_EXT_DEBUG_UTILS_EXTENSION_NAME) ||
+                has_instance_ext_in("VK_LAYER_KHRONOS_validation", VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
+                exts[n++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
+            else log_warn("validation: no VK_EXT_debug_utils, so the layer's messages are not logged");
         } else {
             log_warn("validation requested but VK_LAYER_KHRONOS_validation is not installed");
             validate = 0;
         }
     }
 
-    if (r->instance_api < GPU_API_MIN)
-        log_fatal("hemalith needs Vulkan 1.2, and this system's Vulkan loader offers %u.%u: update the "
-                  "Vulkan loader and the GPU driver",
-                  GPU_API_MAJOR(r->instance_api), GPU_API_MINOR(r->instance_api));
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                              .pApplicationName = "hemalith",
                              .applicationVersion = 1,
@@ -851,7 +860,10 @@ static void query_offer(const renderer *r, const render_opts *o, gpu_offer *off)
     VkFormatProperties lfp = {0};
     vkGetPhysicalDeviceFormatProperties(r->pd, VK_FORMAT_B4G4R4A4_UNORM_PACK16, &lfp);
     VkFormatFeatureFlags lneed = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
-                                 VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+                                 VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if (gpucaps_transfer_bits(gpucaps_device_api(r->props.apiVersion, r->instance_api),
+                              has_device_ext(r->pd, "VK_KHR_maintenance1")))
+        lneed |= VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
     VkImageFormatProperties lip = {0};
     off->light_4bit = (lfp.optimalTilingFeatures & lneed) == lneed &&
                       vkGetPhysicalDeviceImageFormatProperties(r->pd, VK_FORMAT_B4G4R4A4_UNORM_PACK16, VK_IMAGE_TYPE_3D,
@@ -925,8 +937,9 @@ static void pick_device(renderer *r, const render_opts *o)
         vkGetPhysicalDeviceProperties(pds[i], &p);
         uint32_t fam = 0;
         if (!gpucaps_usable(p.apiVersion, r->instance_api)) {
-            log_info("GPU %s skipped: Vulkan %u.%u, and hemalith needs 1.2", p.deviceName, GPU_API_MAJOR(p.apiVersion),
-                     GPU_API_MINOR(p.apiVersion));
+            log_info("GPU %s skipped: Vulkan %u.%u, and hemalith needs %u.%u", p.deviceName,
+                     GPU_API_MAJOR(p.apiVersion), GPU_API_MINOR(p.apiVersion), GPU_API_MAJOR(GPU_API_MIN),
+                     GPU_API_MINOR(GPU_API_MIN));
             too_old++;
             continue;
         }
@@ -938,8 +951,10 @@ static void pick_device(renderer *r, const render_opts *o)
             best_score = score;
         }
     }
-    if (best < 0 && too_old == (int)n) log_fatal("no GPU offers Vulkan 1.2: update the GPU driver");
-    if (best < 0) log_fatal("no Vulkan 1.2 device can present to this window");
+    if (best < 0 && too_old == (int)n)
+        log_fatal("no GPU offers Vulkan %u.%u: update the GPU driver", GPU_API_MAJOR(GPU_API_MIN),
+                  GPU_API_MINOR(GPU_API_MIN));
+    if (best < 0) log_fatal("no Vulkan device can present to this window");
     r->pd = pds[best];
     mem_free(pds);
     find_queue(r, r->pd, &r->qfam);
@@ -955,6 +970,9 @@ static void pick_device(renderer *r, const render_opts *o)
     log_info("GPU: %s (%s; device %u.%u, instance %u.%u)", r->props.deviceName, r->api,
              GPU_API_MAJOR(r->props.apiVersion), GPU_API_MINOR(r->props.apiVersion), GPU_API_MAJOR(r->instance_api),
              GPU_API_MINOR(r->instance_api));
+    if (gpucaps_cap_clamped(r->api_cap, r->caps.device_api))
+        log_info("HM_VK_API=%u.%u is newer than this GPU and driver offer: using %u.%u", GPU_API_MAJOR(r->api_cap),
+                 GPU_API_MINOR(r->api_cap), GPU_API_MAJOR(r->caps.device_api), GPU_API_MINOR(r->caps.device_api));
     if (r->caps.disabled) {
         char off[160] = "";
         for (uint32_t b = 1; b & GPUCAP_ALL; b <<= 1) {

@@ -1,18 +1,17 @@
 /* Choosing which Vulkan features the renderer turns on.
  *
- * The renderer needs Vulkan 1.2 (GPU_API_MIN) and uses what newer
+ * The renderer runs on Vulkan 1.0 (GPU_API_MIN) and uses what newer
  * versions and extensions offer, up to 1.4 desktop drivers. Each optional
  * feature saves CPU time, memory or stutter, and each has a fallback on a
- * bare 1.2 device. The decision what to use is made here, from plain
+ * bare 1.0 device. The decision what to use is made here, from plain
  * numbers and booleans the renderer read from the instance and the device,
  * so it can be unit tested without a GPU (tests/test_gpucaps.c) and the
  * rules live in one place:
  *
  *   - API version: instance = min(loader, headers, 1.4, HM_VK_API);
- *     device = min(device, instance). Either below 1.2 is refused
- *     (gpucaps_usable). A feature is only used when its core version (or,
- *     for dynamic rendering and synchronization2 on 1.2, its extension) is
- *     available at the negotiated version.
+ *     device = min(device, instance). A feature is only used when its core
+ *     version is the negotiated one or older, or below that version where
+ *     its extension is listed (gpucaps_query_plan).
  *   - Dependencies: multi-draw indirect needs drawIndirectFirstInstance too
  *     (the section origin rides on firstInstance); dynamic rendering needs
  *     synchronization2 (its layout transitions use vkCmdPipelineBarrier2);
@@ -21,7 +20,7 @@
  *     reset where offered, else a fence per frame slot and a reset recorded
  *     in the command buffer, as on Vulkan 1.0.
  *   - Overrides for testing the fallbacks on a capable machine:
- *     HM_VK_API=1.2|1.3|1.4 caps the version and HM_VK_DISABLE is a
+ *     HM_VK_API=1.0 .. 1.4 caps the version and HM_VK_DISABLE is a
  *     comma list of feature names (see gpucaps_name) or "all".
  *
  * No Vulkan headers here: versions use Vulkan's own packing
@@ -38,10 +37,10 @@
 #define GPU_API_MAJOR(v) ((unsigned)((v) >> 22) & 0x7Fu)
 #define GPU_API_MINOR(v) ((unsigned)((v) >> 12) & 0x3FFu)
 /* The newest version the renderer knows how to use, and the oldest it
- * runs on: 1.2 brings timeline semaphores and host query reset as
- * required features, and every desktop driver and lavapipe offer it. */
+ * runs on: 1.0, which Android's 2021 baseline, old Mesa drivers on ARM
+ * boards and early MoltenVK report. */
 #define GPU_API_MAX GPU_API(1, 4)
-#define GPU_API_MIN GPU_API(1, 2)
+#define GPU_API_MIN GPU_API(1, 0)
 
 /* Optional features, as bits of gpu_choice.enabled and of the disable mask. */
 /* clang-format off */
@@ -76,7 +75,8 @@ typedef struct {
     uint32_t timestamp_valid_bits; /* of the queue family the renderer uses */
     float timestamp_period;        /* ns per tick */
     /* VK_KHR_get_physical_device_properties2 is enabled on the instance:
-     * how a 1.0 instance asks for anything past the 1.0 features. */
+     * how a 1.0 instance, or any instance about a 1.0 device, asks for
+     * anything past the 1.0 features. */
     int khr_props2;
     /* 1.2 features, or below 1.2 the features of their extensions */
     int timeline_semaphore, host_query_reset;
@@ -133,7 +133,7 @@ uint32_t gpucaps_device_api(uint32_t device, uint32_t instance);
 int gpucaps_usable(uint32_t device, uint32_t instance);
 
 /* "1.2" -> GPU_API(1, 2). Returns 0 (and leaves *out) unless the string is
- * one of 1.2 .. 1.4; NULL or "" also return 0. */
+ * one of 1.0 .. 1.4; NULL or "" also return 0. */
 int gpucaps_parse_api(const char *s, uint32_t *out);
 /* "mdi, dynrend,aniso" -> GPUCAP_MDI | GPUCAP_DYNREND | GPUCAP_ANISO. Case
  * and blanks are ignored, "all" disables everything. Unknown names are
@@ -161,6 +161,15 @@ typedef struct {
 } gpu_query;
 /* Reads o's versions and listed extensions only. */
 void gpucaps_query_plan(const gpu_offer *o, gpu_query *q);
+
+/* 1 when an HM_VK_API cap asked for more than the device could give, so
+ * the renderer says which version it uses instead; 0 for no cap. */
+int gpucaps_cap_clamped(uint32_t cap, uint32_t device_api);
+/* 1 when the device reports VK_FORMAT_FEATURE_TRANSFER_SRC/DST_BIT: from
+ * 1.1, or with VK_KHR_maintenance1 listed. On a bare 1.0 driver transfer
+ * is implied by any other feature of the format, and a check asking for
+ * the bit would find every format wanting. */
+int gpucaps_transfer_bits(uint32_t device_api, int khr_maintenance1);
 
 /* Decides what to enable: what the device offers at the negotiated
  * version, minus `disable`, with dependencies resolved. */

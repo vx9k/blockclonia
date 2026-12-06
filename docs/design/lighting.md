@@ -56,10 +56,10 @@ shadows, light shafts and the sky's gradient finished the series
   (`thermo_day_time`), with warm, low light at dawn and dusk and
   moonlight at night. Shadows from the sun are an optional
   capability.
-- **Weak hardware first:** everything on the bare Vulkan 1.2 path with
+- **Weak hardware first:** everything on the bare Vulkan 1.0 path with
   no optional features, at an integrated GPU's frame budget. Anything
   heavier (sun shadows, smoother light) is a `GPUCAP_*` feature with a
-  fallback on bare 1.2, per `gpucaps.c`.
+  fallback on bare 1.0, per `gpucaps.c`.
 
 ## Design
 
@@ -114,7 +114,7 @@ shadows, light shafts and the sky's gradient finished the series
   a frame. On an integrated GPU Auto is Off without a trial: on the Intel
   N-series the map costs 0.95 ms, and drawing it even for the trial's 61
   frames left every later frame 0.28 ms slower (driver state; recreating
-  the map didn't clear it). `HM_VK_DISABLE=shadow` turns it off; bare Vulkan 1.2 gets it
+  the map didn't clear it). `HM_VK_DISABLE=shadow` turns it off; bare Vulkan 1.0 gets it
   through the render-pass path.
 - **Light shafts:** the terrain shader takes eight taps along the line
   from the eye to the fragment in the shadow map. The lit fraction,

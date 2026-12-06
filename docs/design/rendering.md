@@ -24,7 +24,7 @@ meadow (1.32 ms to 3.10 ms).
 ## 1. Occlusion culling
 
 A visibility graph between sections, walked on the CPU each frame. It
-needs nothing from the GPU, so it works the same on bare Vulkan 1.2,
+needs nothing from the GPU, so it works the same on bare Vulkan 1.0,
 MoltenVK and lavapipe.
 
 - **What the mesher records:** for each section, which of its six faces

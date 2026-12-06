@@ -6,10 +6,12 @@ the command-line options and the controls, see the [README](README.md).
 
 ## What you need
 
-**A GPU with a Vulkan 1.2 driver.** Vulkan 1.2 with no optional features
+**A GPU with a Vulkan driver.** Vulkan 1.0 with no optional features
 is enough; the game uses newer features only where the driver offers
-them. That covers any desktop GPU from the last ten years with current
-drivers, Intel and AMD integrated graphics, and Macs through MoltenVK.
+them. That covers any desktop GPU from the last ten years, Intel and AMD
+integrated graphics, Macs through MoltenVK, and ARM boards on young
+open drivers. Only lavapipe and desktop drivers have been run below 1.2
+so far, capped with `HM_VK_API`.
 Without a GPU it runs on Mesa's software rasterizer, lavapipe, slowly
 (see [No GPU](#no-gpu)). An older driver is refused at start-up with a
 message saying so.
@@ -280,7 +282,7 @@ picks X11).
 Khronos validation layers: `vulkan-validationlayers` on Debian,
 `vulkan-validation-layers` on Arch) and include the `[warn] vulkan:`
 lines when you report it. `HM_VK_DISABLE=all` turns off every optional
-Vulkan feature, and `HM_VK_API=1.2` caps the API version. If either one
+Vulkan feature, and `HM_VK_API=1.0` caps the API version. If either one
 fixes the problem, say so in the report: it narrows the bug down to one
 feature.
 
