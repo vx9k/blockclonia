@@ -5,8 +5,8 @@
  * weights, and the Auto setting's decision, which keeps bloom only where
  * the GPU's own timestamps show it costs under BLOOM_BUDGET_MS a frame.
  * It doesn't draw anything or read the clock. */
-#ifndef MC_BLOOM_H
-#define MC_BLOOM_H
+#ifndef HM_BLOOM_H
+#define HM_BLOOM_H
 
 #include <stdint.h>
 

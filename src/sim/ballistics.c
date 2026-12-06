@@ -93,7 +93,7 @@ double ballistics_drag(const ammo_def *a, const atmos_air *air, double v)
      * times its form factor i and bc = m / (i d^2): d^2 and i fold into the
      * coefficient, leaving pi/8. */
     double cd = ballistics_cd(a->drag, v / air->sound);
-    return MC_PI / 8.0 * air->rho * v * v * cd / ((double)a->bc * BC_SI);
+    return HM_PI / 8.0 * air->rho * v * v * cd / ((double)a->bc * BC_SI);
 }
 
 static dvec3 accel(const ammo_def *a, const atmos_air *air, dvec3 vel)

@@ -4,8 +4,8 @@
  * text files, read through save_read_file and treated as untrusted; a
  * malformed line is skipped, never trusted. Nothing here touches the
  * network. */
-#ifndef MC_NETKEYS_H
-#define MC_NETKEYS_H
+#ifndef HM_NETKEYS_H
+#define HM_NETKEYS_H
 
 #include "netcrypto.h"
 

@@ -3,8 +3,8 @@
  * the escape codes to use, word wrapping to the terminal's width and the
  * nearest name for a typo. The option table itself is options.c's; this
  * module never reads argv or prints on its own. */
-#ifndef MC_CLI_H
-#define MC_CLI_H
+#ifndef HM_CLI_H
+#define HM_CLI_H
 
 #include <stddef.h>
 #include <stdio.h>

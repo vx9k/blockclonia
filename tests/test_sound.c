@@ -345,7 +345,7 @@ static void test_mixing(void)
     for (int k = 0; k < 20; k++) sound_render(bench, buf, 480);
     double per = (now_ms() - t0) / 20.0;
     printf("  sound mixer: %.3f ms per 10 ms buffer with 48 voices\n", per);
-    CHECK(per < 2.0 * MC_TEST_SLOWDOWN);
+    CHECK(per < 2.0 * HM_TEST_SLOWDOWN);
 
     /* Silence stays exact zero after everything finishes (no DC, no denormals). */
     sound *tail = fresh(9);

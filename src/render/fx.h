@@ -3,8 +3,8 @@
  * as instanced cubes besides falling blocks (dropped items bobbing and
  * spinning, particles, the crack overlay on a block being broken), and a
  * gun's muzzle flash and powder smoke. */
-#ifndef MC_FX_H
-#define MC_FX_H
+#ifndef HM_FX_H
+#define HM_FX_H
 
 #include "entity.h"
 #include "lightfx.h"

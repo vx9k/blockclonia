@@ -379,7 +379,7 @@ static void test_edge_records(void)
 static void test_edge_save(void)
 {
     char dir[400] = {0}, file[512] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_edge_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_edge_"));
     save_db *db = save_db_open(dir);
     CHECK(db != NULL);
     if (!db) return;

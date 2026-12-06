@@ -2,8 +2,8 @@
  * and the inventory screen (Tab) with crafting. Icons come from the same
  * procedural textures as the world: blocks as small shaded isometric cubes,
  * items as their 16x16 sprites. No window or GPU. */
-#ifndef MC_INVUI_H
-#define MC_INVUI_H
+#ifndef HM_INVUI_H
+#define HM_INVUI_H
 
 #include "inventory.h"
 #include "ui.h"

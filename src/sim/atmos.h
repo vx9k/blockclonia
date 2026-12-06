@@ -5,8 +5,8 @@
  *
  * It holds no forces on bodies (ballistics.c, later the vehicles'
  * aerodynamics) and no weather beyond wind. No window or GPU. */
-#ifndef MC_ATMOS_H
-#define MC_ATMOS_H
+#ifndef HM_ATMOS_H
+#define HM_ATMOS_H
 
 #include "mathlib.h"
 #include "world.h"

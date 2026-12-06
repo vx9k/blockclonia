@@ -4,15 +4,15 @@
  * lives in one place. Third-party code (SDL3, the Vulkan loader and
  * driver) gets mimalloc through the shared library's malloc override,
  * which is why mimalloc is linked first. The renderer can also hand these
- * to the driver explicitly as VkAllocationCallbacks (MC_VK_ALLOC=1), for
+ * to the driver explicitly as VkAllocationCallbacks (HM_VK_ALLOC=1), for
  * platforms without the override; this header stays free of Vulkan.
  */
-#ifndef MC_MEM_H
-#define MC_MEM_H
+#ifndef HM_MEM_H
+#define HM_MEM_H
 
 #include <stddef.h>
 #include <stdint.h>
-#ifdef MC_MEM_LIBC
+#ifdef HM_MEM_LIBC
 #include <stdlib.h>
 #else
 #include <mimalloc.h>
@@ -23,7 +23,7 @@
 void *mem_alloc(size_t size);
 void *mem_calloc(size_t count, size_t size);
 void *mem_realloc(void *ptr, size_t size);
-#ifdef MC_MEM_LIBC
+#ifdef HM_MEM_LIBC
 /* Sanitizer builds: libc malloc, which ASan and valgrind can track. */
 static inline void mem_free(void *ptr) { free(ptr); }
 #else
@@ -47,7 +47,7 @@ void mem_version_string(char *buf, size_t n);
  * release's encoding can be tested without linking that release. */
 void mem_format_mimalloc_version(int v, char *buf, size_t n);
 
-#ifndef MC_MEM_LIBC
+#ifndef HM_MEM_LIBC
 /* Aligned allocations (align a power of two) for the renderer's
  * VkAllocationCallbacks; release them with mem_free. Not in sanitizer
  * builds: libc has no aligned realloc. */

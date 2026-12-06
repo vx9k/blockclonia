@@ -1,7 +1,7 @@
 /* Small animation helpers shared by the UI, the camera and the view model.
  * Everything is frame-rate independent: pass the frame's dt. */
-#ifndef MC_ANIM_H
-#define MC_ANIM_H
+#ifndef HM_ANIM_H
+#define HM_ANIM_H
 
 #include <math.h>
 

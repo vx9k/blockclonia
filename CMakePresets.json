@@ -7,7 +7,7 @@
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
-      "cacheVariables": { "MC_BUILD_TESTS": "ON" }
+      "cacheVariables": { "HM_BUILD_TESTS": "ON" }
     },
     {
       "name": "linux-only",
@@ -18,7 +18,7 @@
       "name": "dev",
       "displayName": "Development: Debug, tests, ccache",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "MC_CCACHE": "ON" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "HM_CCACHE": "ON" }
     },
     {
       "name": "release",
@@ -27,16 +27,16 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_C_FLAGS_RELEASE": "-O3 -DNDEBUG",
-        "MC_LTO": "ON",
-        "MC_PGO": "AUTO",
-        "MC_BOLT": "AUTO"
+        "HM_LTO": "ON",
+        "HM_PGO": "AUTO",
+        "HM_BOLT": "AUTO"
       }
     },
     {
       "name": "native",
       "displayName": "Release tuned for this machine (-march/-mcpu=native); build on the machine you play on",
       "inherits": "release",
-      "cacheVariables": { "MC_CPU": "native" }
+      "cacheVariables": { "HM_CPU": "native" }
     },
     {
       "name": "profile",
@@ -51,19 +51,19 @@
       "name": "asan",
       "displayName": "AddressSanitizer + UBSan (see stability audit: mimalloc hides heap bugs from ASan)",
       "inherits": ["base", "linux-only"],
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "MC_SANITIZE": "address", "MC_LTO": "OFF" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "HM_SANITIZE": "address", "HM_LTO": "OFF" }
     },
     {
       "name": "tsan",
       "displayName": "ThreadSanitizer (data races between the worker, save and audio threads)",
       "inherits": ["base", "linux-only"],
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "MC_SANITIZE": "thread", "MC_LTO": "OFF" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "HM_SANITIZE": "thread", "HM_LTO": "OFF" }
     },
     {
       "name": "core",
       "displayName": "Core library + unit tests only (no Vulkan/SDL3/glslc needed)",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "MC_BUILD_GAME": "OFF" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "HM_BUILD_GAME": "OFF" }
     },
     {
       "name": "fuzz",
@@ -71,23 +71,23 @@
       "inherits": ["base", "linux-only"],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "MC_BUILD_GAME": "OFF",
-        "MC_BUILD_FUZZ": "ON",
-        "MC_LTO": "OFF"
+        "HM_BUILD_GAME": "OFF",
+        "HM_BUILD_FUZZ": "ON",
+        "HM_LTO": "OFF"
       }
     },
     {
       "name": "ci",
       "displayName": "CI: Release + PGO + BOLT, -Werror, system dependencies",
       "inherits": ["release", "linux-only"],
-      "cacheVariables": { "MC_WERROR": "ON", "MC_DEPS": "SYSTEM" }
+      "cacheVariables": { "HM_WERROR": "ON", "HM_DEPS": "SYSTEM" }
     },
     {
       "name": "macos",
       "displayName": "macOS with MoltenVK (Vulkan SDK or Homebrew vulkan-loader + molten-vk + shaderc)",
       "inherits": "release",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
-      "cacheVariables": { "MC_DEPS": "AUTO" }
+      "cacheVariables": { "HM_DEPS": "AUTO" }
     }
   ],
   "buildPresets": [

@@ -16,8 +16,8 @@
  * Units: mL, mmHg, mL/s, seconds, metres. Integrated in fixed CIRC_H
  * sub-steps of absolute time, so how the caller splits time never changes
  * the result. */
-#ifndef MC_CIRCULATION_H
-#define MC_CIRCULATION_H
+#ifndef HM_CIRCULATION_H
+#define HM_CIRCULATION_H
 
 #define CIRC_H 0.0005 /* s per sub-step */
 #define CIRC_PV_N 64  /* points kept of the last left-ventricular pressure-volume loop */

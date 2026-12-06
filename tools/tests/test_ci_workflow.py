@@ -130,7 +130,7 @@ class UnitTests(unittest.TestCase):
     """Lint leaves the unit tests to the jobs that run them anyway."""
 
     def test_lint_skips_them_in_ci(self):
-        self.assertIn('          MC_LINT_SKIP_TESTS: 1\n', job(CI, 'lint'))
+        self.assertIn('          HM_LINT_SKIP_TESTS: 1\n', job(CI, 'lint'))
 
     def test_sanitize_and_macos_still_run_them(self):
         self.assertIn('      - run: ctest --preset asan\n', job(CI, 'sanitize'))
@@ -141,7 +141,7 @@ class UnitTests(unittest.TestCase):
 
     def test_lint_sh_runs_them_unless_told_not_to(self):
         lint = (ROOT / 'tools/lint.sh').read_text()
-        self.assertIn('[ -n "${MC_LINT_SKIP_TESTS:-}" ] || "$out/clang/mc_tests" || fail=1', lint)
+        self.assertIn('[ -n "${HM_LINT_SKIP_TESTS:-}" ] || "$out/clang/hm_tests" || fail=1', lint)
 
 
 class Triggers(unittest.TestCase):
@@ -226,11 +226,11 @@ class Release(unittest.TestCase):
     def test_release_packages_keep_the_plain_version(self):
         # The suffix goes only on packages built from a commit, not a tag.
         self.assertEqual(PACKAGE.count('if [ -z "$RELEASE" ]; then'), 2)
-        self.assertEqual(PACKAGE.count('-DMC_PACKAGE_VERSION_SUFFIX="${MC_PACKAGE_VERSION_SUFFIX:-}"'), 1)
-        self.assertIn('-e MC_PACKAGE_VERSION_SUFFIX="${MC_PACKAGE_VERSION_SUFFIX:-}"', PACKAGE)
-        self.assertIn('-DMC_PACKAGE_VERSION_SUFFIX="$MC_PACKAGE_VERSION_SUFFIX"', PACKAGE)
+        self.assertEqual(PACKAGE.count('-DHM_PACKAGE_VERSION_SUFFIX="${HM_PACKAGE_VERSION_SUFFIX:-}"'), 1)
+        self.assertIn('-e HM_PACKAGE_VERSION_SUFFIX="${HM_PACKAGE_VERSION_SUFFIX:-}"', PACKAGE)
+        self.assertIn('-DHM_PACKAGE_VERSION_SUFFIX="$HM_PACKAGE_VERSION_SUFFIX"', PACKAGE)
         cmake = (ROOT / 'cmake/Packaging.cmake').read_text()
-        self.assertIn('set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}${MC_PACKAGE_VERSION_SUFFIX}")', cmake)
+        self.assertIn('set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}${HM_PACKAGE_VERSION_SUFFIX}")', cmake)
         self.assertLess(cmake.index('CPACK_PACKAGE_VERSION'), cmake.index('include(CPack)'))
 
 
@@ -259,8 +259,8 @@ class Packages(unittest.TestCase):
         ubuntu, alpine = job(PACKAGE, 'ubuntu'), job(PACKAGE, 'alpine')
         self.assertLess(ubuntu.index('ctest --preset ci'), ubuntu.index('cpack -G DEB'))
         self.assertLess(alpine.index('ctest --preset release'), alpine.index('cpack -G TGZ'))
-        self.assertIn('-DMC_PGO=ON -DMC_BOLT=ON', ubuntu)
-        self.assertIn('-DMC_WERROR=ON', alpine)
+        self.assertIn('-DHM_PGO=ON -DHM_BOLT=ON', ubuntu)
+        self.assertIn('-DHM_WERROR=ON', alpine)
 
     def test_musl_threads_get_a_glibc_sized_default_stack(self):
         # Mesa's shader-compiler threads take musl's default stack; at 128 KB
@@ -328,7 +328,7 @@ class ContainerShell(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / 'env'
                 env = {'PATH': os.environ['PATH'], 'GITHUB_ENV': str(out), 'GITHUB_SHA': 'abcdef0123456789'}
-                for release, expected in [('', r'^MC_PACKAGE_VERSION_SUFFIX=\+git\.\d{8}\.abcdef0\n$'), ('26.11.0', '^$')]:
+                for release, expected in [('', r'^HM_PACKAGE_VERSION_SUFFIX=\+git\.\d{8}\.abcdef0\n$'), ('26.11.0', '^$')]:
                     out.write_text('')
                     run = subprocess.run(['dash', '-e', '-c', version_script(name)], env={**env, 'RELEASE': release},
                                          capture_output=True, text=True)
@@ -461,7 +461,7 @@ class Lint(unittest.TestCase):
         # git clang-format checks a moved file as new from top to bottom.
         self.assertNotIn('git clang-format', script)
         self.assertIn('tools/format_check.py --base "$base" --binary "$(command -v clang-format)"', script)
-        self.assertIn('base=${MC_FORMAT_BASE:-HEAD}', script)
+        self.assertIn('base=${HM_FORMAT_BASE:-HEAD}', script)
 
     def test_ci_lint_installs_venv_not_a_second_clang_format(self):
         lint = job(CI, 'lint')

@@ -17,7 +17,7 @@ camera_pose camera_update(camera_anim *c, const player *p, float landing, float 
      * follows the feet instead of a clock. */
     if (walking) {
         float step = 0.7f + 0.08f * hs;
-        c->stride = fmodf(c->stride + hs * dt / step * (float)MC_PI, 2.0f * (float)MC_PI);
+        c->stride = fmodf(c->stride + hs * dt / step * (float)HM_PI, 2.0f * (float)HM_PI);
     }
     c->bob = anim_approach(c->bob, walking ? anim_clamp01(hs / (float)SPRINT_SPEED * 1.25f) : 0.0f, 8.0f, dt);
     c->sprint = anim_approach(c->sprint, p->sprinting ? 1.0f : 0.0f, 6.0f, dt);
@@ -119,7 +119,7 @@ camera_view camera_third(const world *w, float *arm, dvec3 head, float yaw, floa
 {
     camera_view v = {head, yaw, pitch};
     if (front) {
-        v.yaw = fmodf(yaw + (float)MC_PI, 2.0f * (float)MC_PI);
+        v.yaw = fmodf(yaw + (float)HM_PI, 2.0f * (float)HM_PI);
         v.pitch = -pitch;
     }
     vec3 look = look_dir(v.yaw, v.pitch);
@@ -159,7 +159,7 @@ float camera_roomiest(const world *w, dvec3 head, float yaw, float pitch, int fr
 {
     float best = yaw, most = -1.0f;
     for (int k = 0; k < 4; k++) {
-        float y = yaw + 0.5f * (float)MC_PI * (float)k, vy = front ? y + (float)MC_PI : y;
+        float y = yaw + 0.5f * (float)HM_PI * (float)k, vy = front ? y + (float)HM_PI : y;
         vec3 look = look_dir(vy, front ? -pitch : pitch);
         float room = arm_room(w, head, v3(-look.x, -look.y, -look.z), want);
         if (k == 0 && room >= want) return yaw;

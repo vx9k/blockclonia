@@ -759,7 +759,7 @@ static const char *const HELP_LINES[] = {
     "                          unless NO_COLOR is set; one of auto, always, never\n"
     "                          (default: auto)\n",
     "\nEnvironment\n",
-    "  MC_VK_API=1.2           cap the Vulkan version the renderer asks for (1.2-1.4)\n",
+    "  HM_VK_API=1.2           cap the Vulkan version the renderer asks for (1.2-1.4)\n",
     "  NO_COLOR                no colour unless --color always\n",
     "Valid names for --give, --hurt, --screen and the rest: hemalith --list\n",
 };

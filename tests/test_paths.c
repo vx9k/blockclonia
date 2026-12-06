@@ -241,7 +241,7 @@ void test_paths_all(void)
     test_parent();
 
     char root[256] = {0};
-    int made = tmp_dir_make(root, sizeof root, "mc_paths_");
+    int made = tmp_dir_make(root, sizeof root, "hm_paths_");
     CHECK(made);
     if (!made) return;
     test_make_dirs(root);

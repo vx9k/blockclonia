@@ -19,12 +19,12 @@ threads and data flow.
 ```sh
 cmake --preset dev && cmake --build --preset dev   # Debug, fetches pinned deps if the system's are old
 ctest --preset dev                                 # unit tests, --bench, render smoke test (if lavapipe + xvfb)
-./build/dev/mc_tests                               # the unit tests alone, one process per core (~45 s on 8)
+./build/dev/hm_tests                               # the unit tests alone, one process per core (~45 s on 8)
 tools/lint.sh                                      # the CI lint gate; run it before you commit
 ```
 
-- `mc_tests` runs each suite in a child process of its own. Name suites
-  to run only those (`mc_tests circulation cardio`, `--list` shows them),
+- `hm_tests` runs each suite in a child process of its own. Name suites
+  to run only those (`hm_tests circulation cardio`, `--list` shows them),
   add `-v` for each one's time, and `-j 1` to run in one process under a
   debugger.
 - `cmake --preset core` builds everything except the game (no Vulkan, SDL3
@@ -46,8 +46,8 @@ tools/lint.sh                                      # the CI lint gate; run it be
   BOLT (`cmake/Bolt.cmake`), both trained on `--bench`; a change to what
   `--bench` exercises changes what they optimise.
 
-A change is done when clang builds it with `-DMC_WERROR=ON`,
-`mc_tests` passes, `tools/lint.sh` is clean, and anything visible has been
+A change is done when clang builds it with `-DHM_WERROR=ON`,
+`hm_tests` passes, `tools/lint.sh` is clean, and anything visible has been
 run (a screenshot through `--frames`/`--screenshot` is the cheapest proof).
 
 ## Code rules
@@ -135,8 +135,8 @@ clang 21 (Ubuntu 26.04), Alpine edge's clang and macOS's Apple clang.
   header guards are needed, but load entry points newer than 1.0 (the
   1.2 ones included) with
   `vkGetDeviceProcAddr`/`vkGetInstanceProcAddr`, never by linking.
-- **Test the fallbacks** on a capable machine with `MC_VK_API=1.2` (up to
-  `1.4`) to cap the API version and `MC_VK_DISABLE=all` (or a comma list:
+- **Test the fallbacks** on a capable machine with `HM_VK_API=1.2` (up to
+  `1.4`) to cap the API version and `HM_VK_DISABLE=all` (or a comma list:
   `mdi,dynrend,sync2,aniso,hostcopy,budget,timestamps,pcache,relaxed,light4,shadow`).
   Any renderer change must run with `--validate` and zero validation
   messages, on a real GPU and on lavapipe.
@@ -196,7 +196,7 @@ from a job.
   file (`test_thermo.c`, `test_health2.c`, `test_bodies.c`,
   `test_visual.c`, `test_sound.c`, `test_gpucaps.c`) with an entry point
   declared in `tests/test_util.h` and listed in `SUITES` in
-  `test_main.c`. A new test file also goes into the `mc_tests` source
+  `test_main.c`. A new test file also goes into the `hm_tests` source
   list in `CMakeLists.txt`. Suites run in parallel processes, so none may
   depend on another having run first. A suite that takes more than a few
   seconds calls its tests through `TEST_PART` and is listed with `SPLIT`

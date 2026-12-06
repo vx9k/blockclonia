@@ -7,8 +7,8 @@
  * Each ear is designed once for a fixed direction (the binaural decoder
  * gives every virtual loudspeaker a pair); moving sources are panned on
  * the ambisonic bus, never by redesigning these. */
-#ifndef MC_HRTF_H
-#define MC_HRTF_H
+#ifndef HM_HRTF_H
+#define HM_HRTF_H
 
 #include <stdint.h>
 

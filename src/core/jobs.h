@@ -1,8 +1,8 @@
 /* Minimal thread pool. Jobs run on workers; their completion callbacks run
  * on the main thread inside jobs_poll(), so completion code never races with
  * game state. With zero workers, jobs run inline at submit time (tests). */
-#ifndef MC_JOBS_H
-#define MC_JOBS_H
+#ifndef HM_JOBS_H
+#define HM_JOBS_H
 
 #include <stddef.h>
 

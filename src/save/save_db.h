@@ -10,8 +10,8 @@
  *
  * One connection, used from the main thread only: worker threads get the
  * bytes of a column from the main thread, never the database. */
-#ifndef MC_SAVE_DB_H
-#define MC_SAVE_DB_H
+#ifndef HM_SAVE_DB_H
+#define HM_SAVE_DB_H
 
 #include "save.h"
 #include "world.h"

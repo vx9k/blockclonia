@@ -362,7 +362,7 @@ static const audition_opts QUICK = {AUDITION_ALL, 1};
 static void test_audition_layout(void)
 {
     char a[256] = {0};
-    if (!tmp_dir_make(a, sizeof a, "mc_audition_")) {
+    if (!tmp_dir_make(a, sizeof a, "hm_audition_")) {
         CHECK(0);
         return;
     }
@@ -391,7 +391,7 @@ static void test_audition_layout(void)
 static void test_audition_ambix_header(void)
 {
     char a[256] = {0};
-    if (!tmp_dir_make(a, sizeof a, "mc_audition_")) {
+    if (!tmp_dir_make(a, sizeof a, "hm_audition_")) {
         CHECK(0);
         return;
     }
@@ -411,7 +411,7 @@ static void test_audition_ambix_header(void)
 static void test_audition_left_scene(void)
 {
     char a[256] = {0};
-    if (!tmp_dir_make(a, sizeof a, "mc_audition_")) {
+    if (!tmp_dir_make(a, sizeof a, "hm_audition_")) {
         CHECK(0);
         return;
     }
@@ -429,7 +429,7 @@ static void test_audition_left_scene(void)
 static void test_audition_deterministic(void)
 {
     char a[256] = {0}, b[256] = {0};
-    if (!tmp_dir_make(a, sizeof a, "mc_audition_") || !tmp_dir_make(b, sizeof b, "mc_audition_")) {
+    if (!tmp_dir_make(a, sizeof a, "hm_audition_") || !tmp_dir_make(b, sizeof b, "hm_audition_")) {
         CHECK(0);
         return;
     }
@@ -461,7 +461,7 @@ static void test_audition_deterministic(void)
 static void test_audition_index_safe(void)
 {
     char a[256] = {0}, victim[300] = {0}, idx[300] = {0};
-    if (!tmp_dir_make(a, sizeof a, "mc_audition_")) {
+    if (!tmp_dir_make(a, sizeof a, "hm_audition_")) {
         CHECK(0);
         return;
     }
@@ -559,7 +559,7 @@ static void check_scenes(const char *dir, int n)
 static void test_render_stereo(void)
 {
     char a[256] = {0};
-    if (!tmp_dir_make(a, sizeof a, "mc_audition_")) {
+    if (!tmp_dir_make(a, sizeof a, "hm_audition_")) {
         CHECK(0);
         return;
     }
@@ -572,7 +572,7 @@ static void test_render_stereo(void)
     remove_render(a, n);
 
     /* A directory that can't be made fails cleanly. */
-    if (tmp_dir_make(a, sizeof a, "mc_audition_")) {
+    if (tmp_dir_make(a, sizeof a, "hm_audition_")) {
         char pa[300] = {0}, blocked[300] = {0};
         snprintf(pa, sizeof pa, "%s/file", a);
         CHECK(save_write_file(pa, (const uint8_t *)"x", 1) == 0);

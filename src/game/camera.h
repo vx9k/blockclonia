@@ -4,8 +4,8 @@
  * on a spring arm that keeps out of the blocks; and the debug free camera.
  * Pure state and maths, updated once per frame from the player; no window
  * or GPU. */
-#ifndef MC_CAMERA_H
-#define MC_CAMERA_H
+#ifndef HM_CAMERA_H
+#define HM_CAMERA_H
 
 #include "physics.h"
 

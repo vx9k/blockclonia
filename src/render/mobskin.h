@@ -5,8 +5,8 @@
  * first column at the front, first row at the top. texgen.c turns them
  * into texture layers; mob.c builds the boxes they cover. No window or
  * GPU, and no shapes: the boxes live in mob.c. */
-#ifndef MC_MOBSKIN_H
-#define MC_MOBSKIN_H
+#ifndef HM_MOBSKIN_H
+#define HM_MOBSKIN_H
 
 #include <stdint.h>
 

@@ -7,8 +7,8 @@
  * older bytes, so a backlog holds at most one copy of each row however
  * often it was saved. It deliberately knows nothing of SQLite or of
  * threads; save_db.c does the writing and the locking. No window or GPU. */
-#ifndef MC_SAVE_BATCH_H
-#define MC_SAVE_BATCH_H
+#ifndef HM_SAVE_BATCH_H
+#define HM_SAVE_BATCH_H
 
 #include <stddef.h>
 #include <stdint.h>

@@ -9,8 +9,8 @@
  * blood is circulation.c's, and the rate and delay the nerves ask for come
  * from autonomic.c. Events are timed exactly inside a step, not snapped to
  * it, so a PR interval is what it is at any frame rate. */
-#ifndef MC_CONDUCTION_H
-#define MC_CONDUCTION_H
+#ifndef HM_CONDUCTION_H
+#define HM_CONDUCTION_H
 
 #include <stdint.h>
 

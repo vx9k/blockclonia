@@ -8,10 +8,10 @@
  * (gpucaps.h decides): multi-draw indirect (all terrain in one call per
  * pool block and pass), 1.3 dynamic rendering and synchronization2, a
  * pipeline cache kept on disk, anisotropic filtering, 1.4 host image
- * copies, VK_EXT_memory_budget and GPU timestamps. MC_VK_API and
- * MC_VK_DISABLE turn them off for testing the fallbacks. */
-#ifndef MC_RENDERER_H
-#define MC_RENDERER_H
+ * copies, VK_EXT_memory_budget and GPU timestamps. HM_VK_API and
+ * HM_VK_DISABLE turn them off for testing the fallbacks. */
+#ifndef HM_RENDERER_H
+#define HM_RENDERER_H
 
 #include "entity.h"
 #include "lightfx.h"

@@ -50,7 +50,7 @@ MoltenVK and lavapipe.
   so it still draws every section within its reach.
 - **Cost:** the fill is part of meshing, on the workers. The walk visits
   only the sections it draws and their neighbours. A setting is not
-  needed, but `MC_NO_OCCLUSION=1` turns it off to compare.
+  needed, but `HM_NO_OCCLUSION=1` turns it off to compare.
 - **Tests:** the face-pair bits for an empty, a solid, a tunnel and a
   room section; a walk through a stack of sections where a solid floor
   hides the cave under it and a hole in it doesn't.

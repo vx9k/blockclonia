@@ -8,8 +8,8 @@
  * here are their CPU twins, for the things drawn with one light value each
  * (the first-person hand) and for the tests. Pure functions of their
  * inputs: no world, GPU or clock. */
-#ifndef MC_LIGHTFX_H
-#define MC_LIGHTFX_H
+#ifndef HM_LIGHTFX_H
+#define HM_LIGHTFX_H
 
 #include <stdint.h>
 

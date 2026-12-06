@@ -9,8 +9,8 @@
  * and no save format has to change when one lands: its section gains
  * fields. It deliberately holds nothing per player; that is the players
  * table (survival.h). No window or GPU. */
-#ifndef MC_WORLD_STATE_H
-#define MC_WORLD_STATE_H
+#ifndef HM_WORLD_STATE_H
+#define HM_WORLD_STATE_H
 
 #include "save_db.h"
 #include "thermo.h"
@@ -20,7 +20,7 @@
 
 #define WORLD_STATE_MAX 4096 /* bytes of the record, for now */
 
-/* "MCWS" and the record. Returns the bytes written, 0 if cap is too small. */
+/* "HMWS" and the record. Returns the bytes written, 0 if cap is too small. */
 size_t world_state_encode(const thermo *th, uint8_t *out, size_t cap);
 /* Reads a record into th; sections it lacks leave th as it is. Returns 0,
  * or -1 with th untouched for malformed data. */

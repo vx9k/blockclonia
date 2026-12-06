@@ -12,8 +12,8 @@
  *
  * The output device is separate (audio_device.h), so this module runs in
  * the unit tests, which mix into a buffer. */
-#ifndef MC_SOUND_H
-#define MC_SOUND_H
+#ifndef HM_SOUND_H
+#define HM_SOUND_H
 
 #include "mathlib.h"
 #include <stdint.h>

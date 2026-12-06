@@ -2,8 +2,8 @@
  * 400 ms blocks overlapping by 75%, and the absolute and relative gates.
  * The synthesizer levels every sound family with it, and the listening
  * tool reports it. It measures; it changes no samples. */
-#ifndef MC_LOUDNESS_H
-#define MC_LOUDNESS_H
+#ifndef HM_LOUDNESS_H
+#define HM_LOUDNESS_H
 
 #include <stdint.h>
 

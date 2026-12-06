@@ -7,8 +7,8 @@
  * after that allocates nothing, so the mixer can shed load in the audio
  * callback. A new output format is a new decoder here, and nothing
  * upstream changes. It does no level control: the limiter is sound.c's. */
-#ifndef MC_AMBI_DECODE_H
-#define MC_AMBI_DECODE_H
+#ifndef HM_AMBI_DECODE_H
+#define HM_AMBI_DECODE_H
 
 #include <stdint.h>
 

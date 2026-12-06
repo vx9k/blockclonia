@@ -24,10 +24,10 @@
 #error "SQLite 3.37 or newer is required"
 #endif
 
-/* The database header's application_id ("MCWL") and user_version say what
+/* The database header's application_id ("HMWL") and user_version say what
  * the file is before any table is read. The format number changes when the
  * schema or a row's meaning does, and an older world is upgraded to it. */
-#define APP_ID 0x4D43574C
+#define APP_ID 0x484D574C
 #define FORMAT SAVE_DB_FORMAT
 
 /* The bounds the schema's CHECKs hold rows to, spelled out because SQL

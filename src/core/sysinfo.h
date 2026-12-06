@@ -5,8 +5,8 @@
  * Detection reads the OS (Linux: sysconf, /proc and /sys; macOS: sysctl)
  * without allocating; planning is pure and unit-tested. It does not size
  * GPU memory: the renderer asks the driver for that (gpucaps). */
-#ifndef MC_SYSINFO_H
-#define MC_SYSINFO_H
+#ifndef HM_SYSINFO_H
+#define HM_SYSINFO_H
 
 #include <stdint.h>
 

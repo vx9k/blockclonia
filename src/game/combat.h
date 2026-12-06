@@ -6,8 +6,8 @@
  * health model (cuts, blunt hits); mobs lose hit points. Runs on the
  * authority (a single-player game or the multiplayer host). No window or
  * GPU. */
-#ifndef MC_COMBAT_H
-#define MC_COMBAT_H
+#ifndef HM_COMBAT_H
+#define HM_COMBAT_H
 
 #include "ballistics.h"
 #include "entity.h"

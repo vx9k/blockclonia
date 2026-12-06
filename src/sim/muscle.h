@@ -13,8 +13,8 @@
  * chose. It decides nothing about posture or consciousness: the caller
  * says how much drive reaches the muscles and what pose to hold.
  * Deterministic: no randomness, no clock. */
-#ifndef MC_MUSCLE_H
-#define MC_MUSCLE_H
+#ifndef HM_MUSCLE_H
+#define HM_MUSCLE_H
 
 #include "ragdoll.h"
 

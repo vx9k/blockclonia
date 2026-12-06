@@ -2,14 +2,14 @@
 # hemalith lint gate: a warnings-as-errors build (clang, lld), unit tests,
 # clang-tidy, cppcheck, shader checks, the CI and release tools' tests,
 # clang-format on the working-tree diff.
-# Usage: [MC_FORMAT_BASE=<commit>] tools/lint.sh [build-root]   (default: ./build-lint)
-#        MC_LINT_SKIP_TESTS=1 leaves out the unit tests, for CI, where the
+# Usage: [HM_FORMAT_BASE=<commit>] tools/lint.sh [build-root]   (default: ./build-lint)
+#        HM_LINT_SKIP_TESTS=1 leaves out the unit tests, for CI, where the
 #        sanitize job runs them under ASan and UBSan anyway.
 # Needs: cmake, ninja, clang, lld, llvm, run-clang-tidy (from any clang-tidy
 #        package), cppcheck 2.13+, glslc, glslangValidator (optional), git (for
 #        the format step), python3 3.8+ with venv, and network the first time:
 #        clang-format and clang-tidy themselves are installed from
-#        tools/lint-requirements.txt (MC_LINT_SYSTEM_TOOLS=1 uses the system's).
+#        tools/lint-requirements.txt (HM_LINT_SYSTEM_TOOLS=1 uses the system's).
 set -euo pipefail
 src=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-$src/build-lint}
@@ -21,7 +21,7 @@ step() { printf '\n== %s\n' "$*"; }
 # warn differently (23 folds a long one-line function body that 21 wants on
 # three lines), so a check passed here would fail there. They live in a venv
 # under the build root, installed again when the pins change.
-if [ -z "${MC_LINT_SYSTEM_TOOLS:-}" ]; then
+if [ -z "${HM_LINT_SYSTEM_TOOLS:-}" ]; then
   req="$src/tools/lint-requirements.txt"
   tools="$out/lint-tools"
   if ! cmp -s "$req" "$tools/requirements.txt"; then
@@ -30,15 +30,15 @@ if [ -z "${MC_LINT_SYSTEM_TOOLS:-}" ]; then
     { python3 -m venv "$tools" &&
       "$tools/bin/pip" install -q --disable-pip-version-check --only-binary :all: --require-hashes -r "$req" &&
       cp "$req" "$tools/requirements.txt"; } ||
-      { echo "cannot install them; MC_LINT_SYSTEM_TOOLS=1 runs the system's instead" >&2; exit 1; }
+      { echo "cannot install them; HM_LINT_SYSTEM_TOOLS=1 runs the system's instead" >&2; exit 1; }
   fi
   export PATH="$tools/bin:$PATH"
 fi
 
 step "build (clang, -Werror)"
-cmake -S "$src" -B "$out/clang" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMC_WERROR=ON >/dev/null
+cmake -S "$src" -B "$out/clang" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DHM_WERROR=ON >/dev/null
 cmake --build "$out/clang" || fail=1
-[ -n "${MC_LINT_SKIP_TESTS:-}" ] || "$out/clang/mc_tests" || fail=1
+[ -n "${HM_LINT_SKIP_TESTS:-}" ] || "$out/clang/hm_tests" || fail=1
 
 step "clang-tidy (config: .clang-tidy)"
 tidy_log="$out/clang-tidy.log"
@@ -49,7 +49,7 @@ if grep -E 'warning:|error:' "$tidy_log"; then fail=1; else echo "clean"; fi
 
 step "cppcheck"
 mkdir -p "$out/cppcheck"
-# The project file also lists SDL3 and mimalloc when MC_DEPS=AUTO builds
+# The project file also lists SDL3 and mimalloc when HM_DEPS=AUTO builds
 # them from source; only the project's own files are checked. The file
 # filter only selects sources, so findings in fetched headers (mimalloc.h's
 # inline functions) are suppressed separately.
@@ -74,7 +74,7 @@ fi
 step "CI and release tools (tools/tests)"
 python3 -m unittest discover -s "$src/tools/tests" || fail=1
 
-base=${MC_FORMAT_BASE:-HEAD}   # in CI: the merge base with the main branch
+base=${HM_FORMAT_BASE:-HEAD}   # in CI: the merge base with the main branch
 step "clang-format (lines changed since $base only)"
 if git -C "$src" rev-parse --git-dir >/dev/null 2>&1; then
   clang-format --version

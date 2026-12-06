@@ -149,7 +149,7 @@ static void test_batch_grows(void)
 static void test_writer_commits(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_writer_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_writer_"));
     save_db *db = save_db_open(dir);
     CHECK(db != NULL);
     if (!db) return;
@@ -184,7 +184,7 @@ static void test_writer_commits(void)
 static void test_writer_queued_reads(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_queue_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_queue_"));
     save_db *db = save_db_open(dir);
     CHECK(db != NULL);
     if (!db) return;
@@ -223,7 +223,7 @@ static void test_writer_queued_reads(void)
 static void test_direct_column_wins(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_direct_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_direct_"));
     save_db *db = save_db_open(dir);
     CHECK(db != NULL);
     if (!db) return;
@@ -254,7 +254,7 @@ static void test_direct_column_wins(void)
 static void test_world_reload_from_queue(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_reload_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_reload_"));
     save_db *db = save_db_open(dir);
     CHECK(db != NULL);
     if (!db) return;
@@ -293,7 +293,7 @@ static void test_world_reload_from_queue(void)
 static void test_writer_restore(void)
 {
     char dir[400] = {0}, copy[512] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_restore_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_restore_"));
     snprintf(copy, sizeof copy, "%s/copy.db", dir);
     save_db *db = save_db_open(dir);
     CHECK(db != NULL);
@@ -318,7 +318,7 @@ static void test_writer_restore(void)
 static void test_writer_many(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_many_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_many_"));
     save_db *db = save_db_open(dir);
     CHECK(db != NULL);
     if (!db) return;
@@ -370,7 +370,7 @@ _Noreturn static void crash_child(const char *dir, int fd)
 static void test_writer_crash(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_crash_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_crash_"));
     unsigned best = 0;
     for (int round = 0; round < 10; round++) {
         int fds[2] = {0};

@@ -9,8 +9,8 @@
  * audio device. The scenes are the source's place relative to the
  * listener; rooms and caves join them once the mixer knows about the
  * world around the listener (S2). */
-#ifndef MC_AUDITION_H
-#define MC_AUDITION_H
+#ifndef HM_AUDITION_H
+#define HM_AUDITION_H
 
 #include <stddef.h>
 #include <stdint.h>

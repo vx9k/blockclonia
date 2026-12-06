@@ -2,8 +2,8 @@
  * in batches. No global state but the SIMD choice, so worker threads can
  * call it freely. A batch gives exactly the values the single-point calls
  * give for the same inputs, on every machine and either SIMD path. */
-#ifndef MC_NOISE_H
-#define MC_NOISE_H
+#ifndef HM_NOISE_H
+#define HM_NOISE_H
 
 #include <stdint.h>
 

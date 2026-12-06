@@ -86,7 +86,7 @@ static void test_apply_and_fly(void)
 static void test_rules_on_disk(void)
 {
     char root[256] = {0}, dir[512] = {0};
-    if (!tmp_dir_make(root, sizeof root, "mc_mode")) {
+    if (!tmp_dir_make(root, sizeof root, "hm_mode")) {
         CHECK(0);
         return;
     }

@@ -97,7 +97,7 @@ static int g_enet_users;
 #define STUN_PORT 19302
 #define PUNCH_SECONDS 30.0
 #define DIAL_SECONDS 60.0 /* a joiner redials this long, while the host punches a way in */
-static const uint8_t PUNCH_MAGIC[8] = {'B', 'C', 'P', 'U', 'N', 'C', 'H', '1'};
+static const uint8_t PUNCH_MAGIC[8] = {'H', 'M', 'P', 'U', 'N', 'C', 'H', '1'};
 static const uint8_t STUN_COOKIE[4] = {0x21, 0x12, 0xA4, 0x42};
 
 /* ENet's raw-packet hook has no user pointer: each host's net, by host. */

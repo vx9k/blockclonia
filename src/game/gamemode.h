@@ -5,8 +5,8 @@
  * A world is made in one mode, and only a world made with cheats allowed
  * can switch later. This module says what each mode permits and keeps the
  * rules in world.db; it does not draw menus or move players. */
-#ifndef MC_GAMEMODE_H
-#define MC_GAMEMODE_H
+#ifndef HM_GAMEMODE_H
+#define HM_GAMEMODE_H
 #include "physics.h"
 #include "save_db.h"
 

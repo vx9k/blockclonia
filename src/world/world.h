@@ -3,8 +3,8 @@
  * players too (anchors), kept loaded but never meshed. Generation and
  * meshing run on worker threads; everything else (edits, physics,
  * streaming decisions) runs on the main thread. */
-#ifndef MC_WORLD_H
-#define MC_WORLD_H
+#ifndef HM_WORLD_H
+#define HM_WORLD_H
 
 #include "block.h"
 #include "mesher.h"

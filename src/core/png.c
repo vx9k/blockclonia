@@ -2,7 +2,7 @@
 #include "mem.h"
 
 #include <string.h>
-#ifdef MC_ZLIBNG
+#ifdef HM_ZLIBNG
 #include <zlib-ng.h>
 #else
 #include <zlib.h>
@@ -58,7 +58,7 @@ static uint32_t filter_row(const uint8_t *rgb, size_t stride, uint32_t y, int f,
 
 static uint32_t crc32_of(const uint8_t *p, size_t n)
 {
-#ifdef MC_ZLIBNG
+#ifdef HM_ZLIBNG
     return zng_crc32(0, p, (uint32_t)n);
 #else
     return (uint32_t)crc32(0, p, (uInt)n);
@@ -67,7 +67,7 @@ static uint32_t crc32_of(const uint8_t *p, size_t n)
 
 static size_t deflate_bound(size_t n)
 {
-#ifdef MC_ZLIBNG
+#ifdef HM_ZLIBNG
     return zng_compressBound(n);
 #else
     return (size_t)compressBound((uLong)n);
@@ -77,7 +77,7 @@ static size_t deflate_bound(size_t n)
 /* A zlib stream of src into dst (cap bytes); its length, or 0. */
 static size_t deflate_all(uint8_t *dst, size_t cap, const uint8_t *src, size_t n)
 {
-#ifdef MC_ZLIBNG
+#ifdef HM_ZLIBNG
     size_t out = cap;
     return zng_compress2(dst, &out, src, n, PNG_LEVEL) == Z_OK ? out : 0;
 #else

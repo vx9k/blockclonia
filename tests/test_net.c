@@ -187,10 +187,27 @@ static void test_session(void)
     net_destroy(p[3].n);
 }
 
+/* A hello opens with the game's tag, HMN1, then the two public keys; one
+ * with any other tag, such as an older build's BCN1, derives no session. */
+static void test_hello_tag(void)
+{
+    nc_keypair id = {0}, eph = {0}, peer = {0}, peer_eph = {0};
+    nc_keypair_new(&id);
+    nc_keypair_new(&peer);
+    uint8_t mine[NC_HELLO_BYTES] = {0}, theirs[NC_HELLO_BYTES] = {0};
+    nc_hello_make(&id, &eph, mine);
+    nc_hello_make(&peer, &peer_eph, theirs);
+    CHECK(memcmp(mine, "HMN1", 4) == 0 && memcmp(mine + 4, id.pk, NC_KEY_BYTES) == 0);
+    static const uint8_t OLD_TAG[4] = {'B', 'C', 'N', '1'};
+    memcpy(theirs, OLD_TAG, sizeof OLD_TAG);
+    nc_session s = {0};
+    CHECK(nc_session_derive(&s, &id, &eph, mine, theirs) == -1);
+}
+
 static void test_keys(void)
 {
     char dir[256] = {0}, id[300] = {0}, hosts[300] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_keys_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_keys_"));
     snprintf(id, sizeof id, "%s/identity.key", dir);
     snprintf(hosts, sizeof hosts, "%s/known_hosts", dir);
 
@@ -406,7 +423,7 @@ static void test_nat(void)
             len = enet_socket_receive(s, &from, &rb, 1);
         }
     }
-    CHECK(len == 8 && memcmp(got, "BCPUNCH1", 8) == 0);
+    CHECK(len == 8 && memcmp(got, "HMPUNCH1", 8) == 0);
     enet_socket_destroy(s);
     p[1].n = net_join(&ka, "Alice", "127.0.0.1", hp, 0, NULL);
     CHECK(wait_for(p, 2, &p[1], NET_EV_JOINED, 1) != NULL);
@@ -423,6 +440,7 @@ void test_net_all(void)
 {
     CHECK(nc_init() == 0);
     test_names();
+    test_hello_tag();
     test_keys();
     test_session();
     test_forged_mesh();

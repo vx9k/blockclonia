@@ -2,8 +2,8 @@
  * body is doing (environment), what just happened to it (landings,
  * collisions, falling blocks, broken glass), and what it can still do
  * (input limits). No window or GPU, so it runs in the unit tests. */
-#ifndef MC_SURVIVAL_H
-#define MC_SURVIVAL_H
+#ifndef HM_SURVIVAL_H
+#define HM_SURVIVAL_H
 
 #include "health.h"
 #include "physics.h"
@@ -66,7 +66,7 @@ int survival_water_nearby(const world *w, const player *p, vec3 dir);
  * Returns 1 and the cell if found. */
 int survival_find_liquid(const world *w, dvec3 eye, vec3 dir, double reach, ipos *out);
 
-/* The player record (players table, save_db.h): "MCPR", then a tagged
+/* The player record (players table, save_db.h): "HMPR", then a tagged
  * record (tagged.h) with the sections player (where and how the body
  * stands and moves), inventory and body (the whole health model), so
  * leaving a world or a crash neither heals nor harms. h may be NULL to

@@ -3,8 +3,8 @@
  * sun; and how much of either shows. Builds the instances and the numbers;
  * renderer.c draws them (shaders/star.vert, star.frag) as small quads at
  * the far plane where nothing else was drawn. No GPU or clock here. */
-#ifndef MC_SKY_H
-#define MC_SKY_H
+#ifndef HM_SKY_H
+#define HM_SKY_H
 
 #include "entity.h"
 #include <stdint.h>

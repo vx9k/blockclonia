@@ -137,7 +137,7 @@ static void fault_vfs_install(void)
     g_real_vfs = sqlite3_vfs_find(NULL);
     g_fault_vfs = *g_real_vfs;
     g_fault_vfs.szOsFile = (int)sizeof(fault_file) + g_real_vfs->szOsFile;
-    g_fault_vfs.zName = "mc_fault";
+    g_fault_vfs.zName = "hm_fault";
     g_fault_vfs.xOpen = fv_open;
     sqlite3_vfs_register(&g_fault_vfs, 1);
 }
@@ -181,6 +181,9 @@ static void test_roundtrip(void)
     save_db_close(db);
     path_in(p, sizeof p, dir, "world.db-wal");
     CHECK(os_path_kind(p) == OS_MISSING); /* checkpointed on close: world.db alone is the world */
+    /* The file says whose world it is: "HMWL" in the header. */
+    long long app = raw_pragma(dir, "world.db", "PRAGMA application_id");
+    CHECK(app == 0x484D574C && ((app >> 24) & 0xFF) == 'H' && ((app >> 16) & 0xFF) == 'M');
 
     db = save_db_open(dir);
     CHECK(db != NULL);
@@ -614,7 +617,7 @@ static void test_players_and_text(void)
 static void make_format1(char *dir, size_t cap, const char *name, const char *sql)
 {
     sub_dir(dir, cap, name);
-    CHECK(raw_sql(dir, "PRAGMA application_id = 1296258892; PRAGMA user_version = 1;"
+    CHECK(raw_sql(dir, "PRAGMA application_id = 1213028172; PRAGMA user_version = 1;"
                        "CREATE TABLE meta(key TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL) WITHOUT ROWID;"
                        "CREATE TABLE columns(cx INTEGER NOT NULL, cz INTEGER NOT NULL, data BLOB NOT NULL, "
                        "PRIMARY KEY(cx, cz)) WITHOUT ROWID;"
@@ -724,7 +727,7 @@ static void test_upgrade(void)
 static void make_format2(char *dir, size_t cap, const char *name)
 {
     sub_dir(dir, cap, name);
-    CHECK(raw_sql(dir, "PRAGMA application_id = 1296258892; PRAGMA user_version = 2;"
+    CHECK(raw_sql(dir, "PRAGMA application_id = 1213028172; PRAGMA user_version = 2;"
                        "CREATE TABLE meta(key TEXT PRIMARY KEY NOT NULL CHECK(length(key) BETWEEN 1 AND 64), "
                        "value INTEGER NOT NULL) STRICT, WITHOUT ROWID;"
                        "CREATE TABLE columns(cx INTEGER NOT NULL CHECK(cx BETWEEN -125000000 AND 124999999), "
@@ -901,7 +904,7 @@ static void test_close_while_failing(void)
 
 void test_save_db_all(void)
 {
-    int made = tmp_dir_make(g_root, sizeof g_root, "mc_db_");
+    int made = tmp_dir_make(g_root, sizeof g_root, "hm_db_");
     CHECK(made);
     if (!made) return;
     test_roundtrip();

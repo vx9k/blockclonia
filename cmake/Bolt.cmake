@@ -1,4 +1,4 @@
-# LLVM BOLT for the game binary (MC_BOLT).
+# LLVM BOLT for the game binary (HM_BOLT).
 #
 # BOLT rewrites a linked binary from a profile of how it ran: hot basic
 # blocks laid out together, cold code split off, hot functions grouped so
@@ -17,8 +17,8 @@
 # and keeps the original as bolt/hemalith.prebolt, for comparing the two with
 # `--bench`.
 
-function(mc_bolt target)
-  if(MC_BOLT STREQUAL "OFF")
+function(hm_bolt target)
+  if(HM_BOLT STREQUAL "OFF")
     return()
   endif()
   set(_why "")
@@ -30,7 +30,7 @@ function(mc_bolt target)
     set(_why "a cross build cannot run the binary to profile it")
   elseif(NOT CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel)$")
     set(_why "BOLT is for release builds (this is ${CMAKE_BUILD_TYPE})")
-  elseif(MC_SANITIZE)
+  elseif(HM_SANITIZE)
     set(_why "sanitizer builds are not optimised")
   endif()
 
@@ -41,11 +41,11 @@ function(mc_bolt target)
     get_filename_component(_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
     file(GLOB _llvm_dirs LIST_DIRECTORIES true "/usr/lib/llvm-*/bin")
     list(SORT _llvm_dirs COMPARE NATURAL ORDER DESCENDING)
-    find_program(MC_LLVM_BOLT NAMES llvm-bolt${_sfx} llvm-bolt HINTS "${_cc_dir}" ${_llvm_dirs})
-    if(NOT MC_LLVM_BOLT)
+    find_program(HM_LLVM_BOLT NAMES llvm-bolt${_sfx} llvm-bolt HINTS "${_cc_dir}" ${_llvm_dirs})
+    if(NOT HM_LLVM_BOLT)
       set(_why "llvm-bolt not found (Debian/Ubuntu: the bolt or bolt-<version> package)")
     else()
-      execute_process(COMMAND "${MC_LLVM_BOLT}" --version OUTPUT_VARIABLE _ver ERROR_QUIET)
+      execute_process(COMMAND "${HM_LLVM_BOLT}" --version OUTPUT_VARIABLE _ver ERROR_QUIET)
       string(REGEX MATCH "LLVM version ([0-9]+)" _m "${_ver}")
       # -reorder-functions=cdsort arrived in LLVM 18.
       if(NOT CMAKE_MATCH_1 OR CMAKE_MATCH_1 LESS 18)
@@ -55,13 +55,13 @@ function(mc_bolt target)
   endif()
 
   if(_why)
-    if(MC_BOLT STREQUAL "ON")
-      message(FATAL_ERROR "MC_BOLT=ON, but ${_why}")
+    if(HM_BOLT STREQUAL "ON")
+      message(FATAL_ERROR "HM_BOLT=ON, but ${_why}")
     endif()
     message(STATUS "hemalith: BOLT off: ${_why}")
     return()
   endif()
-  message(STATUS "hemalith: BOLT on (${MC_LLVM_BOLT}), trained on --bench")
+  message(STATUS "hemalith: BOLT on (${HM_LLVM_BOLT}), trained on --bench")
 
   # BOLT moves functions only when it can see every reference to them, so
   # the linker keeps the relocations in the output (lld --emit-relocs).
@@ -69,7 +69,7 @@ function(mc_bolt target)
   # Relink, and so optimise again, when the BOLT step itself changes.
   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/BoltRun.cmake")
   add_custom_command(TARGET ${target} POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" "-DBOLT=${MC_LLVM_BOLT}" "-DEXE=$<TARGET_FILE:${target}>"
+    COMMAND "${CMAKE_COMMAND}" "-DBOLT=${HM_LLVM_BOLT}" "-DEXE=$<TARGET_FILE:${target}>"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/bolt" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/BoltRun.cmake"
     COMMENT "BOLT: profiling ${target} on --bench and optimising it"
     VERBATIM)

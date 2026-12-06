@@ -10,8 +10,8 @@
  * world has by name (its backups folder too), without following links,
  * and keeps anything else.
  * It does not open worlds for play; main.c does, through save_db. */
-#ifndef MC_WORLDS_H
-#define MC_WORLDS_H
+#ifndef HM_WORLDS_H
+#define HM_WORLDS_H
 
 #include "gamemode.h"
 #include "save_db.h"

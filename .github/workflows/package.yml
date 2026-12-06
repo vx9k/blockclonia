@@ -67,10 +67,10 @@ jobs:
         run: |
           # A release keeps its plain version; anything else names its commit.
           if [ -z "$RELEASE" ]; then
-            echo "MC_PACKAGE_VERSION_SUFFIX=+git.$(date -u +%Y%m%d).$(echo "$GITHUB_SHA" | cut -c1-7)" >> "$GITHUB_ENV"
+            echo "HM_PACKAGE_VERSION_SUFFIX=+git.$(date -u +%Y%m%d).$(echo "$GITHUB_SHA" | cut -c1-7)" >> "$GITHUB_ENV"
           fi
       # ON: a package without PGO or BOLT fails the build instead of shipping.
-      - run: cmake --preset ci -DMC_CPU="${{ matrix.cpu }}" -DMC_PGO=ON -DMC_BOLT=ON -DMC_PACKAGE_VERSION_SUFFIX="${MC_PACKAGE_VERSION_SUFFIX:-}"
+      - run: cmake --preset ci -DHM_CPU="${{ matrix.cpu }}" -DHM_PGO=ON -DHM_BOLT=ON -DHM_PACKAGE_VERSION_SUFFIX="${HM_PACKAGE_VERSION_SUFFIX:-}"
       - run: cmake --build --preset ci
       - run: ctest --preset ci
       - run: cd build/ci && cpack -G DEB
@@ -105,10 +105,10 @@ jobs:
         run: |
           # A release keeps its plain version; anything else names its commit.
           if [ -z "$RELEASE" ]; then
-            echo "MC_PACKAGE_VERSION_SUFFIX=+git.$(date -u +%Y%m%d).$(echo "$GITHUB_SHA" | cut -c1-7)" >> "$GITHUB_ENV"
+            echo "HM_PACKAGE_VERSION_SUFFIX=+git.$(date -u +%Y%m%d).$(echo "$GITHUB_SHA" | cut -c1-7)" >> "$GITHUB_ENV"
           fi
       # Alpine's mimalloc 2.2 is older than the pinned release, and the
-      # tarball carries SDL3 statically, so MC_DEPS=AUTO builds both from
+      # tarball carries SDL3 statically, so HM_DEPS=AUTO builds both from
       # source. SDL3 needs the X11 and Wayland headers, and the audio
       # servers' headers: it only builds the backends it finds, and loads
       # their libraries at run time. Alpine's clang links with gcc's crtbegin and
@@ -117,10 +117,10 @@ jobs:
       # the mounted tree is safe.
       - name: Build, test and package in Alpine edge
         env:
-          MC_CPU: ${{ matrix.cpu }}
+          HM_CPU: ${{ matrix.cpu }}
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
-            -e MC_CPU -e MC_PACKAGE_VERSION_SUFFIX="${MC_PACKAGE_VERSION_SUFFIX:-}" \
+            -e HM_CPU -e HM_PACKAGE_VERSION_SUFFIX="${HM_PACKAGE_VERSION_SUFFIX:-}" \
             alpine:edge sh -euxc '
               apk add --no-cache \
                 clang lld llvm compiler-rt gcc musl-dev linux-headers cmake samurai pkgconf git ca-certificates \
@@ -129,8 +129,8 @@ jobs:
                 alsa-lib-dev pulseaudio-dev pipewire-dev libdecor-dev dbus-dev \
                 mesa-vulkan-swrast vulkan-validation-layers xvfb-run xauth
               git config --global --add safe.directory /src
-              cmake --preset release -DMC_DEPS=AUTO -DMC_WERROR=ON -DMC_CPU="$MC_CPU" -DMC_PGO=ON -DMC_BOLT=OFF \
-                -DMC_PACKAGE_VERSION_SUFFIX="$MC_PACKAGE_VERSION_SUFFIX"
+              cmake --preset release -DHM_DEPS=AUTO -DHM_WERROR=ON -DHM_CPU="$HM_CPU" -DHM_PGO=ON -DHM_BOLT=OFF \
+                -DHM_PACKAGE_VERSION_SUFFIX="$HM_PACKAGE_VERSION_SUFFIX"
               cmake --build --preset release
               ctest --preset release
               cd build/release && cpack -G TGZ'

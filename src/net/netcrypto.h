@@ -14,8 +14,8 @@
  * Every byte that arrives is untrusted: opening checks the tag before
  * anything else and drops replays. Sockets, peers and message formats are
  * net.c's and netmsg.c's business, not this module's. */
-#ifndef MC_NETCRYPTO_H
-#define MC_NETCRYPTO_H
+#ifndef HM_NETCRYPTO_H
+#define HM_NETCRYPTO_H
 
 #include <stddef.h>
 #include <stdint.h>

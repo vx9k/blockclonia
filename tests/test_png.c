@@ -6,7 +6,7 @@
 #include "test_util.h"
 
 #include <string.h>
-#ifdef MC_ZLIBNG
+#ifdef HM_ZLIBNG
 #include <zlib-ng.h>
 static uint32_t crc_of(const uint8_t *p, uint32_t n) { return zng_crc32(0, p, n); }
 static int inflate_to(uint8_t *dst, size_t *dn, const uint8_t *src, size_t n)

@@ -4,8 +4,8 @@
  * --give stops the game with the nearest valid name rather than being
  * skipped. Acting on the options (opening the world, giving the items) is
  * main.c's; this module only reads argv and writes text. */
-#ifndef MC_OPTIONS_H
-#define MC_OPTIONS_H
+#ifndef HM_OPTIONS_H
+#define HM_OPTIONS_H
 
 #include "cli.h"
 #include "item.h"

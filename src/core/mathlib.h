@@ -1,11 +1,11 @@
 /* Small header-only math library. Matrices are column-major (GLSL layout). */
-#ifndef MC_MATHLIB_H
-#define MC_MATHLIB_H
+#ifndef HM_MATHLIB_H
+#define HM_MATHLIB_H
 
 #include <math.h>
 #include <stdint.h>
 
-#define MC_PI 3.14159265358979323846
+#define HM_PI 3.14159265358979323846
 
 typedef struct {
     float x, y, z;

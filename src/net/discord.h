@@ -9,8 +9,8 @@
  * answered, READY is noticed and everything else is read and dropped.
  * Strings sent are JSON-escaped. The player turns this on in the settings;
  * it does not decide what to show (main.c does). */
-#ifndef MC_DISCORD_H
-#define MC_DISCORD_H
+#ifndef HM_DISCORD_H
+#define HM_DISCORD_H
 
 #include <stddef.h>
 #include <stdint.h>

@@ -2,8 +2,8 @@
  * and calls a render function from its thread for interleaved float
  * frames. audio_device.c uses SDL3 audio; audio_null.c (builds without
  * sound) opens nothing. */
-#ifndef MC_AUDIO_DEVICE_H
-#define MC_AUDIO_DEVICE_H
+#ifndef HM_AUDIO_DEVICE_H
+#define HM_AUDIO_DEVICE_H
 
 #include <stdint.h>
 

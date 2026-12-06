@@ -6,8 +6,8 @@
  * from straight ahead (+x front, +y left, +z up), elevation in radians,
  * up positive. This module only computes gains; mixing lives in sound.c
  * and decoding in ambi_decode.c. */
-#ifndef MC_AMBI_H
-#define MC_AMBI_H
+#ifndef HM_AMBI_H
+#define HM_AMBI_H
 
 #define AMBI_MAX_ORDER 3
 #define AMBI_MAX_CH 16 /* (AMBI_MAX_ORDER + 1)^2 */

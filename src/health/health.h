@@ -43,8 +43,8 @@
  * time. Slow ones (digestion, dehydration, healing, infection) run on the
  * survival clock, HEALTH_CLOCK times faster: one in-game day is an hour of
  * play. docs/design/health.md lists which process runs on which clock. */
-#ifndef MC_HEALTH_H
-#define MC_HEALTH_H
+#ifndef HM_HEALTH_H
+#define HM_HEALTH_H
 
 #include "autonomic.h"
 #include "circulation.h"

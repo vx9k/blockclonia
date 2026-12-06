@@ -160,7 +160,7 @@ static void test_npc_limp(void)
 static void test_npc_save(void)
 {
     char dir[400] = {0};
-    CHECK(tmp_dir_make(dir, sizeof dir, "mc_npc_"));
+    CHECK(tmp_dir_make(dir, sizeof dir, "hm_npc_"));
     test_world t = {0};
     tw_init(&t);
     npcs s = {0}, back = {0};

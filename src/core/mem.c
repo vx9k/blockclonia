@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifdef MC_MEM_LIBC
+#ifdef HM_MEM_LIBC
 /* Sanitizer builds route everything through libc so ASan and valgrind see
  * every game allocation (they cannot track mi_* calls). */
 static void *raw_malloc(size_t size) { return malloc(size); }
@@ -54,7 +54,7 @@ size_t mem_array_size(size_t count, size_t size)
 
 void mem_init(int arena_mb)
 {
-#ifdef MC_MEM_LIBC
+#ifdef HM_MEM_LIBC
     (void)arena_mb;
     log_info("allocator: libc (sanitizer build)");
 #else
@@ -71,7 +71,7 @@ void mem_init(int arena_mb)
 
 void mem_print_stats(void)
 {
-#ifndef MC_MEM_LIBC
+#ifndef HM_MEM_LIBC
     mi_stats_print_out(NULL, NULL);
 #endif
 }
@@ -79,7 +79,7 @@ void mem_print_stats(void)
 void mem_process_info(size_t *rss, size_t *commit)
 {
     *rss = *commit = 0;
-#ifndef MC_MEM_LIBC
+#ifndef HM_MEM_LIBC
     size_t elapsed = 0, user = 0, sys = 0, peak_rss = 0, peak_commit = 0, faults = 0;
     mi_process_info(&elapsed, &user, &sys, rss, &peak_rss, commit, &peak_commit, &faults);
 #endif
@@ -97,14 +97,14 @@ void mem_format_mimalloc_version(int v, char *buf, size_t n)
 
 void mem_version_string(char *buf, size_t n)
 {
-#ifdef MC_MEM_LIBC
+#ifdef HM_MEM_LIBC
     snprintf(buf, n, "libc");
 #else
     mem_format_mimalloc_version(mi_version(), buf, n);
 #endif
 }
 
-#ifndef MC_MEM_LIBC
+#ifndef HM_MEM_LIBC
 void *mem_alloc_aligned(size_t size, size_t align)
 {
     void *p = mi_malloc_aligned(size, align);

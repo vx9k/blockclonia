@@ -5,8 +5,8 @@
  * stand in for a body: the human health model is far too heavy to run
  * for every animal. Mobs are not saved; they spawn around players and
  * despawn far from them. No window or GPU. */
-#ifndef MC_MOB_H
-#define MC_MOB_H
+#ifndef HM_MOB_H
+#define HM_MOB_H
 
 #include "entity.h"
 #include "physics.h"

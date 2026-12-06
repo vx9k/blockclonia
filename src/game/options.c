@@ -16,11 +16,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef MC_VERSION
-#define MC_VERSION "dev"
+#ifndef HM_VERSION
+#define HM_VERSION "dev"
 #endif
-#ifndef MC_BUILD_TYPE
-#define MC_BUILD_TYPE "unknown build"
+#ifndef HM_BUILD_TYPE
+#define HM_BUILD_TYPE "unknown build"
 #endif
 
 /* ------------------------------------------------------------ value lists */
@@ -493,7 +493,7 @@ static void print_help(const printer *p)
     const cli_palette *c = p->out;
     int width = p->io->width;
     fprintf(f, "%shemalith%s %s: a voxel sandbox with real physics, heat and a simulated body\n\n", c->bold, c->reset,
-            MC_VERSION);
+            HM_VERSION);
     fprintf(f, "%sUsage:%s hemalith [OPTION]...\n", c->bold, c->reset);
     fprintf(f, "       hemalith --play --seed 1337 --give log:8,stone:32\n");
     for (int g = 0; g < G_COUNT; g++) {
@@ -544,9 +544,9 @@ static void print_help(const printer *p)
         }
     }
     fprintf(f, "\n%s%sEnvironment%s\n", c->bold, c->yellow, c->reset);
-    fprintf(f, "  %sMC_VK_API%s=%s1.2%s           cap the Vulkan version the renderer asks for (1.2-1.4)\n", c->bold,
+    fprintf(f, "  %sHM_VK_API%s=%s1.2%s           cap the Vulkan version the renderer asks for (1.2-1.4)\n", c->bold,
             c->reset, c->cyan, c->reset);
-    fprintf(f, "  %sMC_VK_DISABLE%s=%sLIST%s      turn renderer features off: all, or e.g. mdi,shadow\n", c->bold,
+    fprintf(f, "  %sHM_VK_DISABLE%s=%sLIST%s      turn renderer features off: all, or e.g. mdi,shadow\n", c->bold,
             c->reset, c->cyan, c->reset);
     fprintf(f, "  %sNO_COLOR%s                no colour unless --color always\n", c->bold, c->reset);
     fprintf(f, "\n%sValid names%s for --give, --hurt, --screen and the rest: %shemalith --list%s\n", c->bold, c->reset,
@@ -558,14 +558,14 @@ static void print_version(const printer *p)
 {
     FILE *f = p->io->out;
     const cli_palette *c = p->out;
-    fprintf(f, "%shemalith%s %s\n", c->bold, c->reset, MC_VERSION);
+    fprintf(f, "%shemalith%s %s\n", c->bold, c->reset, HM_VERSION);
 #ifdef __clang_version__
     char cc[128] = {0};
     snprintf(cc, sizeof cc, "%s", __clang_version__);
     for (size_t n = strlen(cc); n && cc[n - 1] == ' '; n--) cc[n - 1] = '\0'; /* it ends in a space */
-    fprintf(f, "  built     %s, clang %s\n", MC_BUILD_TYPE, cc);
+    fprintf(f, "  built     %s, clang %s\n", HM_BUILD_TYPE, cc);
 #else
-    fprintf(f, "  built     %s\n", MC_BUILD_TYPE);
+    fprintf(f, "  built     %s\n", HM_BUILD_TYPE);
 #endif
     fprintf(f, "  needs     Vulkan %u.%u or newer\n", GPU_API_MAJOR(GPU_API_MIN), GPU_API_MINOR(GPU_API_MIN));
 }

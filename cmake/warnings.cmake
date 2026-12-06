@@ -1,16 +1,16 @@
 # hemalith compiler warning policy.
 #
-# Included by the top-level CMakeLists.txt, which applies MC_WARNINGS to our
-# own targets through the mc_warnings interface library. CI configures with
-# -DMC_WERROR=ON (the ci preset).
+# Included by the top-level CMakeLists.txt, which applies HM_WARNINGS to our
+# own targets through the hm_warnings interface library. CI configures with
+# -DHM_WERROR=ON (the ci preset).
 #
 # Everything below is clean on clang 14 to 23, on x86_64, arm64 and 32-bit
 # ARM (ILP32), once the fixes in audits/lint.md are applied. The build is
 # clang-only (cmake/toolchains/llvm.cmake), so there are no gcc-only flags.
 
-option(MC_WERROR "Treat compiler warnings as errors (use in CI)" OFF)
+option(HM_WERROR "Treat compiler warnings as errors (use in CI)" OFF)
 
-set(MC_WARNINGS
+set(HM_WARNINGS
   -Wall -Wextra -Wpedantic
   -Wshadow
   -Wconversion -Wsign-conversion   # implicit narrowing / sign changes
@@ -29,27 +29,27 @@ set(MC_WARNINGS
   -Wformat-signedness              # was gcc-only; clang has it from 19
 )
 include(CheckCCompilerFlag)
-check_c_compiler_flag(-Wformat-signedness MC_HAS_WFORMAT_SIGNEDNESS)
-if(NOT MC_HAS_WFORMAT_SIGNEDNESS)
-  list(REMOVE_ITEM MC_WARNINGS -Wformat-signedness)
+check_c_compiler_flag(-Wformat-signedness HM_HAS_WFORMAT_SIGNEDNESS)
+if(NOT HM_HAS_WFORMAT_SIGNEDNESS)
+  list(REMOVE_ITEM HM_WARNINGS -Wformat-signedness)
 endif()
 # ASan pads every stack object with redzones, so its frames say nothing
 # about the real ones (clang 18 puts the test runner's main at 117 KB);
 # every other build still holds the limit.
-if(MC_SANITIZE)
-  list(REMOVE_ITEM MC_WARNINGS -Wframe-larger-than=262144)
+if(HM_SANITIZE)
+  list(REMOVE_ITEM HM_WARNINGS -Wframe-larger-than=262144)
 endif()
 
 # A frame bigger than a page could step over the guard page below the
 # stack into another mapping; probing touches each page as the frame
 # grows, so an overflow faults instead. Not every target has it.
-check_c_compiler_flag(-fstack-clash-protection MC_HAS_STACK_CLASH)
-if(MC_HAS_STACK_CLASH)
-  list(APPEND MC_WARNINGS -fstack-clash-protection)
+check_c_compiler_flag(-fstack-clash-protection HM_HAS_STACK_CLASH)
+if(HM_HAS_STACK_CLASH)
+  list(APPEND HM_WARNINGS -fstack-clash-protection)
 endif()
 
-if(MC_WERROR)
-  list(APPEND MC_WARNINGS -Werror)
+if(HM_WERROR)
+  list(APPEND HM_WARNINGS -Werror)
 endif()
 
 # Deliberately NOT enabled (measured on commit 69726bc; noise for this code):

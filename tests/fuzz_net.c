@@ -3,7 +3,7 @@
  * bytes), chat text, sealed packets, every message a host can send a
  * client, and every message players can send a host (inputs, inventory
  * operations, treatments, column requests), stepped through the host's
- * simulation. Build with -DMC_BUILD_FUZZ=ON (clang). */
+ * simulation. Build with -DHM_BUILD_FUZZ=ON (clang). */
 #include "fx.h"
 #include "health.h"
 #include "jobs.h"

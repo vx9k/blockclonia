@@ -156,7 +156,7 @@ static void test_delete(void)
 
 void test_worlds_all(void)
 {
-    int made = tmp_dir_make(g_root, sizeof g_root, "mc_worlds_");
+    int made = tmp_dir_make(g_root, sizeof g_root, "hm_worlds_");
     CHECK(made);
     if (!made) return;
     test_names_and_seeds();

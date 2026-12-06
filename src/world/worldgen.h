@@ -6,8 +6,8 @@
  * world.h does) or keep any state of its own: every call starts from the
  * seed, and what it remembers to save time (worldgen.c: the slow fields,
  * the trees rooted in a column) is what it would work out again. */
-#ifndef MC_WORLDGEN_H
-#define MC_WORLDGEN_H
+#ifndef HM_WORLDGEN_H
+#define HM_WORLDGEN_H
 
 #include <stdint.h>
 

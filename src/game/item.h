@@ -3,8 +3,8 @@
  * up are tools, materials, food and medical supplies. Item ids are 32
  * bits, so there is room for every part a factory or vehicle will want;
  * blocks keep one byte each in the world. */
-#ifndef MC_ITEM_H
-#define MC_ITEM_H
+#ifndef HM_ITEM_H
+#define HM_ITEM_H
 
 #include "block.h"
 #include <stdint.h>

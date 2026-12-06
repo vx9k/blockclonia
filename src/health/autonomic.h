@@ -10,8 +10,8 @@
  * It reads pressures and drives and returns scales for circulation.c and
  * a rate and delay for conduction.c. It holds no blood and no hormones:
  * adrenaline from the adrenals is health.c's, which reads symp. */
-#ifndef MC_AUTONOMIC_H
-#define MC_AUTONOMIC_H
+#ifndef HM_AUTONOMIC_H
+#define HM_AUTONOMIC_H
 
 #include "circulation.h"
 
