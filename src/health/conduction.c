@@ -8,6 +8,22 @@
 #include <string.h>
 
 #define AV_REFRACTORY 0.25   /* s, the AV node after passing a sinus impulse */
+/* A ventricular action potential's length, from human action potentials
+ * recorded in vivo (Franz et al. 1988, CREDITS.md). Most of the change
+ * with rate comes at once: a beat is shorter the less time the muscle had
+ * to recover since the last one ended (restitution, on its diastolic
+ * interval DI), APD = steady - 0.30 exp(-DI / 0.12) s. The rest comes over
+ * minutes as the muscle adapts to the rate, here over ~30 s of cycles
+ * (cl_mem): steady = 0.30 s at 70 bpm, 10 ms less per 100 ms of shorter
+ * cycle. Together: 0.30 s at 70 bpm, 0.28 at 85, 0.16 at 200, about as QT
+ * follows Bazett's relation. The curve's slope passes 1, and beats start
+ * to alternate long and short, only above ~260 bpm. */
+#define APD_REST 0.30
+#define APD_SLOPE 0.13
+#define CL_REST 0.857
+#define CL_ADAPT 30.0
+#define APD_FALL 0.30
+#define APD_TAU 0.12
 
 static double urand(uint32_t *s) { return (double)chance_unit(s); }
 
@@ -20,6 +36,14 @@ void cond_init(conduction *k)
     k->ap_free = -1.0;
     k->rhythm = -1;
     k->sa_phase = 0.98f;
+    k->apd = k->apd_prev = (float)APD_REST;
+    k->cl_mem = (float)CL_REST;
+}
+
+double cond_apd(double di, double cl)
+{
+    double steady = APD_REST + APD_SLOPE * (fmin(fmax(cl, 0.15), 2.0) - CL_REST);
+    return fmax(steady - APD_FALL * exp(-fmax(di, 0.0) / APD_TAU), 0.05);
 }
 
 float cond_atria_on(int rhythm)
@@ -54,11 +78,9 @@ static int own_focus(int r) { return r == RHYTHM_VT || r == RHYTHM_PVT || r == R
  * shortens with the rate, as the QT interval does (about with the root
  * of the last interval): 0.3 s at rest, 0.19 s (~315 a minute) at the
  * fastest, so a fast AF or VT can run near 300. */
-static double vent_refractory(const conduction *k)
-{
-    if (k->prev_vent < 0.0) return 0.25;
-    return fmin(fmax(0.33 * sqrt(k->t_vent - k->prev_vent), 0.19), 0.3);
-}
+/* The ventricles take no new activation until the last one's action
+ * potential is over. */
+static double vent_refractory(const conduction *k) { return (double)k->apd; }
 
 /* Whether the ventricles would take an activation at t. */
 static int takes(const conduction *k, double t, int force)
@@ -66,9 +88,19 @@ static int takes(const conduction *k, double t, int force)
     return force || k->t_vent < 0.0 || t >= k->t_vent + vent_refractory(k);
 }
 
-static int fire_vent(conduction *k, double t, int ectopic, int force)
+static int fire_vent(conduction *k, double t, int ectopic, int force, float scale)
 {
     if (!takes(k, t, force)) return 0;
+    /* A forced beat can land before the last one has ended: no rest at all. */
+    double di = k->t_vent >= 0.0 ? t - k->t_vent - (double)k->apd : 1.0;
+    if (k->t_vent >= 0.0) {
+        double cl = fmin(t - k->t_vent, 2.0);
+        k->cl_mem += (float)((cl - (double)k->cl_mem) * (1.0 - exp(-cl / CL_ADAPT)));
+    }
+    k->apd_prev = k->apd;
+    k->apd = (float)(cond_apd(di, (double)k->cl_mem) * (double)scale);
+    k->prev_ectopic = k->last_ectopic;
+    k->prev_pre = k->preexcited;
     k->prev_vent = k->t_vent;
     k->t_vent = t;
     k->esc_ref = t;
@@ -134,6 +166,7 @@ static void atrial_impulse(conduction *k, const conduction_input *in, double t, 
 int cond_step(conduction *k, const conduction_input *in, double t, double dt)
 {
     uint32_t *rng = &k->rng;
+    const float scale = in->apd_scale > 0.0f ? in->apd_scale : 1.0f;
     int r = in->rhythm, fired = 0;
     double rate = fmax(1.0, (double)in->sa_rate), sa_rr = 60.0 / rate;
     double end = t + dt;
@@ -202,7 +235,7 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt)
             k->next_af = te + 60.0 / (350.0 + 250.0 * urand(rng));
         } else if (te == t_av) {
             k->pending_av = -1.0;
-            if (fire_vent(k, te, 0, 0)) {
+            if (fire_vent(k, te, 0, 0, scale)) {
                 fired++;
                 k->preexcited = k->pending_pre;
                 /* The beat runs back up whichever path did not carry it and
@@ -212,21 +245,21 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt)
             }
         } else if (te == t_own) {
             if (r == RHYTHM_VF) {
-                fired += fire_vent(k, te, 0, 1);
+                fired += fire_vent(k, te, 0, 1, scale);
                 k->next_own = te + 0.15 + 0.10 * urand(rng);
             } else if (r == RHYTHM_SVT) {
                 /* Each turn of the circuit crosses the node's slow way, so its
                  * cycle follows the node's conduction time: vagal tone slows
                  * it before it breaks, and adrenaline speeds it. */
-                fired += fire_vent(k, te, 0, 0);
+                fired += fire_vent(k, te, 0, 0, scale);
                 k->next_own = te + fmin(fmax(COND_SVT_CYCLE + 0.9 * ((double)in->av_delay - 0.16), 0.27), 0.6);
             } else {
-                fired += fire_vent(k, te, 0, 1);
+                fired += fire_vent(k, te, 0, 1, scale);
                 k->next_own = te + 60.0 / (r == RHYTHM_PVT ? COND_PVT_RATE : COND_VT_RATE);
             }
         } else if (te == t_ect) {
             k->pending_ect = -1.0;
-            if (fire_vent(k, te, 1, 0)) {
+            if (fire_vent(k, te, 1, 0, scale)) {
                 fired++;
                 /* It also runs back up into the AV node and leaves it
                  * refractory, so the next sinus impulse is blocked: the
@@ -235,7 +268,7 @@ int cond_step(conduction *k, const conduction_input *in, double t, double dt)
                 k->pending_av = -1.0;
             }
         } else {
-            fired += fire_vent(k, te, 0, 0);
+            fired += fire_vent(k, te, 0, 0, scale);
             k->esc_ref = te;
         }
     }

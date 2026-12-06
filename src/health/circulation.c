@@ -17,11 +17,14 @@
 #define HILL_N1 1.32
 #define HILL_N2 21.9
 
-/* How long each curve's period is for a cycle of rr seconds: systole
- * shortens with the square root of the cycle (Bazett's relation), so a
- * 70 bpm ventricle peaks ~0.28 s after it fires and a 200 bpm one still
- * relaxes before the next beat. */
-#define T_VENT 0.82
+/* How long each curve's period is. A ventricle contracts for as long as
+ * its action potential lasts (conduction.c), T_VENT for a resting one of
+ * APD_REST, so a 70 bpm ventricle peaks ~0.28 s after it fires and a
+ * 200 bpm one, its action potential cut short, still relaxes before the
+ * next beat. The atria's shortens with the square root of the cycle
+ * (Bazett's relation). */
+#define T_VENT 0.759
+#define APD_REST 0.30
 #define T_ATRIA 0.45
 
 enum { CH_RA, CH_RV, CH_LA, CH_LV };
@@ -44,13 +47,18 @@ static double hill(double x)
     return a / (1.0 + a) / (1.0 + b);
 }
 
-/* 0..1 activation of a chamber fired at ta (or at ta_prev before ta). */
-static double activation(const circ *c, double t, double ta, double ta_prev, double period)
+/* 0..1 activation of a chamber fired at ta and before that at ta_prev,
+ * each beat on its own period. A beat that comes while the last is still
+ * relaxing takes over only once it squeezes harder, so the chamber never
+ * drops slack between them. */
+static double activation(const circ *c, double t, double ta, double ta_prev, double period, double period_prev)
 {
-    double s = (ta >= 0.0 && t >= ta) ? ta : ta_prev;
-    if (s < 0.0 || t < s) return 0.0;
-    return hill((t - s) / period) / c->hill_peak;
+    double a = ta_prev >= 0.0 && t >= ta_prev ? hill((t - ta_prev) / period_prev) : 0.0;
+    if (ta >= 0.0 && t >= ta) a = fmax(a, hill((t - ta) / period));
+    return a / c->hill_peak;
 }
+
+static double vent_period(float apd) { return T_VENT * (apd > 0.0f ? (double)apd : APD_REST) / APD_REST; }
 
 /* The bed's height and which arteries feed it and which veins drain it. */
 static const int BED_ART[CB_COUNT] = {CC_AO, CC_AO, CC_AA, CC_AA, CC_AA};
@@ -116,10 +124,10 @@ typedef struct {
  * net inflow (mL/s). */
 static void derive(const circ *c, const circ_input *in, const double *v, double t, double *p, double *dv, flow_out *fo)
 {
-    double rr = in->rr > 0.2f ? (double)in->rr : 0.857;
+    double rr = in->rr > 0.0f ? (double)in->rr : 0.857; /* none yet: a resting beat's */
     double sq = sqrt(rr);
-    double fa = activation(c, t, in->t_atria, in->t_atria_prev, T_ATRIA * sq) * (double)in->atria_on;
-    double fv = activation(c, t, in->t_vent, in->t_vent_prev, T_VENT * sq);
+    double fa = activation(c, t, in->t_atria, in->t_atria_prev, T_ATRIA * sq, T_ATRIA * sq) * (double)in->atria_on;
+    double fv = activation(c, t, in->t_vent, in->t_vent_prev, vent_period(in->apd), vent_period(in->apd_prev));
     const double scale[4] = {(double)in->emax_r, (double)in->emax_r, (double)in->emax_l, (double)in->emax_l};
     double vent_on = (double)in->vent_on;
     double drained[CC_COUNT] = {0};
@@ -256,7 +264,7 @@ void circ_step(circ *c, const circ_input *in, double t0, double dt)
     if (!(dt > 0.0) || !isfinite(dt)) return;
     double t_end = t0 + dt;
     if (fabs((double)c->steps * CIRC_H - t0) > 0.5) c->steps = (long long)floor(t0 / CIRC_H + 1e-6);
-    double rr = in->rr > 0.2f ? (double)in->rr : 0.857;
+    double rr = in->rr > 0.0f ? (double)in->rr : 0.857;
     int pv_every = (int)fmax(1.0, rr / (CIRC_PV_N * CIRC_H));
 
     double p1[CC_COUNT] = {0}, p2[CC_COUNT] = {0}, k1[CC_COUNT] = {0}, k2[CC_COUNT] = {0}, vt[CC_COUNT] = {0};
