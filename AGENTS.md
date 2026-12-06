@@ -139,7 +139,9 @@ clang 21 (Ubuntu 26.04), Alpine edge's clang and macOS's Apple clang.
   `1.4`) to cap the API version and `HM_VK_DISABLE=all` (or a comma list:
   `mdi,dynrend,sync2,aniso,hostcopy,budget,timestamps,pcache,relaxed,light4,shadow,timeline,hostreset`).
   Any renderer change must run with `--validate` and zero validation
-  messages, on a real GPU and on lavapipe.
+  messages, on a real GPU and on lavapipe. `tools/vk_matrix.sh` runs
+  every version with and without the optional features, and with `-p`
+  as Android's baseline devices through the Khronos profiles layer.
 - The hot path is built for weak GPUs: 4-byte vertices, one pool buffer,
   push constants rather than uniform buffers, no `discard`, reversed-Z. Read
   the comments in `renderer.h` and `mesher.h` before changing formats, and

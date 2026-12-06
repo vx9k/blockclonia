@@ -19,6 +19,9 @@
 - Before a renderer change is finished, run it with `--validate` at the
   default API version and at `HM_VK_API=1.2`, and read the log for
   `[warn] vulkan:` lines. The unit tests cannot see these.
+  `HM_MATRIX_XVFB=1 tools/vk_matrix.sh -p` does every tier on lavapipe
+  headless; GPU drivers need a real session, as Xvfb cannot present
+  for them.
 - Prefer the smallest diff that fits the surrounding code. Match its
   comment density and naming, and don't reformat lines you didn't change.
 - Work goes through pull requests (AGENTS.md, Git): branch from an
