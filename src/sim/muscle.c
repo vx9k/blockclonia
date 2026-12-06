@@ -194,7 +194,7 @@ static void fit(void)
 {
     ragdoll *r = mem_alloc(sizeof *r);
     pose_frames *f = mem_alloc(sizeof *f);
-    double(*all)[FIT_POSES] = mem_alloc(sizeof(double[MU_COUNT][FIT_POSES]));
+    double (*all)[FIT_POSES] = mem_alloc(sizeof(double[MU_COUNT][FIT_POSES]));
     ragdoll_init(r, 75.0f);
     double p[MU_PATH][3] = {{0}};
     int pb[MU_PATH] = {0}, n = 0;
@@ -303,7 +303,8 @@ void muscle_paths(const ragdoll *r, double len[MU_COUNT], double arm[MU_COUNT][M
             for (int i = 0; i < n; i++) {
                 if (!g_moves[j][pb[i]]) continue;
                 double rr[3] = {p[i][0] - o[0], p[i][1] - o[1], p[i][2] - o[2]};
-                double v[3] = {ax[1] * rr[2] - ax[2] * rr[1], ax[2] * rr[0] - ax[0] * rr[2], ax[0] * rr[1] - ax[1] * rr[0]};
+                double v[3] = {ax[1] * rr[2] - ax[2] * rr[1], ax[2] * rr[0] - ax[0] * rr[2],
+                               ax[0] * rr[1] - ax[1] * rr[0]};
                 for (int c = 0; c < 3; c++) dl += ((i > 0 ? u[i - 1][c] : 0.0) - (i + 1 < n ? u[i][c] : 0.0)) * v[c];
             }
             arm[m][k] = -dl;
@@ -358,7 +359,7 @@ void muscle_init(muscles *m)
 void muscle_capacity(const ragdoll *r, int j, double *pos, double *neg)
 {
     double *len = mem_alloc(sizeof(double[MU_COUNT]));
-    double(*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
+    double (*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
     muscle_paths(r, len, arm);
     *pos = *neg = 0.0;
     for (int m = 0; m < MU_COUNT; m++) {
@@ -378,8 +379,8 @@ void muscle_capacity(const ragdoll *r, int j, double *pos, double *neg)
  * weighted so every joint counts alike: coordinate descent from the last
  * step's answer, within lo..hi a muscle. */
 static void share(const double arm[MU_COUNT][MU_LINKS], const double f0[MU_COUNT], const double want[RAG_LINKS],
-                  const double weight[RAG_LINKS], const double lo[MU_COUNT], const double hi[MU_COUNT], float u[MU_COUNT],
-                  int links)
+                  const double weight[RAG_LINKS], const double lo[MU_COUNT], const double hi[MU_COUNT],
+                  float u[MU_COUNT], int links)
 {
     double err[RAG_LINKS] = {0};
     for (int j = 0; j < links; j++) err[j] = -want[j];
@@ -424,14 +425,15 @@ void muscle_fatigue(mu_class c, double u, double dt, float *ma, float *mf)
 }
 
 typedef struct {
-    double len[MU_COUNT], arm[MU_COUNT][MU_LINKS], f0[MU_COUNT], fp[MU_COUNT], ldot[MU_COUNT], lo[MU_COUNT], hi[MU_COUNT];
+    double len[MU_COUNT], arm[MU_COUNT][MU_LINKS], f0[MU_COUNT], fp[MU_COUNT], ldot[MU_COUNT], lo[MU_COUNT],
+        hi[MU_COUNT];
 } step_work;
 
 void muscle_step(muscles *ms, ragdoll *r, const muscle_cmd *c, double dt)
 {
     step_work *wk = mem_alloc(sizeof *wk);
     double *len = wk->len, *f0 = wk->f0, *fp = wk->fp, *ldot = wk->ldot, *lo = wk->lo, *hi = wk->hi;
-    double(*arm)[MU_LINKS] = wk->arm;
+    double (*arm)[MU_LINKS] = wk->arm;
     muscle_paths(r, len, arm);
     const int n = r->links;
     double passive[RAG_LINKS] = {0};
@@ -461,7 +463,7 @@ void muscle_step(muscles *ms, ragdoll *r, const muscle_cmd *c, double dt)
             /* Every joint alike, but a finger's no more than one holding 2 N m. */
             weight[j] = 1.0 / (fmax(r->hold[j], 2.0) * fmax(r->hold[j], 2.0));
         }
-        share((const double(*)[MU_LINKS])arm, f0, want, weight, lo, hi, ms->u, n);
+        share((const double (*)[MU_LINKS])arm, f0, want, weight, lo, hi, ms->u, n);
         /* Each joint's drive scaled to what the muscles delivered of it. */
         double got[RAG_LINKS] = {0}, reach[RAG_LINKS] = {0};
         for (int m = 0; m < MU_COUNT; m++) {
@@ -509,8 +511,7 @@ void muscle_step(muscles *ms, ragdoll *r, const muscle_cmd *c, double dt)
         double v = ldot[m] / (double)t->lopt; /* optimal lengths a second, lengthening positive */
         double l = (double)ms->fibre[m], ham = 128.0 * ft + 25.0;
         double hdot = (l <= 1.0 ? ham : 0.4 * ham + 0.6 * ham * muscle_fl(l)) * pow(aa, 0.6) * EN_S;
-        if (v <= 0.0)
-            hdot += (-(100.0 / EN_VST) * v * (1.0 - ft) - (153.0 / EN_VFT) * v * ft) * aa * aa * EN_S;
+        if (v <= 0.0) hdot += (-(100.0 / EN_VST) * v * (1.0 - ft) - (153.0 / EN_VFT) * v * ft) * aa * aa * EN_S;
         else hdot += 4.0 * (100.0 / EN_VST) * v * aa * EN_S;
         double w = -na * f0[m] * ldot[m];
         watts += fmax(0.0, hdot * (double)t->kg + w);

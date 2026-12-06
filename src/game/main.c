@@ -2347,7 +2347,8 @@ static void self_pose(const game *g, avatar_pose *out)
 static void self_eyes(const game *g, const avatar_pose *p, float out[3])
 {
     float lie = g->pl.flying ? 0.0f : posture_get_shape(&g->pl.posture).lie;
-    avatar_self_eyes(p, g->lp.on && g->lp.react <= 0.0f ? 1.0f : lie, out); /* limp, the camera stays in the falling head */
+    /* Limp, the camera stays in the falling head. */
+    avatar_self_eyes(p, g->lp.on && g->lp.react <= 0.0f ? 1.0f : lie, out);
 }
 
 /* The player's own body, seen from its eyes: the figure the others see,

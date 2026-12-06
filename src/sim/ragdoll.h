@@ -68,7 +68,7 @@ typedef struct {
     double at[RAG_LINKS][3];                                 /* m, from the parent link, on a bone's first link */
     double lo[RAG_LINKS], hi[RAG_LINKS];                     /* rad, the normal range */
     double edge[RAG_LINKS];  /* N m, the tissue's moment at the end of the range */
-    double hold[RAG_LINKS];  /* N m, the moment of the subtree below held out level against gravity */
+    double hold[RAG_LINKS]; /* N m, the moment of the subtree below held out level against gravity */
     double drag[RAG_LINKS];  /* N m s/rad, the joint's damping */
     double rotor[RAG_LINKS]; /* kg m^2, armature: keeps a ball joint's axes solvable where two line up */
     sk_mass mass[SK_BONES];

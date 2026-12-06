@@ -35,7 +35,7 @@ static int muscle_named(const char *name)
 static double arm_about(const ragdoll *r, int m, int j)
 {
     double *len = mem_alloc(sizeof(double[MU_COUNT]));
-    double(*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
+    double (*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
     muscle_paths(r, len, arm);
     const mu_fit *f = muscle_fit(m);
     double a = 0.0;
@@ -95,7 +95,7 @@ static void test_muscle_fit(void)
     ragdoll *r = mem_alloc(sizeof *r);
     ragdoll_init(r, 75.0f);
     double *len = mem_alloc(sizeof(double[MU_COUNT]));
-    double(*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
+    double (*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
     muscle_paths(r, len, arm);
     double kg = 0.0;
     int off = 0, crossing = 0;
@@ -128,21 +128,50 @@ static void test_muscle_actions(void)
         const char *name;
         int bone, axis, sign;
     } act[] = {
-        {"psoas_r", SK_HIP_R, 0, 1},         {"iliacus_r", SK_HIP_R, 0, 1},       {"recfem_r", SK_HIP_R, 0, 1},
-        {"glmax2_r", SK_HIP_R, 0, -1},       {"bflh_r", SK_HIP_R, 0, -1},         {"semimem_r", SK_HIP_R, 0, -1},
-        {"glmed2_r", SK_HIP_R, 2, 1},        {"addlong_r", SK_HIP_R, 2, -1},      {"addmagMid_r", SK_HIP_R, 2, -1},
-        {"vaslat_r", SK_HIP_R + 1, 0, 1},    {"vasmed_r", SK_HIP_R + 1, 0, 1},    {"recfem_r", SK_HIP_R + 1, 0, 1},
-        {"bflh_r", SK_HIP_R + 1, 0, -1},     {"bfsh_r", SK_HIP_R + 1, 0, -1},     {"gasmed_r", SK_HIP_R + 1, 0, -1},
-        {"tibant_r", SK_HIP_R + 2, 0, 1},    {"edl_r", SK_HIP_R + 2, 0, 1},       {"soleus_r", SK_HIP_R + 2, 0, -1},
-        {"gaslat_r", SK_HIP_R + 2, 0, -1},   {"DELT1", SK_SHOULDER_R, 0, 1},      {"DELT3", SK_SHOULDER_R, 0, -1},
-        {"LAT2", SK_SHOULDER_R, 0, -1},      {"DELT2", SK_SHOULDER_R, 2, 1},      {"SUPSP", SK_SHOULDER_R, 2, 1},
-        {"LAT1", SK_SHOULDER_R, 2, -1},      {"BIClong", SK_SHOULDER_R + 1, 0, 1}, {"BRA", SK_SHOULDER_R + 1, 0, 1},
-        {"BRD", SK_SHOULDER_R + 1, 0, 1},    {"TRIlat", SK_SHOULDER_R + 1, 0, -1}, {"TRImed", SK_SHOULDER_R + 1, 0, -1},
-        {"FCR", SK_SHOULDER_R + 2, 2, -1},   {"ECRL", SK_SHOULDER_R + 2, 2, 1},   {"FDS_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, -1},
-        {"FDP_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, -1}, {"EDC_arm_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, 1},
-        {"rect_abd_r", SK_ABDOMEN, 0, -1},   {"IL_pel_abd", SK_ABDOMEN, 0, 1},    {"MF_pel_abd", SK_ABDOMEN, 0, 1},
-        {"stern_mast", SK_HEAD, 0, -1},      {"semi_cap_sklthx", SK_HEAD, 0, 1},  {"splen_cap_sklc6", SK_HEAD, 0, 1},
-        {"jaw_sm", SK_JAW, 0, 1},            {"jaw_at", SK_JAW, 0, 1},            {"jaw_mp", SK_JAW, 0, 1},
+        {"psoas_r", SK_HIP_R, 0, 1},
+        {"iliacus_r", SK_HIP_R, 0, 1},
+        {"recfem_r", SK_HIP_R, 0, 1},
+        {"glmax2_r", SK_HIP_R, 0, -1},
+        {"bflh_r", SK_HIP_R, 0, -1},
+        {"semimem_r", SK_HIP_R, 0, -1},
+        {"glmed2_r", SK_HIP_R, 2, 1},
+        {"addlong_r", SK_HIP_R, 2, -1},
+        {"addmagMid_r", SK_HIP_R, 2, -1},
+        {"vaslat_r", SK_HIP_R + 1, 0, 1},
+        {"vasmed_r", SK_HIP_R + 1, 0, 1},
+        {"recfem_r", SK_HIP_R + 1, 0, 1},
+        {"bflh_r", SK_HIP_R + 1, 0, -1},
+        {"bfsh_r", SK_HIP_R + 1, 0, -1},
+        {"gasmed_r", SK_HIP_R + 1, 0, -1},
+        {"tibant_r", SK_HIP_R + 2, 0, 1},
+        {"edl_r", SK_HIP_R + 2, 0, 1},
+        {"soleus_r", SK_HIP_R + 2, 0, -1},
+        {"gaslat_r", SK_HIP_R + 2, 0, -1},
+        {"DELT1", SK_SHOULDER_R, 0, 1},
+        {"DELT3", SK_SHOULDER_R, 0, -1},
+        {"LAT2", SK_SHOULDER_R, 0, -1},
+        {"DELT2", SK_SHOULDER_R, 2, 1},
+        {"SUPSP", SK_SHOULDER_R, 2, 1},
+        {"LAT1", SK_SHOULDER_R, 2, -1},
+        {"BIClong", SK_SHOULDER_R + 1, 0, 1},
+        {"BRA", SK_SHOULDER_R + 1, 0, 1},
+        {"BRD", SK_SHOULDER_R + 1, 0, 1},
+        {"TRIlat", SK_SHOULDER_R + 1, 0, -1},
+        {"TRImed", SK_SHOULDER_R + 1, 0, -1},
+        {"FCR", SK_SHOULDER_R + 2, 2, -1},
+        {"ECRL", SK_SHOULDER_R + 2, 2, 1},
+        {"FDS_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, -1},
+        {"FDP_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, -1},
+        {"EDC_arm_fore_hand_fing_tips", SK_SHOULDER_R + 3, 2, 1},
+        {"rect_abd_r", SK_ABDOMEN, 0, -1},
+        {"IL_pel_abd", SK_ABDOMEN, 0, 1},
+        {"MF_pel_abd", SK_ABDOMEN, 0, 1},
+        {"stern_mast", SK_HEAD, 0, -1},
+        {"semi_cap_sklthx", SK_HEAD, 0, 1},
+        {"splen_cap_sklc6", SK_HEAD, 0, 1},
+        {"jaw_sm", SK_JAW, 0, 1},
+        {"jaw_at", SK_JAW, 0, 1},
+        {"jaw_mp", SK_JAW, 0, 1},
         {"jaw_ad", SK_JAW, 0, -1},
     };
     ragdoll *r = mem_alloc(sizeof *r);
@@ -169,8 +198,8 @@ static void test_muscle_arms(void)
     ragdoll_init(r, 75.0f);
     double *len = mem_alloc(sizeof(double[MU_COUNT])), *lp = mem_alloc(sizeof(double[MU_COUNT]));
     double *lm = mem_alloc(sizeof(double[MU_COUNT]));
-    double(*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
-    double(*na)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
+    double (*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
+    double (*na)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
     uint32_t s = 99;
     int checked = 0, bad = 0;
     for (int pose = 0; pose < 3; pose++) {
@@ -422,10 +451,7 @@ static void test_muscle_replay(void)
 
 /* The same muscle on the other side of the body: the right side's are
  * first. */
-static int other_side(int m)
-{
-    return m < MU_SIDE ? m + MU_SIDE : m - MU_SIDE;
-}
+static int other_side(int m) { return m < MU_SIDE ? m + MU_SIDE : m - MU_SIDE; }
 
 /* Every joint with a sideways turn, flexed the same way on both sides
  * a part of the way through its range: a pose that is still its own
@@ -445,11 +471,11 @@ static void test_muscle_path(void)
     ragdoll *r = mem_alloc(sizeof *r);
     ragdoll_init(r, 75.0f);
     double *len = mem_alloc(sizeof(double[MU_COUNT]));
-    double(*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
-    double(*pivot)[3] = mem_alloc(sizeof(double[RAG_LINKS][3]));
-    double(*axis)[3] = mem_alloc(sizeof(double[RAG_LINKS][3]));
-    double(*rot)[3][3] = mem_alloc(sizeof(double[SK_BONES][3][3]));
-    double(*at)[3] = mem_alloc(sizeof(double[SK_BONES][3]));
+    double (*arm)[MU_LINKS] = mem_alloc(sizeof(double[MU_COUNT][MU_LINKS]));
+    double (*pivot)[3] = mem_alloc(sizeof(double[RAG_LINKS][3]));
+    double (*axis)[3] = mem_alloc(sizeof(double[RAG_LINKS][3]));
+    double (*rot)[3][3] = mem_alloc(sizeof(double[SK_BONES][3][3]));
+    double (*at)[3] = mem_alloc(sizeof(double[SK_BONES][3]));
     double p[MU_PATH][3] = {{0}}, pl[MU_PATH][3] = {{0}};
     int bone[MU_PATH] = {0}, bl[MU_PATH] = {0};
     int bends = 0, bad = 0;
@@ -470,7 +496,8 @@ static void test_muscle_path(void)
                 int b = muscle_point(m, i, l);
                 for (int k = 0; k < 3; k++)
                     w[k] = at[b][k] + rot[b][k][0] * l[0] + rot[b][k][1] * l[1] + rot[b][k][2] * l[2];
-                if (i == 0) bad += bone[0] != b || fabs(w[0] - p[0][0]) + fabs(w[1] - p[0][1]) + fabs(w[2] - p[0][2]) > 1e-9;
+                if (i == 0)
+                    bad += bone[0] != b || fabs(w[0] - p[0][0]) + fabs(w[1] - p[0][1]) + fabs(w[2] - p[0][2]) > 1e-9;
                 if (i == d->n - 1)
                     bad += bone[n - 1] != b ||
                            fabs(w[0] - p[n - 1][0]) + fabs(w[1] - p[n - 1][1]) + fabs(w[2] - p[n - 1][2]) > 1e-9;
