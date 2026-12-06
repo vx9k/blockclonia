@@ -208,8 +208,9 @@ static void test_muscle_back(void)
     int erectors = 0, quadratus = 0;
     for (int m = 0; m < MU_SIDE; m++) {
         const char *n = MUSCLE_DEFS[m].name;
-        int ql = !strncmp(n, "QL_", 3);
-        if (!ql && strncmp(n, "IL_", 3) && strncmp(n, "LTp", 3) && strncmp(n, "MF_", 3)) continue;
+        int ql = strncmp(n, "QL_", 3) == 0;
+        int back = strncmp(n, "IL_", 3) == 0 || strncmp(n, "LTp", 3) == 0 || strncmp(n, "MF_", 3) == 0;
+        if (!ql && !back) continue;
         CHECK(MUSCLE_DEFS[m].cls == MU_TRUNK && MUSCLE_DEFS[m].fmax > 10.0f);
         double lo = arm_about(r, m, lumbar), up = arm_about(r, m, chest);
         if (ql) {
