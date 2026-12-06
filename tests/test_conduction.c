@@ -237,8 +237,102 @@ static void test_cond_replay(void)
     CHECK(same);
 }
 
+/* Every atrial impulse over seconds at 70 a minute in rhythm r: the PR of
+ * each that reached the ventricles, -1 for each blocked; and how many
+ * ventricular beats came from elsewhere (the escape pacemaker). */
+typedef struct {
+    double pr[256];
+    int n, other;
+} av_trace;
+
+static void trace_av(int rhythm, double seconds, uint32_t seed, av_trace *tr)
+{
+    conduction k;
+    cond_init(&k);
+    conduction_input in = sinus_input(70.0f);
+    in.rhythm = rhythm;
+    uint32_t rng = seed;
+    memset(tr, 0, sizeof *tr);
+    double t = 0.0, last_a = -1.0, last_v = -1.0;
+    for (int i = 0; i < (int)lround(seconds / TICK); i++) {
+        cond_step(&k, &in, t, TICK, &rng);
+        t += TICK;
+        if (k.t_atria != last_a && tr->n < 256) tr->pr[tr->n++] = -1.0;
+        last_a = k.t_atria;
+        if (k.t_vent == last_v) continue;
+        /* An escape beat comes one escape interval after the last beat. */
+        int escape = last_v >= 0.0 && fabs(k.t_vent - last_v - 60.0 / COND_ESCAPE_RATE) < 1e-6;
+        last_v = k.t_vent;
+        if (!escape && tr->n > 0 && tr->pr[tr->n - 1] < 0.0 && k.t_vent - k.t_atria < 0.6)
+            tr->pr[tr->n - 1] = k.t_vent - k.t_atria;
+        else tr->other++;
+    }
+}
+
+/* First degree: every impulse through, each held the same, past 0.2 s. */
+static void test_cond_avb1(void)
+{
+    av_trace tr;
+    trace_av(RHYTHM_AVB1, 60.0, 5u, &tr);
+    int bad = 0;
+    for (int i = 0; i < tr.n - 1; i++) bad += fabs(tr.pr[i] - (0.16 + COND_AVB1_EXTRA)) > 1e-6;
+    CHECK(tr.n >= 69 && tr.n <= 71 && bad == 0 && tr.other == 0);
+    CHECK(0.16 + COND_AVB1_EXTRA > 0.2);
+}
+
+/* Wenckebach: groups of two to four conducted beats, each group starting
+ * from the same PR, every PR longer than the last by less each time (so
+ * the R-R intervals shorten through the group), then one dropped. */
+static void test_cond_wenckebach(void)
+{
+    av_trace tr;
+    trace_av(RHYTHM_WENCK, 120.0, 6u, &tr);
+    int seen[5] = {0}, bad = 0, i = 0;
+    while (i < tr.n && tr.pr[i] >= 0.0) i++; /* from the first dropped beat */
+    for (;;) {
+        int j = i + 1;
+        while (j < tr.n && tr.pr[j] >= 0.0) j++;
+        if (j >= tr.n) break;
+        const double *g = tr.pr + i + 1;
+        int len = j - i - 1;
+        if (len < 2 || len > 4 || fabs(g[0] - (0.16 + 0.06)) > 1e-6) bad++;
+        for (int m = 1; m < len; m++) {
+            if (g[m] <= g[m - 1]) bad++;
+            if (m >= 2 && g[m] - g[m - 1] >= g[m - 1] - g[m - 2]) bad++;
+        }
+        if (len >= 2 && len <= 4) seen[len]++;
+        i = j;
+    }
+    CHECK(bad == 0 && tr.other == 0);
+    CHECK(seen[2] > 0 && seen[3] > 0 && seen[4] > 0 && seen[2] + seen[3] + seen[4] > 20);
+}
+
+/* Mobitz II: the PR never changes, and about three impulses in ten are
+ * lost without warning. The escape pacemaker fills only the gaps a lost
+ * beat leaves (at 70 a minute one lost beat already leaves a gap past its
+ * interval, so it can beat the next conducted impulse to the ventricle). */
+static void test_cond_mobitz(void)
+{
+    av_trace tr;
+    trace_av(RHYTHM_MOBITZ2, 120.0, 7u, &tr);
+    int through = 0, lost = 0, bad = 0;
+    for (int i = 0; i < tr.n - 1; i++) {
+        if (tr.pr[i] < 0.0) {
+            lost++;
+        } else {
+            through++;
+            bad += fabs(tr.pr[i] - (double)0.16f) > 1e-9;
+        }
+    }
+    CHECK(bad == 0 && tr.other > 0 && tr.other < lost);
+    CHECK(lost > 0.2 * (through + lost) && lost < 0.4 * (through + lost));
+}
+
 void test_conduction_all(void)
 {
+    test_cond_avb1();
+    test_cond_wenckebach();
+    test_cond_mobitz();
     test_cond_sinus();
     test_cond_autonomic_av();
     test_cond_avb3();

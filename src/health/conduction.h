@@ -17,6 +17,8 @@
 #define COND_VT_RATE 165.0  /* bpm, monomorphic VT that still ejects */
 #define COND_PVT_RATE 210.0 /* bpm: too fast to fill, so no pulse */
 #define COND_ESCAPE_RATE 36.0 /* bpm, a ventricular escape pacemaker */
+#define COND_AVB1_EXTRA 0.14  /* s added to the PR interval in first-degree block (PR over 0.2 s) */
+#define COND_MOBITZ_DROP 0.3  /* chance Mobitz II blocks an impulse */
 
 typedef struct {
     double t_atria, t_vent, prev_vent; /* s, last activations; -1 never */
@@ -31,6 +33,7 @@ typedef struct {
     int last_ectopic;      /* the last ventricular beat was ectopic */
     int rhythm;            /* the mode last stepped, to restart foci on a change */
     int beats;             /* ventricular beats so far (wraps) */
+    int wb_n, wb_len;      /* Wenckebach: impulses through in this group, and how many it lets through */
 } conduction;
 
 typedef struct {

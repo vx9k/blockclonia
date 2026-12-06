@@ -223,6 +223,8 @@ static void alerts_vital(const health *h, alert_list *l)
     else if (arrest) add_alert(l, KEY, 3, "CARDIAC ARREST (%s)", health_rhythm_short(h->rhythm));
     else if (h->rhythm == RHYTHM_VT) add_alert(l, KEY, 3, "Racing heartbeat (VT)");
     else if (h->rhythm == RHYTHM_AVB3) add_alert(l, KEY, 3, "Slow heartbeat (heart block)");
+    else if (h->rhythm == RHYTHM_WENCK || h->rhythm == RHYTHM_MOBITZ2)
+        add_alert(l, KEY, 2, "Skipped heartbeats (AV block)");
     else if (h->rhythm == RHYTHM_AF) add_alert(l, KEY, 2, "Irregular heartbeat (AF)");
     if (h->defib.phase != DEFIB_OFF) {
         char t[64] = {0};

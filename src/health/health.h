@@ -71,7 +71,10 @@ typedef enum { FX_NONE, FX_CLOSED, FX_OPEN } fracture_kind;
 /* Cardiac rhythms. Only ever append: tests and logs refer to them by
  * number. VT has a pulse; RHYTHM_PVT is the same arrhythmia fast enough
  * that the ventricle no longer ejects. RHYTHM_AVB3 is complete heart
- * block with a slow ventricular escape rhythm. */
+ * block with a slow ventricular escape rhythm; the three before it are
+ * its milder grades: every impulse through but slowly (first degree),
+ * slower each beat until one is dropped (Wenckebach), or dropped without
+ * warning (Mobitz II). */
 typedef enum {
     RHYTHM_SINUS,
     RHYTHM_VF,
@@ -81,6 +84,9 @@ typedef enum {
     RHYTHM_PVT,
     RHYTHM_PEA,
     RHYTHM_AVB3,
+    RHYTHM_AVB1,
+    RHYTHM_WENCK,
+    RHYTHM_MOBITZ2,
     RHYTHM_COUNT
 } rhythm_kind;
 typedef enum { AIRWAY_AIR, AIRWAY_WATER, AIRWAY_BLOCKED } airway_state;
@@ -645,7 +651,7 @@ typedef struct {
 } health_debug_kind;
 
 extern const health_debug_kind HEALTH_DEBUG_KINDS[];
-#define HEALTH_DEBUG_COUNT 38
+#define HEALTH_DEBUG_COUNT 41
 
 /* The debug menu's targets: the seven body parts, then the six organs,
  * then the whole body. Each entry is listed under every target it fits:
