@@ -16,6 +16,8 @@
 #include "torch_model.h"
 
 /* vulkan.h first: SDL_vulkan.h then uses its types instead of its own. */
+/* VK_KHR_portability_subset (MoltenVK) is still a provisional extension. */
+#define VK_ENABLE_BETA_EXTENSIONS
 #include <vulkan/vulkan.h>
 
 #include <SDL3/SDL_video.h>
@@ -248,6 +250,7 @@ struct renderer {
     VkPhysicalDeviceProperties props;
     VkPhysicalDeviceMemoryProperties memprops;
     uint32_t instance_api;        /* the apiVersion the instance was created with */
+    int khr_props2;               /* VK_KHR_get_physical_device_properties2 is enabled (1.0 instance) */
     gpu_choice caps;              /* the version in use and the optional features enabled */
     char api[256];                /* gpucaps_summary(caps), for F3 */
     VkDevice dev;
@@ -682,7 +685,7 @@ static void create_instance(renderer *r, int validate)
 
     const char *exts[16] = {0};
     uint32_t n = 0;
-    for (uint32_t i = 0; i < sdl_count && n < 13; i++) exts[n++] = sdl_ext[i];
+    for (uint32_t i = 0; i < sdl_count && n < 12; i++) exts[n++] = sdl_ext[i];
     /* macOS: the loader lists MoltenVK, a layer over Metal that is not a
      * fully conformant driver, only to an instance that asks for such
      * "portability" drivers. */
@@ -690,6 +693,13 @@ static void create_instance(renderer *r, int validate)
     if (has_instance_ext("VK_KHR_portability_enumeration")) {
         exts[n++] = "VK_KHR_portability_enumeration";
         flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+    }
+    /* The headers cap it too: the renderer cannot use what they don't define. */
+    r->instance_api = gpucaps_instance_api(loader_api(), VK_HEADER_VERSION_COMPLETE, api_cap());
+    /* A 1.0 instance asks for newer features through this extension. */
+    if (r->instance_api < GPU_API(1, 1) && has_instance_ext("VK_KHR_get_physical_device_properties2")) {
+        exts[n++] = "VK_KHR_get_physical_device_properties2";
+        r->khr_props2 = 1;
     }
     const char *layers[1] = {0};
     uint32_t nl = 0;
@@ -703,8 +713,6 @@ static void create_instance(renderer *r, int validate)
         }
     }
 
-    /* The headers cap it too: the renderer cannot use what they don't define. */
-    r->instance_api = gpucaps_instance_api(loader_api(), VK_HEADER_VERSION_COMPLETE, api_cap());
     if (r->instance_api < GPU_API_MIN)
         log_fatal("hemalith needs Vulkan 1.2, and this system's Vulkan loader offers %u.%u: update the "
                   "Vulkan loader and the GPU driver",
@@ -792,10 +800,6 @@ static int has_present_mode(const renderer *r, VkPresentModeKHR mode)
     return found;
 }
 
-/* Fills the offer from what the instance and the chosen device report.
- * Newer feature structures are only queried at the negotiated version (the
- * lower of device and instance); vkGetPhysicalDeviceFeatures2 is 1.1 core
- * and loaded, not linked. */
 /* The shadow map's format: one that can be drawn to as depth and sampled
  * with linear filtering (a 2x2 compare), the smallest first; UNDEFINED if
  * none can. */
@@ -812,13 +816,14 @@ static VkFormat shadow_format(VkPhysicalDevice pd)
     return VK_FORMAT_UNDEFINED;
 }
 
+/* Fills the offer from what the instance and the chosen device report.
+ * Newer feature structures are only queried where gpucaps_query_plan finds
+ * them valid; vkGetPhysicalDeviceFeatures2 is loaded, not linked. */
 static void query_offer(const renderer *r, const render_opts *o, gpu_offer *off)
 {
     memset(off, 0, sizeof *off);
     off->instance_api = r->instance_api;
     off->device_api = r->props.apiVersion;
-    uint32_t api = gpucaps_device_api(r->props.apiVersion, r->instance_api);
-
     VkPhysicalDeviceFeatures f = {0};
     vkGetPhysicalDeviceFeatures(r->pd, &f);
     const VkPhysicalDeviceLimits *lim = &r->props.limits;
@@ -856,51 +861,53 @@ static void query_offer(const renderer *r, const render_opts *o, gpu_offer *off)
     off->pipeline_cache = !o->pipeline_cache || o->pipeline_cache[0];
     off->shadow_depth = shadow_format(r->pd) != VK_FORMAT_UNDEFINED;
 
-    PFN_vkGetPhysicalDeviceFeatures2 features2 = (PFN_vkGetPhysicalDeviceFeatures2)
-        vkGetInstanceProcAddr(r->inst, "vkGetPhysicalDeviceFeatures2");
+    off->khr_props2 = r->khr_props2;
+    off->khr_timeline_semaphore = has_device_ext(r->pd, "VK_KHR_timeline_semaphore");
+    off->ext_host_query_reset = has_device_ext(r->pd, "VK_EXT_host_query_reset");
+    off->khr_create_renderpass2 = has_device_ext(r->pd, "VK_KHR_create_renderpass2");
+    off->khr_depth_stencil_resolve = has_device_ext(r->pd, "VK_KHR_depth_stencil_resolve");
+    gpu_query plan = {0};
+    gpucaps_query_plan(off, &plan);
+    if (plan.features2 == GPU_QUERY_NONE) return;
+    PFN_vkGetPhysicalDeviceFeatures2 features2 = (PFN_vkGetPhysicalDeviceFeatures2)vkGetInstanceProcAddr(
+        r->inst, plan.features2 == GPU_QUERY_KHR ? "vkGetPhysicalDeviceFeatures2KHR" : "vkGetPhysicalDeviceFeatures2");
     if (!features2) return;
+    /* Each structure is chained only where the plan says it is valid. */
     VkPhysicalDeviceFeatures2 f2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     VkPhysicalDeviceVulkan12Features v12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
     VkPhysicalDeviceVulkan13Features v13 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+    VkPhysicalDeviceVulkan14Features v14 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES};
+    VkPhysicalDeviceTimelineSemaphoreFeaturesKHR ts = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES_KHR};
+    VkPhysicalDeviceHostQueryResetFeaturesEXT hr = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES_EXT};
     VkPhysicalDeviceDynamicRenderingFeaturesKHR dr = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR};
     VkPhysicalDeviceSynchronization2FeaturesKHR s2 = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR};
-    void *chain = &v12;
-    if (api >= GPU_API(1, 3)) {
-        v13.pNext = chain;
-        chain = &v13;
-    } else {
-        /* 1.2: the same features through the KHR extensions, queried only
-         * where the device lists them. */
-        if (off->khr_dynamic_rendering) {
-            dr.pNext = chain;
-            chain = &dr;
-        }
-        if (off->khr_synchronization2) {
-            s2.pNext = chain;
-            chain = &s2;
-        }
+    VkPhysicalDevicePortabilitySubsetFeaturesKHR ps = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR};
+    struct {
+        int on;
+        VkBaseOutStructure *s;
+    } chain[8] = {
+        {plan.v12, (VkBaseOutStructure *)&v12},      {plan.v13, (VkBaseOutStructure *)&v13},
+        {plan.v14, (VkBaseOutStructure *)&v14},      {plan.timeline, (VkBaseOutStructure *)&ts},
+        {plan.hostreset, (VkBaseOutStructure *)&hr}, {plan.dynrend, (VkBaseOutStructure *)&dr},
+        {plan.sync2, (VkBaseOutStructure *)&s2},     {plan.portability, (VkBaseOutStructure *)&ps},
+    };
+    for (int i = 0; i < 8; i++) {
+        if (!chain[i].on) continue;
+        chain[i].s->pNext = (VkBaseOutStructure *)f2.pNext;
+        f2.pNext = chain[i].s;
     }
-#ifdef VK_API_VERSION_1_4
-    VkPhysicalDeviceVulkan14Features v14 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES};
-    if (api >= GPU_API(1, 4)) {
-        v14.pNext = chain;
-        chain = &v14;
-    }
-#endif
-    f2.pNext = chain;
     features2(r->pd, &f2);
-    if (api >= GPU_API(1, 3)) {
-        off->dynamic_rendering = v13.dynamicRendering == VK_TRUE;
-        off->synchronization2 = v13.synchronization2 == VK_TRUE;
-    } else {
-        off->dynamic_rendering = dr.dynamicRendering == VK_TRUE;
-        off->synchronization2 = s2.synchronization2 == VK_TRUE;
-    }
-#ifdef VK_API_VERSION_1_4
+    off->timeline_semaphore = (plan.v12 ? v12.timelineSemaphore : ts.timelineSemaphore) == VK_TRUE;
+    off->host_query_reset = (plan.v12 ? v12.hostQueryReset : hr.hostQueryReset) == VK_TRUE;
+    off->dynamic_rendering = (plan.v13 ? v13.dynamicRendering : dr.dynamicRendering) == VK_TRUE;
+    off->synchronization2 = (plan.v13 ? v13.synchronization2 : s2.synchronization2) == VK_TRUE;
     off->host_image_copy = v14.hostImageCopy == VK_TRUE;
-#endif
+    off->mutable_comparison_samplers = ps.mutableComparisonSamplers == VK_TRUE;
 }
 
 static void pick_device(renderer *r, const render_opts *o)
@@ -964,7 +971,7 @@ static void create_device(renderer *r)
                                   .queueFamilyIndex = r->qfam,
                                   .queueCount = 1,
                                   .pQueuePriorities = &prio};
-    const char *exts[5] = {0};
+    const char *exts[8] = {0};
     uint32_t n = 0;
     exts[n++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     /* MoltenVK: the spec requires it enabled wherever it is offered. */
@@ -997,6 +1004,10 @@ static void create_device(renderer *r)
         dr.pNext = chain;
         chain = &dr;
         exts[n++] = "VK_KHR_dynamic_rendering";
+        if (r->caps.dynrend_deps) {
+            exts[n++] = "VK_KHR_create_renderpass2";
+            exts[n++] = "VK_KHR_depth_stencil_resolve";
+        }
     }
     VkPhysicalDeviceSynchronization2FeaturesKHR s2 = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR, .synchronization2 = VK_TRUE};
@@ -1025,7 +1036,8 @@ static void create_device(renderer *r)
     vkGetDeviceQueue(r->dev, r->qfam, 0, &r->queue);
     if (m & GPUCAP_BUDGET)
         r->memprops2 = (PFN_vkGetPhysicalDeviceMemoryProperties2)
-            vkGetInstanceProcAddr(r->inst, "vkGetPhysicalDeviceMemoryProperties2");
+            vkGetInstanceProcAddr(r->inst, r->caps.props2_khr ? "vkGetPhysicalDeviceMemoryProperties2KHR"
+                                                              : "vkGetPhysicalDeviceMemoryProperties2");
     if (m & GPUCAP_SYNC2) {
         int khr = r->caps.sync2_khr;
         r->cmd_barrier2 = (PFN_vkCmdPipelineBarrier2)vkGetDeviceProcAddr(r->dev, khr ? "vkCmdPipelineBarrier2KHR"

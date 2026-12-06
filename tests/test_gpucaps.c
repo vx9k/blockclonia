@@ -276,11 +276,89 @@ static void test_portability(void)
 {
     gpu_offer o = full_offer();
     o.portability_subset = 1;
+    o.mutable_comparison_samplers = 1;
     gpu_choice c = {0};
     gpucaps_choose(&o, 0, &c);
     CHECK(c.enabled == (GPUCAP_ALL & ~GPUCAP_HOSTCOPY));
     gpucaps_choose(&o, GPUCAP_HOSTCOPY, &c); /* HM_VK_DISABLE=hostcopy: it was never on offer */
     CHECK(!(c.disabled & GPUCAP_HOSTCOPY));
+    /* Without mutable comparison samplers the shadow sampler cannot be
+     * written into its set: no sun shadows. Elsewhere the flag is not read. */
+    o.mutable_comparison_samplers = 0;
+    gpucaps_choose(&o, 0, &c);
+    CHECK(!(c.enabled & GPUCAP_SHADOW) && (c.enabled & GPUCAP_LIGHT4));
+    o.portability_subset = 0;
+    gpucaps_choose(&o, 0, &c);
+    CHECK(c.enabled & GPUCAP_SHADOW);
+}
+
+/* Which feature structures may be chained, per version and extension. */
+static void test_query_plan(void)
+{
+    gpu_offer o = full_offer();
+    gpu_query q = {0};
+    gpucaps_query_plan(&o, &q);
+    CHECK(q.features2 == GPU_QUERY_CORE && q.v12 && q.v13 && q.v14);
+    CHECK(!q.dynrend && !q.sync2 && !q.timeline && !q.hostreset && !q.portability); /* all core */
+    o.portability_subset = 1;
+    gpucaps_query_plan(&o, &q);
+    CHECK(q.portability);
+
+    /* 1.2: the 1.3 features through their KHR structures, where listed. */
+    o = full_offer();
+    o.device_api = GPU_API(1, 2) | 197u;
+    o.khr_timeline_semaphore = o.ext_host_query_reset = 1;
+    gpucaps_query_plan(&o, &q);
+    CHECK(q.features2 == GPU_QUERY_CORE && q.v12 && !q.v13 && !q.v14);
+    CHECK(q.dynrend && q.sync2 && !q.timeline && !q.hostreset);
+    o.khr_dynamic_rendering = 0;
+    gpucaps_query_plan(&o, &q);
+    CHECK(!q.dynrend && q.sync2);
+
+    /* 1.1: no Vulkan12Features; timeline and host reset through their
+     * extensions; dynamic rendering only with both of its dependencies. */
+    o = full_offer();
+    o.device_api = GPU_API(1, 1);
+    o.khr_timeline_semaphore = o.ext_host_query_reset = 1;
+    gpucaps_query_plan(&o, &q);
+    CHECK(q.features2 == GPU_QUERY_CORE && !q.v12 && !q.v13 && !q.v14);
+    CHECK(q.timeline && q.hostreset && q.sync2 && !q.dynrend);
+    o.khr_create_renderpass2 = 1;
+    gpucaps_query_plan(&o, &q);
+    CHECK(!q.dynrend);
+    o.khr_depth_stencil_resolve = 1;
+    gpucaps_query_plan(&o, &q);
+    CHECK(q.dynrend);
+    /* The device is 1.3, but a 1.1 instance makes it a 1.1 device. */
+    o.device_api = GPU_API(1, 3);
+    o.instance_api = GPU_API(1, 1);
+    gpucaps_query_plan(&o, &q);
+    CHECK(!q.v12 && !q.v13 && q.dynrend);
+
+    /* 1.0: only through VK_KHR_get_physical_device_properties2, and never
+     * dynamic rendering; without the extension, nothing past 1.0. */
+    o.instance_api = GPU_API(1, 0);
+    o.khr_props2 = 1;
+    gpucaps_query_plan(&o, &q);
+    CHECK(q.features2 == GPU_QUERY_KHR && !q.v12 && q.timeline && q.hostreset && q.sync2 && !q.dynrend);
+    o.khr_props2 = 0;
+    o.portability_subset = 1;
+    gpucaps_query_plan(&o, &q);
+    CHECK(q.features2 == GPU_QUERY_NONE && !q.timeline && !q.hostreset && !q.sync2 && !q.portability);
+}
+
+/* At 1.2 and newer nothing goes through the 1.0 and 1.1 extension paths. */
+static void test_choose_core_names(void)
+{
+    gpu_offer o = full_offer();
+    o.device_api = GPU_API(1, 2);
+    gpu_choice c = {0};
+    gpucaps_choose(&o, 0, &c);
+    CHECK((c.enabled & GPUCAP_DYNREND) && c.dynrend_khr && !c.dynrend_deps && !c.props2_khr);
+    CHECK(c.enabled & GPUCAP_BUDGET);
+    o.device_api = GPU_API(1, 3);
+    gpucaps_choose(&o, 0, &c);
+    CHECK((c.enabled & GPUCAP_DYNREND) && !c.dynrend_khr && !c.sync2_khr && !c.dynrend_deps);
 }
 
 static void test_overrides(void)
@@ -444,6 +522,8 @@ void test_gpucaps_all(void)
     test_choose_minimal();
     test_dependencies();
     test_portability();
+    test_query_plan();
+    test_choose_core_names();
     test_overrides();
     test_summary();
     test_pipeline_cache_header();
