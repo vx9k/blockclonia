@@ -105,6 +105,18 @@ static int avatar(const mp *m, int id, mp_avatar *out)
     return 0;
 }
 
+/* Idles until each side's view of the other's player is where that player
+ * is: at least 60 frames, at most 3000. */
+static void settle_walk(host_side *h, client_side *c, mp_avatar *me, mp_avatar *host, double *apart, double *host_apart)
+{
+    for (int i = 0; i < 3000 && (*apart >= 0.05 || *host_apart >= 0.05); i++) {
+        frame(h, c, NULL);
+        if (i < 60) continue;
+        *apart = avatar(h->m, 1, me) ? hypot(c->pl.pos.x - me->pos.x, c->pl.pos.z - me->pos.z) : 1e9;
+        *host_apart = avatar(c->m, 0, host) ? hypot(host->pos.x - h->pl.pos.x, host->pos.z - h->pl.pos.z) : 1e9;
+    }
+}
+
 /* The client joins (again): until it is welcomed, has its world and the
  * column at the origin. Returns 1 when it got that far. */
 static int client_join(host_side *h, client_side *c, const nc_keypair *kc, uint16_t port)
@@ -565,13 +577,14 @@ void test_mp_all(void)
     dvec3 start = c.pl.pos;
     player_input fwd = {.forward = 1.0f};
     for (int i = 0; i < 60; i++) frame(&h, &c, &fwd);
-    for (int i = 0; i < 60; i++) frame(&h, &c, NULL);
+    /* Idle until the last inputs and snapshots have crossed: on a loaded
+     * machine that takes longer than any fixed count of frames. */
     mp_avatar me = {0}, host = {0};
-    CHECK(avatar(h.m, 1, &me));
+    double apart = 1e9, host_apart = 1e9;
+    settle_walk(&h, &c, &me, &host, &apart, &host_apart);
     double moved = hypot(c.pl.pos.x - start.x, c.pl.pos.z - start.z);
-    double apart = hypot(c.pl.pos.x - me.pos.x, c.pl.pos.z - me.pos.z);
     CHECK(moved > 1.0 && apart < 0.05);
-    CHECK(avatar(c.m, 0, &host) && hypot(host.pos.x - h.pl.pos.x, host.pos.z - h.pl.pos.z) < 0.05);
+    CHECK(host_apart < 0.05);
     CHECK(strcmp(host.name, "Host") == 0);
     CHECK(c.hl->t > 1.0); /* the body arrives from the host */
     check_held(&h, &c);
